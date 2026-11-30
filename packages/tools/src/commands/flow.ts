@@ -1,9 +1,11 @@
 // status: where the pipeline is and which prompt runs next.
 // ci: every gate a pull request must pass, in one command.
 
+import { join } from 'node:path';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
+import { graphState } from '../lib/graph-inputs.js';
 import { exists } from '../lib/io.js';
 import {
   dataIds,
@@ -183,14 +185,63 @@ function walkStatus(
     };
   }
   const last = later.at(-1) ?? base;
-  return {
-    stage: later.length
+  if (!later.length)
+    pending.push(
+      'Add later snapshots to SNAPSHOTS to walk forward (Phase 2); the graph then grows with them',
+    );
+  return graphStatus(
+    ctx,
+    config,
+    later.length
       ? `Phase 2 complete: walked from ${base} to ${last}`
       : `Phase 1 complete for ${base}`,
-    next: later.length
-      ? `Run: node tools/kit/kit-tools.mjs check-coverage --snapshot ${last}. Phase 3 prompts arrive in a later kit release`
-      : `Run: node tools/kit/kit-tools.mjs check-coverage --snapshot ${base}. Add later snapshots to SNAPSHOTS to walk forward (Phase 2)`,
-    who: 'agent',
+    pending,
+  );
+}
+
+/** Phases 3 and 4: the graph is loaded and current, then triage is evaluated. */
+function graphStatus(
+  ctx: Ctx,
+  config: Config,
+  done: string,
+  pending: string[],
+): Status {
+  const { loaded, missing, stale } = graphState(ctx.paths, config);
+  if (!loaded || missing.length || stale.length)
+    return {
+      stage: !loaded
+        ? `${done}; Phase 3: knowledge graph`
+        : `Phase 3: the graph is behind the files (${[...missing, ...stale].join(', ')})`,
+      next: 'Follow prompts/phase3-graph.md',
+      who: 'agent',
+      pending,
+    };
+  const ev = join(ctx.paths.root, 'triage', 'eval');
+  if (!exists(join(ctx.paths.root, 'triage', 'labels.json')))
+    pending.push(
+      'Hand-label tickets in triage/labels.json: regression and unclear have no Jira equivalent (about a hundred, per the plan)',
+    );
+  if (!exists(join(ev, 'report.json')))
+    return {
+      stage: 'Phase 4: triage evaluation',
+      next: 'Follow prompts/phase4-triage-eval.md',
+      who: 'agent',
+      pending,
+    };
+  if (
+    ctx.env.CHAT_AUDIENCE === 'client' &&
+    !exists(join(ctx.paths.root, 'client-projection.yaml'))
+  )
+    return {
+      stage: 'Phase 4: client projection',
+      next: 'Follow prompts/phase4-serve.md (client mode needs client-projection.yaml, decided by a person)',
+      who: 'agent',
+      pending,
+    };
+  return {
+    stage: 'Phase 4 complete: graph loaded, triage evaluated',
+    next: 'Read every disagreement in triage/eval/report.md and set the accuracy target. To use the graph, follow prompts/phase4-serve.md. Phase 5 prompts arrive in a later kit release',
+    who: 'person',
     pending,
   };
 }

@@ -9,10 +9,12 @@ against your own repositories; it writes everything to a private
 **capabilities repo** through pull requests that you review. Nothing about your
 product ever comes back to this repo.
 
-> **Status:** Phases 0 to 2 are ready: bootstrap, extractors, git and Jira
-> history, the capability taxonomy, evidence-backed scenarios, and the walk
-> from release to release with a changelog per release. Later phases land in
-> order. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design.
+> **Status:** Phases 0 to 4 are ready: bootstrap, extractors, git and Jira
+> history, the capability taxonomy, evidence-backed scenarios, the walk from
+> release to release with a changelog per release, the knowledge graph, and
+> the MCP server and triage service with an evaluation against Jira history.
+> Later phases land in order. See [docs/DECISIONS.md](docs/DECISIONS.md) for
+> the design.
 
 ## How it works
 
@@ -45,7 +47,11 @@ walks forward by diff.
 - Jira access through the Atlassian MCP server, an API token, or an export file
 - An agent harness: Cursor (cloud agents and automations), Claude Code, GitHub
   Copilot, Codex, Gemini CLI or OpenCode
-- For Phases 3 and 4: Neo4j, and an embedding model from any provider
+- For Phases 3 and 4: Neo4j 5.13 or newer (Docker on a laptop is enough to
+  start), and an embedding model from any provider: Bedrock, Azure AI
+  Foundry, Vertex AI, an OpenAI-compatible API or a local server. There is no
+  default; Phase 3 stops until you choose one. A model for the triage service
+  is optional: without one, the agents in your harness do the judging
 - For Phases 5.5 to 7: a Google Stitch API key
 
 ## Quick start
@@ -68,7 +74,7 @@ To do step 2 by hand:
 
 ```sh
 git clone <kit repo URL> graph-rag-kit && cd graph-rag-kit
-npm ci && npx nx run tools:build
+npm ci && npx nx run-many -t build -p tools graph
 node scripts/bootstrap.mjs --target ../my-capabilities --env-file ../my-capabilities/.env
 cd ../my-capabilities && node tools/kit/kit-tools.mjs status
 ```
@@ -93,11 +99,41 @@ installed and from where.
 | `phase1-batch`        | Evidence, scenarios and verdicts for one batch of entry points              |
 | `phase2-changes`      | What changed in the next snapshot, new endpoints placed, tickets matched    |
 | `phase2-batch`        | Scenario deltas for one batch of changed entry points, and the changelog    |
+| `phase3-graph`        | The knowledge graph, loaded from the catalogue's records                    |
+| `phase4-triage-eval`  | The triage measured against Jira history                                    |
+| `phase4-serve`        | The MCP server for your agents, and the client projection for a person      |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
-requests after reading the sample each one lists, and decides every
-medium-confidence ticket match.
+requests after reading the sample each one lists, decides every
+medium-confidence ticket match, hand-labels the triage outcomes Jira cannot
+express, and decides what clients may see.
+
+## Using the graph (Phases 3 and 4)
+
+The graph holds only what the catalogue's records say: capabilities,
+endpoints, screens, every version of every scenario per release, the tickets,
+pull requests and commits behind each change, and the changes no ticket
+explains. Nothing is extracted from prose. It has vector and full-text
+indexes for hybrid search.
+
+`kit-graph serve --stdio` gives the agents in your harness these MCP tools:
+`list_capabilities`, `get_capability`, `search_scenarios`, `scenario_history`,
+`trace_ticket`, `find_similar_tickets`, `untracked_changes`, and for triage
+`triage_context` and `triage_classify`.
+
+Triage sorts a report into **bug**, **regression**, **feature request**,
+**works as designed** or **unclear**, with the evidence for each. A model only
+reads the report against the retrieved scenarios and quotes what it relies
+on; code checks the quotes and decides the outcome. Unclear is a real answer:
+where only code-derived scenarios apply, nobody has said whether the
+behaviour is intended, and triage says so and asks back.
+
+Hosted, one container image serves the MCP endpoint and the triage service
+behind any OIDC provider; tenant and role come from the token, never from
+model input. A client mode serves only the capabilities and approved
+scenarios a person allowed for each tenant. Recipes for AWS, Azure and
+Google Cloud are in [docs/deploy/](docs/deploy/README.md).
 
 ## Harness support
 
@@ -142,7 +178,7 @@ not as a specification. The generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order
+- Phase prompts and tools, in phase order (next: Phase 5, gap analysis)
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.
@@ -157,21 +193,31 @@ This is an [Nx](https://nx.dev) workspace. Run tasks through Nx:
 
 ```sh
 npm ci
-npx nx run-many -t build typecheck test -p tools  # kit-tools, incl. the end-to-end example
+npx nx run-many -t build typecheck test -p tools graph  # kit-tools and kit-graph, incl. the end-to-end example
 npx nx run kit:test:scripts     # bootstrap, installer, vendoring and deny-list tests
 npx nx run kit:check:vendor     # vendored skills match their pinned upstream
 npx nx run kit:check:deny-list  # no private terms (needs .private/deny-list.txt)
 ```
 
+The graph tests use an in-memory store. To run the store contract and the
+end-to-end journey against a real Neo4j as well (optional, never in CI; it
+clears the database):
+
+```sh
+docker run -d --rm -p 17687:7687 -e NEO4J_AUTH=neo4j/kit-test-password neo4j:5.26-community
+NEO4J_TEST_URI=bolt://localhost:17687 NEO4J_TEST_PASSWORD=kit-test-password npx nx run graph:test
+```
+
 | Path                           | Holds                                                               |
 | ------------------------------ | ------------------------------------------------------------------- |
 | `packages/tools/`              | `kit-tools`: the deterministic commands and the JSON schemas        |
+| `packages/graph/`              | `kit-graph`: graph loader, Neo4j adapter, MCP server, triage, image |
 | `prompts/`                     | The phase prompts installed into capabilities repos                 |
 | `skills/`                      | The kit's own skills, the manifest, and vendored third-party skills |
 | `templates/capabilities-repo/` | `AGENTS.md`, workflows and starter files                            |
 | `examples/invoicing/`          | An invented product the end-to-end test runs against                |
 | `scripts/`                     | Bootstrap, skill installer and vendoring, hygiene checks            |
-| `docs/`                        | Decisions                                                           |
+| `docs/`                        | Decisions, and deployment recipes per cloud                         |
 
 To refresh a vendored skill, change its `sha` in `skills/manifest.json`, run
 `npx nx run kit:vendor-skills`, read the diff and commit.

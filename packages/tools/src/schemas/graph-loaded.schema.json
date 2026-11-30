@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/graph-loaded.schema.json",
+  "title": "graph/loaded.json",
+  "description": "What kit-graph load last put in the graph store: the input hash of every load unit, the embedding model and the node counts. kit-tools status compares the hashes with the files to tell whether the graph is current. Written by kit-graph load; never edit it.",
+  "type": "object",
+  "properties": {
+    "loader": {
+      "type": "string",
+      "description": "Version of the loader's graph model. A new version reloads every unit."
+    },
+    "store": { "type": "string", "minLength": 1 },
+    "projection": { "enum": ["internal", "client"] },
+    "embedding": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "provider:model"
+        },
+        "dimensions": { "type": "integer", "minimum": 1 },
+        "text": { "enum": ["summary", "gherkin"] }
+      },
+      "additionalProperties": false,
+      "required": ["id", "dimensions", "text"]
+    },
+    "units": {
+      "type": "object",
+      "description": "Load unit (\"global\" or a snapshot label) to the sha256 of its input files.",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    },
+    "counts": {
+      "type": "object",
+      "description": "Nodes per label after the load.",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["loader", "store", "projection", "embedding", "units", "counts"]
+}

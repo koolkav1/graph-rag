@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/triage-eval-report.schema.json",
+  "title": "triage/eval/report.json",
+  "description": "Scores of the triage evaluation: accuracy, precision and recall per outcome, the confusion matrix and every case. Written by kit-graph eval-score; never edit it.",
+  "$defs": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "outcome": {
+      "enum": [
+        "bug",
+        "regression",
+        "feature_request",
+        "works_as_designed",
+        "unclear"
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "cases": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scored": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "accuracy": {
+      "type": ["number", "null"]
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "expected": {
+            "type": "integer"
+          },
+          "predicted": {
+            "type": "integer"
+          },
+          "correct": {
+            "type": "integer"
+          },
+          "precision": {
+            "type": ["number", "null"]
+          },
+          "recall": {
+            "type": ["number", "null"]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["expected", "predicted", "correct", "precision", "recall"]
+      }
+    },
+    "confusion": {
+      "type": "object",
+      "description": "Expected outcome to predicted outcome to count.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/$defs/snapshot"
+          },
+          "label": {
+            "$ref": "#/$defs/outcome"
+          },
+          "label_source": {
+            "enum": ["jira", "hand"]
+          },
+          "outcome": {
+            "$ref": "#/$defs/outcome"
+          },
+          "agree": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ticket",
+          "snapshot",
+          "label",
+          "label_source",
+          "outcome",
+          "agree",
+          "reason",
+          "dropped",
+          "model"
+        ]
+      }
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["ticket", "reason"]
+      }
+    },
+    "unmeasured": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/outcome"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "cases",
+    "scored",
+    "accuracy",
+    "labels",
+    "confusion",
+    "results",
+    "missing",
+    "unmeasured"
+  ]
+}

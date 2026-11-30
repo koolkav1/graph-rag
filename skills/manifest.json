@@ -10,7 +10,7 @@
       "default": true
     },
     "graph": {
-      "description": "Neo4j modelling, ontology and Graph RAG (Phase 3 onwards).",
+      "description": "Graph loading, the triage judge, and Neo4j modelling, ontology and Graph RAG (Phase 3 onwards).",
       "default": true
     },
     "jira": {
@@ -141,6 +141,20 @@
       "agent": {
         "tier": "verifier",
         "description": "Audits one endpoint's Phase 2 delta and scenarios and reports only. One endpoint per call, always in a fresh session. Used only by the Phase 2 batch run."
+      }
+    },
+    {
+      "name": "graph-load",
+      "set": "graph",
+      "mode": "local"
+    },
+    {
+      "name": "triage-judge",
+      "set": "graph",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Reads one problem report against the scenario versions retrieved for it and writes a quoted judgement of what the reporter saw and expected; code decides the outcome. One report per call, in a fresh session. Used by the Phase 4 triage evaluation and the triage MCP tools."
       }
     },
     {

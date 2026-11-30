@@ -1,0 +1,7 @@
+{
+  "report_kind": "request",
+  "kind_quote": "Show the credit notes issued against an invoice",
+  "relations": [],
+  "question": null,
+  "model": "recorded-fixture"
+}

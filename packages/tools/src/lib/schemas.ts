@@ -3,12 +3,15 @@ import {
   type ErrorObject,
   type ValidateFunction,
 } from 'ajv/dist/2020.js';
+import changelog from '../schemas/changelog.schema.json' with { type: 'json' };
 import changes from '../schemas/changes.schema.json' with { type: 'json' };
+import clientProjection from '../schemas/client-projection.schema.json' with { type: 'json' };
 import commits from '../schemas/commits.schema.json' with { type: 'json' };
 import config from '../schemas/config.schema.json' with { type: 'json' };
 import delta from '../schemas/delta.schema.json' with { type: 'json' };
 import deltaVerify from '../schemas/delta-verify.schema.json' with { type: 'json' };
 import evidence from '../schemas/evidence.schema.json' with { type: 'json' };
+import graphLoaded from '../schemas/graph-loaded.schema.json' with { type: 'json' };
 import idsEndpoints from '../schemas/ids-endpoints.schema.json' with { type: 'json' };
 import idsScenarios from '../schemas/ids-scenarios.schema.json' with { type: 'json' };
 import inventory from '../schemas/inventory.schema.json' with { type: 'json' };
@@ -22,15 +25,23 @@ import runConfig from '../schemas/run-config.schema.json' with { type: 'json' };
 import scenarios from '../schemas/scenarios.schema.json' with { type: 'json' };
 import taxonomy from '../schemas/taxonomy.schema.json' with { type: 'json' };
 import ticketLinks from '../schemas/ticket-links.schema.json' with { type: 'json' };
+import triageContext from '../schemas/triage-context.schema.json' with { type: 'json' };
+import triageEvalPlan from '../schemas/triage-eval-plan.schema.json' with { type: 'json' };
+import triageEvalReport from '../schemas/triage-eval-report.schema.json' with { type: 'json' };
+import triageJudgement from '../schemas/triage-judgement.schema.json' with { type: 'json' };
+import triageLabels from '../schemas/triage-labels.schema.json' with { type: 'json' };
 import verify from '../schemas/verify.schema.json' with { type: 'json' };
 
 export const SCHEMAS = {
+  changelog,
   changes,
+  'client-projection': clientProjection,
   commits,
   config,
   delta,
   'delta-verify': deltaVerify,
   evidence,
+  'graph-loaded': graphLoaded,
   'ids-endpoints': idsEndpoints,
   'ids-scenarios': idsScenarios,
   inventory,
@@ -44,6 +55,11 @@ export const SCHEMAS = {
   scenarios,
   taxonomy,
   'ticket-links': ticketLinks,
+  'triage-context': triageContext,
+  'triage-eval-plan': triageEvalPlan,
+  'triage-eval-report': triageEvalReport,
+  'triage-judgement': triageJudgement,
+  'triage-labels': triageLabels,
   verify,
 } as const;
 

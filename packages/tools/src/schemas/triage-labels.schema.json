@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/triage-labels.schema.json",
+  "title": "triage/labels.json",
+  "description": "Triage outcomes labelled by a person, for tickets Jira cannot label (regression, unclear) or labels Jira got wrong. A hand label replaces the label kit-graph eval-plan derives from issue type and resolution.",
+  "type": "object",
+  "properties": {
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket": { "type": "string", "minLength": 1 },
+          "label": {
+            "enum": [
+              "bug",
+              "regression",
+              "feature_request",
+              "works_as_designed",
+              "unclear"
+            ]
+          },
+          "snapshot": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            "description": "The snapshot to judge the ticket against, when its Affects Version does not name one."
+          },
+          "note": { "type": "string" }
+        },
+        "additionalProperties": false,
+        "required": ["ticket", "label"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["labels"]
+}

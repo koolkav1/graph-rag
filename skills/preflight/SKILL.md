@@ -7,7 +7,11 @@ description: Checks that everything a phase needs is in place before the phase s
 
 Run the check for the phase you are about to start:
 
-    node tools/kit/kit-tools.mjs preflight --phase <bootstrap|extract|history|phase1> [--snapshot <label>]
+    node tools/kit/kit-tools.mjs preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve> [--snapshot <label>]
+
+The graph phases (`graph`, `triage-eval`, `serve`) need no source clones; they
+check the graph store, the embedding model and, through
+`tools/kit/kit-graph.mjs ping`, that both answer.
 
 Read every line. Each is `ok`, `warn` or `FAIL`.
 
@@ -27,3 +31,10 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `jira`                           | Set `JIRA_API_TOKEN` (and `JIRA_EMAIL` for Cloud), or put an export in `inputs/jira/`              |
 | `MODEL_*`                        | Set the model variables; judgement roles need a strong model (see the kit README)                  |
 | `manifest`, `ledger`, `taxonomy` | Finish the earlier phase that creates them; `status` says which                                    |
+| `EMBEDDING_PROVIDER`             | A person chooses the embedding provider and model; there is no default. Never pick one yourself    |
+| `NEO4J_*`, `graph store`         | Set the database settings, or start a local Neo4j (the `graph-load` skill)                         |
+| `embedding model`                | The provider rejected the call: check the model id, endpoint, key or identity                      |
+| `graph`                          | The graph is missing or behind the files: follow `prompts/phase3-graph.md`                         |
+| `kit-graph`                      | `tools/kit/kit-graph.mjs` is missing: upgrade the kit                                              |
+| `client projection`              | Run `kit-graph propose-projection`; a person decides it before client mode starts                  |
+| `triage model`                   | A warning only: without `LLM_*` the service is off, and the `triage-judge` role judges instead     |

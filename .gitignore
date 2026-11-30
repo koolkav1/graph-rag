@@ -58,3 +58,6 @@ vitest.config.*.timestamp*
 
 # kit-tools bundle (built by nx run tools:build)
 packages/tools/bundle
+
+# kit-graph bundle (built by nx run graph:build)
+packages/graph/bundle

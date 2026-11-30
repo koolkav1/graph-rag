@@ -1,0 +1,15 @@
+{
+  "report_kind": "problem",
+  "kind_quote": "I expected locking to be possible only after month end",
+  "relations": [
+    {
+      "version": "invoicing.locking.c23d#3feeb4753e62",
+      "observed": "agrees",
+      "expected": "contradicts",
+      "report_quote": "it locked straight away",
+      "scenario_quote": "the user locks an invoice by id"
+    }
+  ],
+  "question": null,
+  "model": "recorded-fixture"
+}

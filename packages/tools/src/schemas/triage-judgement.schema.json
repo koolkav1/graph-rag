@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/triage-judgement.schema.json",
+  "title": "triage/eval/judgements/<ticket>.json",
+  "description": "The triage judge's reading of one report against its context: what kind of report it is, and how what the reporter saw and expected relates to each candidate scenario version, with exact quotes. Code turns this into an outcome; the judge never names the outcome.",
+  "type": "object",
+  "$defs": {
+    "relation": { "enum": ["agrees", "contradicts", "none"] }
+  },
+  "properties": {
+    "report_kind": { "enum": ["problem", "request", "question"] },
+    "kind_quote": {
+      "type": "string",
+      "minLength": 4,
+      "description": "Words of the report that show its kind."
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "string", "minLength": 1 },
+          "observed": { "$ref": "#/$defs/relation" },
+          "expected": { "$ref": "#/$defs/relation" },
+          "report_quote": { "type": "string", "minLength": 4 },
+          "scenario_quote": { "type": "string", "minLength": 4 }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "observed",
+          "expected",
+          "report_quote",
+          "scenario_quote"
+        ]
+      }
+    },
+    "question": {
+      "type": ["string", "null"],
+      "description": "What to ask the reporter when the report does not say enough."
+    },
+    "model": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false,
+  "required": ["report_kind", "kind_quote", "relations", "question", "model"]
+}

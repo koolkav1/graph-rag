@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/changelog.schema.json",
+  "title": "snapshots/<label>/changelog.json",
+  "description": "The changelog of a Phase 2 snapshot, rendered by kit-tools render from the diff, matches, deltas and ledger. Phase 3 loads it into the graph. Never edit it by hand.",
+  "type": "object",
+  "$defs": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "endpointId": {
+      "type": "string",
+      "pattern": "^EP-[0-9]{4,}$"
+    },
+    "strings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "commitRef": {
+      "type": "object",
+      "properties": {
+        "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "subject": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "required": ["sha", "subject"]
+    },
+    "scenarioText": {
+      "type": "object",
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "endpoint_id": { "$ref": "#/$defs/endpointId" },
+        "title": { "type": "string" },
+        "status": { "enum": ["observed", "intended"] },
+        "steps": { "$ref": "#/$defs/strings" },
+        "intent_quote": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "endpoint_id",
+        "title",
+        "status",
+        "steps",
+        "intent_quote"
+      ]
+    },
+    "added": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/scenarioText" }
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "before": { "$ref": "#/$defs/scenarioText" },
+          "after": { "$ref": "#/$defs/scenarioText" }
+        },
+        "additionalProperties": false,
+        "required": ["before", "after"]
+      }
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "endpoint_id": { "$ref": "#/$defs/endpointId" },
+          "title": { "type": "string" },
+          "reason": { "type": "string" }
+        },
+        "additionalProperties": false,
+        "required": ["id", "endpoint_id", "title", "reason"]
+      }
+    }
+  },
+  "properties": {
+    "snapshot": { "$ref": "#/$defs/snapshot" },
+    "from": { "$ref": "#/$defs/snapshot" },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "type": { "type": ["string", "null"] },
+          "summary": { "type": ["string", "null"] },
+          "client": { "type": ["string", "null"] },
+          "resolution": { "type": ["string", "null"] },
+          "link": { "type": "string" },
+          "pull_requests": { "$ref": "#/$defs/strings" },
+          "commits": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "endpoint_id": { "$ref": "#/$defs/endpointId" },
+                "change": { "type": "string" }
+              },
+              "additionalProperties": false,
+              "required": ["endpoint_id", "change"]
+            }
+          },
+          "capabilities": { "$ref": "#/$defs/strings" },
+          "unattached": { "$ref": "#/$defs/strings" },
+          "mismatches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "endpoint_id": { "$ref": "#/$defs/endpointId" },
+                "ticket_quote": { "type": "string" },
+                "difference": { "type": "string" },
+                "code_ev": { "$ref": "#/$defs/strings" }
+              },
+              "additionalProperties": false,
+              "required": [
+                "endpoint_id",
+                "ticket_quote",
+                "difference",
+                "code_ev"
+              ]
+            }
+          },
+          "added": { "$ref": "#/$defs/added" },
+          "changed": { "$ref": "#/$defs/changed" },
+          "removed": { "$ref": "#/$defs/removed" }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "type",
+          "summary",
+          "client",
+          "resolution",
+          "link",
+          "pull_requests",
+          "commits",
+          "endpoints",
+          "capabilities",
+          "unattached",
+          "mismatches",
+          "added",
+          "changed",
+          "removed"
+        ]
+      }
+    },
+    "untracked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "change_ref": { "type": "string" },
+          "change": { "type": "string" },
+          "commits": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/commitRef" }
+          },
+          "nearest_ticket": { "type": ["string", "null"] },
+          "why_not": { "type": ["string", "null"] },
+          "added": { "$ref": "#/$defs/added" },
+          "changed": { "$ref": "#/$defs/changed" },
+          "removed": { "$ref": "#/$defs/removed" }
+        },
+        "additionalProperties": false,
+        "required": [
+          "change_ref",
+          "change",
+          "commits",
+          "nearest_ticket",
+          "why_not",
+          "added",
+          "changed",
+          "removed"
+        ]
+      }
+    },
+    "tickets_without_code": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string" },
+          "type": { "type": "string" },
+          "summary": { "type": "string" },
+          "resolution": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false,
+        "required": ["key", "type", "summary", "resolution"]
+      }
+    },
+    "removed_endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": { "$ref": "#/$defs/endpointId" },
+          "call": { "type": "string" },
+          "rename_candidate": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false,
+        "required": ["endpoint_id", "call", "rename_candidate"]
+      }
+    },
+    "unattached": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "repo": { "type": "string" },
+          "commits": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/commitRef" }
+          },
+          "files": { "$ref": "#/$defs/strings" }
+        },
+        "additionalProperties": false,
+        "required": ["id", "repo", "commits", "files"]
+      }
+    },
+    "open_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": { "$ref": "#/$defs/endpointId" },
+          "reason": { "type": "string" }
+        },
+        "additionalProperties": false,
+        "required": ["endpoint_id", "reason"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "snapshot",
+    "from",
+    "tickets",
+    "untracked",
+    "tickets_without_code",
+    "removed_endpoints",
+    "unattached",
+    "open_items"
+  ]
+}

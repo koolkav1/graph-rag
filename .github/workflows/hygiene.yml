@@ -1,7 +1,8 @@
 name: Hygiene
 
 # Checks that keep this public kit safe to publish and working: formatting,
-# script and kit-tools tests on every supported Node version, vendored skills
+# script, kit-tools and kit-graph tests on every supported Node version, the
+# graph service image, vendored skills
 # unchanged from their pinned upstream copies, no secrets in history, no
 # private terms.
 
@@ -35,8 +36,17 @@ jobs:
         run: npx prettier --check .
       - run: npx nx run kit:test:scripts
       - run: npx nx run kit:check:vendor
-      # kit-tools: unit tests and the end-to-end run over examples/invoicing
-      - run: npx nx run-many -t build typecheck test -p tools
+      # kit-tools and kit-graph: unit tests and the end-to-end run over
+      # examples/invoicing (Phases 0 to 4, on the in-memory graph store)
+      - run: npx nx run-many -t build typecheck test -p tools graph
+
+  image:
+    name: Graph service image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Builds the MCP server and triage service image; nothing is pushed.
+      - run: docker build -f packages/graph/Dockerfile -t graph-rag-kit/graph:ci .
 
   public-repo:
     name: Public repo safety

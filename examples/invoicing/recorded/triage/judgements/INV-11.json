@@ -1,0 +1,15 @@
+{
+  "report_kind": "problem",
+  "kind_quote": "Its status stayed Open",
+  "relations": [
+    {
+      "version": "invoicing.locking.c23d#3feeb4753e62",
+      "observed": "contradicts",
+      "expected": "agrees",
+      "report_quote": "Its status stayed Open, but it should be Locked",
+      "scenario_quote": "the invoice status is set to \"Locked\""
+    }
+  ],
+  "question": null,
+  "model": "recorded-fixture"
+}

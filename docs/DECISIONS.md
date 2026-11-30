@@ -119,7 +119,10 @@ read in Phase 0, because the history walk needs it.
 Schemas, checks, renderer, ID registry, ledger, sampler, Jira fetcher, git
 history miner, graph loader and MCP server are written once in this kit as
 tested Nx packages, and installed into each capabilities repo at a pinned
-version. Agents never write the code that enforces their own gates.
+version: `kit-tools` (packages/tools) and `kit-graph` (packages/graph: graph
+loader, MCP server, triage and its evaluation), each bundled into one file
+with nothing to install. Agents never write the code that enforces their own
+gates.
 
 **D14. Extractors per stack, behind a schema contract.**
 The inventory schemas (`backend.json`, `frontend.json`, `database.json`,
@@ -188,7 +191,7 @@ capabilities repo.
 
 Written by this kit (later steps): `preflight`, `git-history-mine`,
 `jira-fetch`, `commit-ticket-linker`, `capability-taxonomy`, the role skills
-(D17), `graph-load`, `design-brief`, `continue-flow`, `ngrx-signalstore`,
+(D17), `graph-load`, `triage-judge`, `design-brief`, `continue-flow`, `ngrx-signalstore`,
 `tailwind-v4-tokens`, `astro-app` and one `frontend-rules-<framework>` per
 framework.
 
@@ -480,3 +483,82 @@ a model use recorded outputs, so the gates are tested without model calls.
     parent. Delta-verify quotes need at least 4 characters. Removed
     endpoints' deltas are checked to remove every scenario they had, and
     `check-deltas` without `--ids` covers every verified row.
+- 2026-11-30, Phases 3 and 4 (build step 4):
+  - **A second package, `kit-graph`** (D13). The graph needs the Neo4j driver,
+    the MCP SDK and a JWT library; they live in `packages/graph`, bundled into
+    `tools/kit/kit-graph.mjs`, so `kit-tools` stays as it was. Both bundles
+    are self-contained. `kit-graph` reads the repo through `kit-tools`'
+    library (`@graph-rag-kit/tools/lib`), with the same schema validation.
+    `kit-tools preflight` checks reachability by running `kit-graph ping`.
+  - **Load units.** The global records (config, `ids/`, `jira/`, `history/`)
+    are one unit and each snapshot another. A unit's input files are hashed;
+    an unchanged unit is skipped and a changed one replaced whole, in one
+    transaction. Nodes are permanent identities that record which units
+    reference them; anything that varies by snapshot is an edge stamped with
+    the snapshot, or a `ScenarioVersion` keyed by its content, so a reload
+    keeps every embedding whose text did not change. `graph/loaded.json`
+    records the hashes and is committed, so `status` knows when the graph is
+    behind the files. `changelog.json` gained a schema, since the graph loads
+    it.
+  - **Departure: no Entity, Method or "commit touches method" nodes.** No
+    record in the capabilities repo holds entities or per-commit symbols, and
+    the graph is never extracted from prose or code. `Symbol` (handlers and
+    their calls) and `DbObject` stand in; commits reach endpoints and
+    scenarios through the changelog.
+  - **Departure: embedding text from a template, not a model summary.** The
+    plan asks for a one-sentence summary with capability, entity and route
+    terms; it is built from the records (title, capability, endpoint, data
+    types, screens), so no model writes graph content. `EMBEDDING_TEXT=gherkin`
+    embeds the steps instead, for the pilot comparison the plan suggests.
+    Full-text search covers title and steps either way.
+  - **Store primitives, retrieval once.** `GraphStore` offers small
+    primitives (replace a unit, node, find, neighbours, vector and full-text
+    search); retrieval, hybrid ranking (reciprocal rank fusion) and every
+    tool are written once above it. An in-memory store backs the tests; one
+    contract suite runs against it always and against a real Neo4j when
+    `NEO4J_TEST_URI` is set.
+  - **Providers over plain fetch** (D26): no vendor SDK. Hosted, each takes
+    its cloud's identity: SigV4 with the ECS task role (checked against
+    AWS's published example), the Container Apps managed identity, the Cloud
+    Run service account. `EMBEDDING_PROVIDER` still has no default.
+  - **Triage: the model reads, code decides.** The `triage-judge` role
+    records, per retrieved scenario version (earlier versions included),
+    whether what the reporter saw and expected agrees or contradicts, with
+    quotes. `classify` drops any relation whose quotes are not in the report
+    and the scenario, then applies fixed rules in order: bug, regression,
+    works as designed, feature request, unclear. The same skill is the
+    agent's instructions (MCP `triage_context`, `triage_classify`) and the
+    service's (`POST /triage`, `LLM_*`), with one repair round (D5.5).
+    **Departure:** the plan tied the internal client to one harness's agent
+    SDK and the in-product client to one named model. Here any MCP-capable
+    harness is the internal client, and the service calls whatever `LLM_*`
+    names, per D26.
+  - **Evaluation** (`eval-plan`, `eval-context`, `eval-judge`, `eval-score`):
+    each ticket judged against its Affects Version, without its own
+    scenarios, and with only tickets created before it as similar tickets.
+    Labels from issue type plus resolution; regression and unclear only from
+    a person's `triage/labels.json`. **Departure:** a story with no Affects
+    Version is judged against the snapshot before its fix version (the
+    product when it was asked for) instead of being left out, so feature
+    requests are measured too.
+  - **Client mode** (D29). "Approved scenarios" means verified scenarios of
+    the statuses a person allows in `client-projection.yaml`, which also
+    lists each capability for `all` tenants, named tenants, or none. Default
+    deny: unlisted means invisible. `propose-projection` starts it, hiding
+    capabilities only one client asked for. Two layers: a client-only
+    database (`load --projection client`) and a server that filters every
+    read for the caller's tenant. **Departure:** client reports go to a
+    report sink (`REPORT_WEBHOOK_URL`) for internal triage rather than into
+    Jira directly; the webhook can open the ticket.
+  - **Hosting** (D26). Stdio locally; stateless streamable HTTP when hosted,
+    with OIDC discovery. The internal audience needs `OIDC_ALLOWED_ROLES`, so
+    a client's sign-in can never reach the internal graph; the client
+    audience needs `OIDC_TENANT_CLAIM`. One image (`packages/graph/Dockerfile`)
+    serves `/mcp`, `/triage` and `/healthz`; CI builds it and deploys
+    nothing. Recipes per cloud are in `docs/deploy/`.
+  - **Flow.** `status` names `phase3-graph` once the walk is complete (or
+    Phase 1, with no later snapshots), then `phase4-triage-eval`, then
+    `phase4-serve` when `CHAT_AUDIENCE` is `client`. Preflight gained the
+    phases `graph`, `triage-eval` and `serve`. The example gained four bug
+    reports (INV-11 to INV-14), hand labels and recorded judgements, so every
+    outcome is measured end to end.

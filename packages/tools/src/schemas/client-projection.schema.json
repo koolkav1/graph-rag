@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/client-projection.schema.json",
+  "title": "client-projection.yaml",
+  "description": "What clients may see through the chat in client mode (D29), approved by a person. Default deny: a capability not listed here is invisible to every tenant. Tenant ids are the values of the token's tenant claim.",
+  "type": "object",
+  "properties": {
+    "statuses": {
+      "type": "array",
+      "description": "Scenario statuses clients see. Leave out observed to show only behaviour a ticket states.",
+      "items": { "enum": ["observed", "intended"] },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "capability": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "tenants": {
+            "description": "\"all\", or the tenant ids that may see it; an empty list hides it.",
+            "oneOf": [
+              { "const": "all" },
+              {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "uniqueItems": true
+              }
+            ]
+          },
+          "note": { "type": "string" }
+        },
+        "additionalProperties": false,
+        "required": ["capability", "tenants"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["statuses", "capabilities"]
+}

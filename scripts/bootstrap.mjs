@@ -6,7 +6,7 @@
 //
 // Kit-owned files are replaced on every run; files a team may change
 // (README.md, package.json, .gitignore, capabilities.config.yaml) are only
-// written when missing. Needs the tools bundle: npm ci && npx nx run tools:build
+// written when missing. Needs the bundles: npm ci && npx nx run-many -t build -p tools graph
 
 import { execFileSync } from 'node:child_process';
 import {
@@ -29,6 +29,14 @@ const DEFAULT_BUNDLE = join(
   'tools',
   'bundle',
   'kit-tools.mjs',
+);
+
+const DEFAULT_GRAPH_BUNDLE = join(
+  KIT_ROOT,
+  'packages',
+  'graph',
+  'bundle',
+  'kit-graph.mjs',
 );
 
 /** Template files the kit replaces on every run. Everything else is written only when missing. */
@@ -59,6 +67,7 @@ export function bootstrap({
   kitRoot = KIT_ROOT,
   target,
   bundle = DEFAULT_BUNDLE,
+  graphBundle = DEFAULT_GRAPH_BUNDLE,
   envFile,
   frameworks = [],
   design = false,
@@ -71,7 +80,12 @@ export function bootstrap({
     throw new Error(`target ${target} is not a directory`);
   if (!existsSync(bundle)) {
     throw new Error(
-      `tools bundle not found at ${bundle}; run "npm ci && npx nx run tools:build" in the kit first`,
+      `tools bundle not found at ${bundle}; run "npm ci && npx nx run-many -t build -p tools graph" in the kit first`,
+    );
+  }
+  if (!existsSync(graphBundle)) {
+    throw new Error(
+      `graph bundle not found at ${graphBundle}; run "npm ci && npx nx run-many -t build -p tools graph" in the kit first`,
     );
   }
   if (envFile) {
@@ -94,11 +108,12 @@ export function bootstrap({
     } else kept.push(rel);
   }
 
-  // 2. Kit-owned folders: prompts, schemas, tools bundle.
+  // 2. Kit-owned folders: prompts, schemas, tools bundles.
   replaceDir(join(kitRoot, 'prompts'), join(target, 'prompts'));
   replaceDir(join(dirname(bundle), 'schemas'), join(target, 'schemas'));
   mkdirSync(join(target, 'tools', 'kit'), { recursive: true });
   cpSync(bundle, join(target, 'tools', 'kit', 'kit-tools.mjs'));
+  cpSync(graphBundle, join(target, 'tools', 'kit', 'kit-graph.mjs'));
 
   // 3. Skills and agent wrappers.
   const plan = install({ kitRoot, target, frameworks, design, harnesses, env });
@@ -128,7 +143,9 @@ export function bootstrap({
   log(
     `template: wrote ${written.length} files, kept ${kept.length} existing (${kept.join(', ') || 'none'})`,
   );
-  log('installed: prompts/, schemas/, tools/kit/kit-tools.mjs');
+  log(
+    'installed: prompts/, schemas/, tools/kit/kit-tools.mjs, tools/kit/kit-graph.mjs',
+  );
   log(
     `skills: sets ${plan.sets.join(', ')}; ${plan.install.length} skills into ${plan.harnesses.join(', ')}`,
   );
@@ -146,6 +163,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       design: { type: 'boolean' },
       harnesses: { type: 'string' },
       bundle: { type: 'string' },
+      'graph-bundle': { type: 'string' },
     },
   });
   if (!values.target) {
@@ -153,7 +171,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       'usage: bootstrap --target <capabilities repo> [--env-file <.env>] [--frameworks angular,...] [--design]',
     );
     console.error(
-      '                 [--harnesses agents,claude,cursor,github] [--bundle <kit-tools.mjs>]',
+      '                 [--harnesses agents,claude,cursor,github] [--bundle <kit-tools.mjs>] [--graph-bundle <kit-graph.mjs>]',
     );
     process.exit(2);
   }
@@ -172,6 +190,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       design: values.design,
       harnesses: list(values.harnesses),
       bundle: values.bundle ? resolve(values.bundle) : DEFAULT_BUNDLE,
+      graphBundle: values['graph-bundle']
+        ? resolve(values['graph-bundle'])
+        : DEFAULT_GRAPH_BUNDLE,
     });
   } catch (err) {
     console.error(`bootstrap: ${err.message}`);

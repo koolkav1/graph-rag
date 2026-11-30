@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/triage-context.schema.json",
+  "title": "triage/eval/context/<ticket>.json",
+  "description": "What the triage judge reads: the report and the scenario versions retrieved for it, with earlier versions of scenarios that changed. Written by kit-graph (the triage_context tool, or eval-context); the judge never edits it.",
+  "type": "object",
+  "$defs": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "strings": { "type": "array", "items": { "type": "string" } }
+  },
+  "properties": {
+    "report": { "type": "string", "minLength": 1 },
+    "snapshot": { "$ref": "#/$defs/snapshot" },
+    "audience": { "enum": ["internal", "client"] },
+    "exclude_ticket": {
+      "type": ["string", "null"],
+      "description": "Evaluation only: the ticket being judged, whose own scenarios and later tickets are left out."
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Key of the scenario version; the judge refers to it."
+          },
+          "scenario_id": { "type": "string" },
+          "capability": { "type": ["string", "null"] },
+          "status": { "enum": ["observed", "intended"] },
+          "title": { "type": "string" },
+          "steps": { "$ref": "#/$defs/strings" },
+          "snapshots": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/snapshot" },
+            "description": "Snapshots, up to the judged one, in which this version held."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "True for the version in the judged snapshot; false for an earlier version of the same scenario."
+          },
+          "score": { "type": ["number", "null"] },
+          "endpoint": { "type": ["string", "null"] },
+          "intent_ticket": { "type": ["string", "null"] },
+          "history": {
+            "type": "array",
+            "description": "How the scenario arrived and changed, up to the judged snapshot.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "snapshot": { "$ref": "#/$defs/snapshot" },
+                "change": { "enum": ["introduced", "changed", "removed"] },
+                "tickets": { "$ref": "#/$defs/strings" },
+                "untracked": { "$ref": "#/$defs/strings" }
+              },
+              "additionalProperties": false,
+              "required": ["snapshot", "change", "tickets", "untracked"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "scenario_id",
+          "capability",
+          "status",
+          "title",
+          "steps",
+          "snapshots",
+          "current",
+          "score",
+          "endpoint",
+          "intent_ticket",
+          "history"
+        ]
+      }
+    },
+    "similar_tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string" },
+          "type": { "type": ["string", "null"] },
+          "resolution": { "type": ["string", "null"] },
+          "summary": { "type": ["string", "null"] },
+          "score": { "type": "number" }
+        },
+        "additionalProperties": false,
+        "required": ["key", "type", "resolution", "summary", "score"]
+      }
+    },
+    "weak": {
+      "type": "boolean",
+      "description": "Retrieval found nothing close enough to rely on."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "report",
+    "snapshot",
+    "audience",
+    "exclude_ticket",
+    "candidates",
+    "similar_tickets",
+    "weak"
+  ]
+}

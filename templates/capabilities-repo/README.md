@@ -31,6 +31,12 @@ tickets closed with no code, and where a ticket and the code disagree.
    and a person decides the uncertain ones. Agents then rewrite only the
    scenarios of changed entry points; unchanged ones are carried forward.
 5. People approve the taxonomy and review a sample of every batch.
+6. `kit-graph load` puts these records, and nothing else, into a knowledge
+   graph (Neo4j) with vector and full-text search. Its MCP server answers
+   agents; its triage service sorts a report into bug, regression, feature
+   request, works as designed or unclear, with the evidence. A model only
+   reads the report against the scenarios; code decides, and
+   `triage/eval/report.md` measures it against Jira history.
 
 ## Run it
 

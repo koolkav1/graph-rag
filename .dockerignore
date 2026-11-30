@@ -1,0 +1,12 @@
+# Build context for packages/graph/Dockerfile: sources only.
+**/node_modules
+**/dist
+**/bundle
+**/out-tsc
+**/test-output
+.git
+.nx
+.env
+.env.*
+.private
+examples
