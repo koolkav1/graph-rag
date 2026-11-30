@@ -1,0 +1,10 @@
+{
+  "name": "capabilities",
+  "$schema": "node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "ci": {
+      "command": "kit-tools ci",
+      "cache": false
+    }
+  }
+}

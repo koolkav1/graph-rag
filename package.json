@@ -14,21 +14,24 @@
     "vendor-skills": "node scripts/vendor-skills.mjs",
     "install-skills": "bash scripts/install-skills.sh"
   },
-  "dependencies": {},
   "devDependencies": {
     "@nx/esbuild": "24.1.0",
     "@nx/js": "24.1.0",
+    "@nx/plugin": "24.1.0",
     "@nx/vitest": "24.1.0",
     "@swc-node/register": "1.11.1",
+    "@swc/cli": "~0.8.1",
     "@swc/core": "1.15.8",
     "@swc/helpers": "0.5.18",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "~5.0.1",
     "esbuild": "^0.27.0",
+    "jsdom": "^27.1.0",
     "nx": "24.1.0",
     "prettier": "^3.8.1",
     "tslib": "^2.3.0",
     "typescript": "~6.0.3",
+    "verdaccio": "^6.3.2",
     "vite": "^8.0.0",
     "vitest": "~5.0.1"
   },
@@ -37,6 +40,19 @@
   ],
   "packageManager": "npm@11.20.0",
   "nx": {
-    "name": "kit"
+    "name": "kit",
+    "targets": {
+      "local-registry": {
+        "executor": "@nx/js:verdaccio",
+        "options": {
+          "port": 4873,
+          "config": ".verdaccio/config.yml",
+          "storage": "tmp/local-registry/storage"
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@nx/devkit": "24.1.0"
   }
 }

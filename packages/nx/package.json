@@ -1,0 +1,107 @@
+{
+  "name": "@graph-rag-kit/nx",
+  "version": "0.0.1",
+  "description": "The graph-rag kit as an Nx plugin: sets up a private capabilities repo (prompts, skills, checks and the kit-tools and kit-graph commands) in an Nx workspace.",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "graph-rag-kit": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "kit-tools": "./dist/kit/bin/kit-tools.mjs",
+    "kit-graph": "./dist/kit/bin/kit-graph.mjs"
+  },
+  "files": [
+    "dist",
+    "!**/*.tsbuildinfo",
+    "generators.json"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "generators": "./generators.json",
+  "nx-migrations": {
+    "migrations": "./dist/migrations.json"
+  },
+  "peerDependencies": {
+    "nx": "^24.0.0"
+  },
+  "dependencies": {
+    "@nx/devkit": "^24.0.0",
+    "tslib": "^2.3.0"
+  },
+  "nx": {
+    "name": "nx",
+    "targets": {
+      "compile": {
+        "executor": "@nx/js:tsc",
+        "outputs": [
+          "{options.outputPath}"
+        ],
+        "options": {
+          "outputPath": "packages/nx/dist",
+          "main": "packages/nx/src/index.ts",
+          "tsConfig": "packages/nx/tsconfig.lib.json",
+          "rootDir": "packages/nx/src",
+          "generatePackageJson": false,
+          "assets": [
+            {
+              "input": "./packages/nx/src",
+              "glob": "**/!(*.ts)",
+              "output": "."
+            },
+            {
+              "input": "./packages/nx/src",
+              "glob": "**/*.d.ts",
+              "output": "."
+            }
+          ]
+        }
+      },
+      "build": {
+        "executor": "nx:run-commands",
+        "dependsOn": [
+          "compile",
+          {
+            "projects": [
+              "tools",
+              "graph"
+            ],
+            "target": "build"
+          }
+        ],
+        "inputs": [
+          "production",
+          "{workspaceRoot}/prompts/**/*",
+          "{workspaceRoot}/skills/**/*",
+          "{workspaceRoot}/templates/**/*",
+          "{workspaceRoot}/scripts/install-skills.mjs",
+          "{workspaceRoot}/scripts/lib/*.mjs",
+          {
+            "dependentTasksOutputFiles": "**/*",
+            "transitive": true
+          }
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
+        "cache": true,
+        "options": {
+          "command": "node packages/nx/scripts/assemble.mjs"
+        }
+      }
+    },
+    "implicitDependencies": [
+      "tools",
+      "graph"
+    ]
+  }
+}

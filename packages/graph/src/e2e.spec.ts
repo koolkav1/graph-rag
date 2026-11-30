@@ -1105,9 +1105,9 @@ describe('Phase 5.5: the chat design', () => {
     expect(out).toContain('next (agent): Follow prompts/phase55-design.md');
   });
 
-  it('needs a design tool before it starts', async () => {
+  it('starts without a design tool, but says one is needed once the brief exists', async () => {
     const r = await runTools('preflight', '--phase', 'design');
-    expect(r.code).toBe(1);
+    expect(r.code).toBe(0);
     expect(r.out).toContain(
       'warn  stitch: not configured: once the brief is written, a person exports every screen from Claude Design',
     );

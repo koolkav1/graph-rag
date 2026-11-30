@@ -26,7 +26,7 @@ use (locally, `gcloud auth print-access-token` gives the token):
 EMBEDDING_PROVIDER=vertex EMBEDDING_MODEL=text-embedding-005 \
 VERTEX_PROJECT=<project> VERTEX_LOCATION=<region> EMBEDDING_API_KEY=$(gcloud auth print-access-token) \
 NEO4J_URI=neo4j+s://<id>.databases.neo4j.io NEO4J_USER=neo4j NEO4J_PASSWORD=... \
-node tools/kit/kit-graph.mjs load
+npx kit-graph load
 ```
 
 ## 3. Identity and secrets

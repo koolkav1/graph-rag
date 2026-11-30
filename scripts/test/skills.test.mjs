@@ -180,7 +180,7 @@ describe('install-skills', () => {
       lock.skills['local-core'].hash,
       hashDir(join(target, '.agents/skills/local-core')),
     );
-    assert.ok(existsSync(join(target, 'kit.lock')));
+    assert.ok(!existsSync(join(target, 'kit.lock')));
     assert.deepEqual(check({ target }), []);
   });
 

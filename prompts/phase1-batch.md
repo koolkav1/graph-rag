@@ -18,7 +18,7 @@ request. If your harness cannot start subagents, print one line per job as
 Every role call starts fresh. Pass file paths and ids only, never your own
 summary of a file.
 
-Below, `kit` means `node tools/kit/kit-tools.mjs`.
+Below, `kit` means `npx kit-tools`.
 
 ## Steps
 

@@ -98,7 +98,7 @@ those. Every change of yours appears in `matches` or in `untracked`.
 
 ## Done when
 
-`node tools/kit/kit-tools.mjs check-matches --snapshot SNAPSHOT` passes. When
+`npx kit-tools check-matches --snapshot SNAPSHOT` passes. When
 it rejects a signal, drop that signal; if the match then falls below medium,
 move the change to `untracked`. Never edit a quote to make it pass.
 

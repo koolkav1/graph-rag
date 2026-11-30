@@ -1,0 +1,10 @@
+{
+  "$schema": "../../node_modules/nx/schemas/migrations-schema.json",
+  "generators": {
+    "sync-kit-files": {
+      "version": "release",
+      "description": "Replace the kit-owned files (prompts, schemas, skills, AGENTS.md, CI workflows) with this release's. The build stamps it with each release's version, so every upgrade runs it.",
+      "implementation": "./migrations/sync-kit-files"
+    }
+  }
+}

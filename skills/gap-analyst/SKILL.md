@@ -120,11 +120,11 @@ writes the records, and a person decides them.
 
 ## Done when
 
-- `node tools/kit/kit-tools.mjs check-roadmap` passes: every citation comes
+- `npx kit-tools check-roadmap` passes: every citation comes
   from the item's signals, every quote is found, each type rests on a signal
   that supports it, nothing in use is retired, and every signal is cited or
   in `not_proposed`.
-- `node tools/kit/kit-tools.mjs validate` passes.
+- `npx kit-tools validate` passes.
 
 Final message: how many items of each type, how many signals you set aside,
 and the model you ran on.

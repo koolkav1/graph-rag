@@ -24,7 +24,7 @@ the capabilities repo with the same embedding settings the service will use:
 ```sh
 EMBEDDING_PROVIDER=bedrock EMBEDDING_MODEL=amazon.titan-embed-text-v2:0 AWS_REGION=<region> \
 NEO4J_URI=neo4j+s://<id>.databases.neo4j.io NEO4J_USER=neo4j NEO4J_PASSWORD=... \
-node tools/kit/kit-graph.mjs load
+npx kit-graph load
 ```
 
 ## 3. Secrets

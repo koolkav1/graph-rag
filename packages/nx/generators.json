@@ -1,0 +1,9 @@
+{
+  "generators": {
+    "init": {
+      "factory": "./dist/generators/init/init",
+      "schema": "./dist/generators/init/schema.json",
+      "description": "Set up a capabilities repo: the kit's prompts, skills, schemas, CI and the capabilities:ci target"
+    }
+  }
+}

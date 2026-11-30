@@ -17,23 +17,30 @@ import { UserError, writeJson, writeText } from './io.js';
 import type { Paths } from './paths.js';
 import { validate } from './schemas.js';
 import { loadChecked } from './snapshot.js';
+import { kitRoot } from './kit.js';
 import { sha256 } from './tokens.js';
 import type { ChatPullRequest, Conventions } from './types.js';
 
 const CLIENT = 'chat-client.ts';
 
-/** The kit's chat client: beside the bundle, in the repo's tools/kit, or in the kit source. */
-export function chatClientSource(paths: Paths): string {
+/** The kit's chat client: beside the bundle (installed), or in the kit source. */
+export function chatClientSource(_paths: Paths): string {
   const here = dirname(fileURLToPath(import.meta.url));
+  const root = kitRoot();
   const candidates = [
     join(here, 'chat', CLIENT),
-    join(paths.root, 'tools', 'kit', 'chat', CLIENT),
+    ...(root
+      ? [
+          join(root, 'bin', 'chat', CLIENT),
+          join(root, 'packages', 'tools', 'src', 'chat', CLIENT),
+        ]
+      : []),
     join(here, '..', 'chat', CLIENT),
   ];
   const found = candidates.find((p) => existsSync(p));
   if (!found)
     throw new UserError(
-      `the kit's ${CLIENT} was not found; looked in ${candidates.join(', ')}. Upgrade the kit (scripts/bootstrap.mjs)`,
+      `the kit's ${CLIENT} was not found; looked in ${candidates.join(', ')}. Reinstall @graph-rag-kit/nx`,
     );
   return readFileSync(found, 'utf8');
 }

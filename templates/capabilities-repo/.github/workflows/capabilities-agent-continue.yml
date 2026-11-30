@@ -46,11 +46,14 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
 
+      # kit:setup
       - uses: actions/setup-node@v5
         with:
           node-version: 24
 
-      - run: node tools/kit/kit-tools.mjs clone-sources
+      # kit:install
+
+      - run: npx kit-tools clone-sources
 
       - uses: anthropics/claude-code-action@v1
         with:

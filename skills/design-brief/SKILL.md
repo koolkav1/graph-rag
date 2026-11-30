@@ -98,10 +98,10 @@ Write only `redesign/chat/brief.json` (`schemas/design-brief.schema.json`):
 
 ## Done when
 
-- `node tools/kit/kit-tools.mjs check-brief` passes: every state and outcome
+- `npx kit-tools check-brief` passes: every state and outcome
   is covered for every audience, every field is a real answer field, every
   quote is found, and clients are shown nothing internal.
-- `node tools/kit/kit-tools.mjs validate` passes.
+- `npx kit-tools validate` passes.
 
 Final message: the number of states per audience, the screen the panel sits
 on, and the model you ran on.

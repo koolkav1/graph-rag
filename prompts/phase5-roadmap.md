@@ -25,8 +25,8 @@ request. If your harness cannot start subagents, print
 for a person to answer DONE or FAILED. Pass file paths only, never your own
 summary.
 
-Below, `kit` means `node tools/kit/kit-tools.mjs` and `graph` means
-`node tools/kit/kit-graph.mjs`.
+Below, `kit` means `npx kit-tools` and `graph` means
+`npx kit-graph`.
 
 ## Steps
 

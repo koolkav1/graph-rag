@@ -1,8 +1,8 @@
 name: Hygiene
 
 # Checks that keep this public kit safe to publish and working: formatting,
-# script, kit-tools and kit-graph tests on every supported Node version, the
-# graph service image, vendored skills
+# script, kit-tools, kit-graph and plugin tests on every supported Node
+# version, the plugin's setup end to end, the graph service image, vendored skills
 # unchanged from their pinned upstream copies, no secrets in history, no
 # private terms.
 
@@ -37,8 +37,26 @@ jobs:
       - run: npx nx run kit:test:scripts
       - run: npx nx run kit:check:vendor
       # kit-tools and kit-graph: unit tests and the end-to-end run over
-      # examples/invoicing (Phases 0 to 4, on the in-memory graph store)
-      - run: npx nx run-many -t build typecheck test -p tools graph
+      # examples/invoicing (Phases 0 to 6, on the in-memory graph store); the
+      # Nx plugin (@graph-rag-kit/nx) and its init generator
+      - run: npx nx run-many -t build typecheck test -p tools graph nx
+
+  plugin-e2e:
+    name: Plugin end to end (npm and pnpm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: 'npm'
+      - run: npm ci
+      # Publishes the plugin to a local registry, then runs the README's setup
+      # (create-nx-workspace, nx add, commit, push) with npm and with pnpm.
+      - run: npx nx run nx-e2e:e2e
 
   image:
     name: Graph service image

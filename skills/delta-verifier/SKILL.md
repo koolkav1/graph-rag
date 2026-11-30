@@ -59,8 +59,8 @@ repair, rewrite or suggest wording.
 
 ## Done when
 
-`node tools/kit/kit-tools.mjs check-verdicts --snapshot TO --ids ENDPOINT_ID`
-and `node tools/kit/kit-tools.mjs check-deltas --snapshot TO --ids ENDPOINT_ID`
+`npx kit-tools check-verdicts --snapshot TO --ids ENDPOINT_ID`
+and `npx kit-tools check-deltas --snapshot TO --ids ENDPOINT_ID`
 pass, except for failures you reported yourself.
 
 Final message: scenario pass and fail counts, findings per list, and the

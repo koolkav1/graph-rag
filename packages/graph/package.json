@@ -50,7 +50,7 @@
               "graph-rag-kit"
             ],
             "banner": {
-              "js": "import { createRequire as __kitCreateRequire } from 'node:module'; const require = __kitCreateRequire(import.meta.url);"
+              "js": "#!/usr/bin/env node\nimport { createRequire as __kitCreateRequire } from 'node:module'; const require = __kitCreateRequire(import.meta.url);"
             },
             "outExtension": {
               ".js": ".mjs"

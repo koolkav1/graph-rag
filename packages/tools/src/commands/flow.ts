@@ -7,6 +7,7 @@ import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
 import { graphState } from '../lib/graph-inputs.js';
 import { exists, listFiles, UserError } from '../lib/io.js';
+import { KIT_INSTALL, kitFileDrift } from '../lib/kit.js';
 import {
   checkProposals,
   loadSignals,
@@ -109,7 +110,7 @@ export function status(ctx: Ctx): Status {
   if (ledger.rows.some((r) => r.status === 'queued' && !r.capability)) {
     return {
       stage: 'Phase 1: taxonomy',
-      next: `Run: node tools/kit/kit-tools.mjs apply-taxonomy --snapshot ${base}, then open a pull request`,
+      next: `Run: npx kit-tools apply-taxonomy --snapshot ${base}, then open a pull request`,
       who: 'agent',
       pending,
     };
@@ -491,7 +492,7 @@ export const ciCommand: Command = {
   usage:
     '[--base <ref>] [--author <login>]   env: APP_REPOS_TOKEN (read access to the source repos), ROADMAP_DECIDERS',
   options: { base: { type: 'string' }, author: { type: 'string' } },
-  run(ctx) {
+  async run(ctx) {
     const base = typeof ctx.opts.base === 'string' ? ctx.opts.base : undefined;
     const problems: string[] = [];
     const step = (name: string, found: string[] | (() => string[])) => {
@@ -509,6 +510,10 @@ export const ciCommand: Command = {
     step('validate', validateRepo(ctx.paths.root));
     if (exists(`${ctx.paths.root}/skills-lock.json`))
       step('check-skills', checkSkills(ctx.paths.root));
+    // Installed with the Nx plugin: the kit-owned files are the installed
+    // version's, unchanged.
+    if (exists(join(ctx.paths.root, KIT_INSTALL)))
+      step('check-kit-files', await kitFileDrift(ctx.paths.root, ctx.env));
     if (base)
       step('check-pr', () => checkPr(ctx.paths.root, base, deciderRules(ctx)));
     if (!exists(ctx.paths.config)) return report(ctx, 'ci', problems);

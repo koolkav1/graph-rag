@@ -61,7 +61,7 @@ how the panel could look, not a specification.
 
 ## Run it
 
-`node tools/kit/kit-tools.mjs status` says what to do next. Agents follow
+`npx kit-tools status` says what to do next. Agents follow
 `AGENTS.md` and the prompt that `status` names.
 
 ## Set up once

@@ -12,18 +12,18 @@ yourself.
 ## Steps
 
 1. Read `AGENTS.md`. Run
-   `node tools/kit/kit-tools.mjs preflight --phase taxonomy --snapshot SNAPSHOT`.
+   `npx kit-tools preflight --phase taxonomy --snapshot SNAPSHOT`.
 2. Start the `capability-taxonomy` subagent with SNAPSHOT and the path of
    this repo. If your harness has no such subagent, start a general one and
    tell it to load the `capability-taxonomy` skill. If it cannot start
    subagents at all, print `DISPATCH capability-taxonomy SNAPSHOT` and wait
    for a person to answer DONE or FAILED.
-3. Run `node tools/kit/kit-tools.mjs apply-taxonomy --snapshot SNAPSHOT --check-only`.
+3. Run `npx kit-tools apply-taxonomy --snapshot SNAPSHOT --check-only`.
    If it reports missing or duplicated endpoints, send its output back to the
    taxonomy role once. If it still fails, open the pull request as a draft
    with the output.
-4. Run `node tools/kit/kit-tools.mjs apply-taxonomy --snapshot SNAPSHOT`,
-   then `node tools/kit/kit-tools.mjs validate`.
+4. Run `npx kit-tools apply-taxonomy --snapshot SNAPSHOT`,
+   then `npx kit-tools validate`.
 5. Open one pull request from a branch named `taxonomy/SNAPSHOT`, titled
    "Taxonomy SNAPSHOT". Change only `capabilities.yaml` and `ledger.json`
    under `snapshots/SNAPSHOT/`.
@@ -35,7 +35,7 @@ yourself.
 - The disagreements between backend and frontend grouping, for the person to
   settle.
 - How to change the proposal: edit `capabilities.yaml` in this pull request,
-  then run `node tools/kit/kit-tools.mjs apply-taxonomy --snapshot SNAPSHOT`
+  then run `npx kit-tools apply-taxonomy --snapshot SNAPSHOT`
   and commit the updated `ledger.json`. The checks fail until both agree.
 - After merging: choose a pilot capability, then set
   `"pilot_capability": "<area>.<capability>"` and `"paused": false` in

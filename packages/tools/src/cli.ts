@@ -1,7 +1,9 @@
 // kit-tools: the deterministic half of the pipeline. Agents call these
 // commands; the commands decide what passes. None of them calls a model.
 
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   checkCoverageCommand,
@@ -236,9 +238,20 @@ export async function main(
   }
 }
 
+// npm links a package's bin as a symlink; Node runs the real file, so compare
+// real paths.
 const invokedDirectly =
-  process.argv[1] &&
-  import.meta.url === new URL(`file://${resolve(process.argv[1])}`).href;
+  !!process.argv[1] &&
+  (() => {
+    try {
+      return (
+        import.meta.url ===
+        pathToFileURL(realpathSync(resolve(process.argv[1]))).href
+      );
+    } catch {
+      return false;
+    }
+  })();
 if (invokedDirectly) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),

@@ -59,36 +59,57 @@ walks forward by diff.
 
 ## Quick start
 
-1. Create an empty repository for the capability catalogue (the
-   capabilities repo).
-2. Give an agent this prompt, in the capabilities repo:
+The kit is an Nx plugin, `@graph-rag-kit/nx`. The capabilities repo is an Nx
+workspace that installs it.
 
-   > Follow `prompts/0.1-bootstrap.md` from the graph-rag kit at
-   > `<kit repo URL>`, ref `<tag>`.
+1. Create an empty private repository for the capability catalogue (the
+   capabilities repo), with no README, licence or `.gitignore`.
+2. Create the workspace, add the kit and push. A person runs this; an agent
+   should not, because `create-nx-workspace` changes what it builds when it
+   detects one:
 
-   Put the settings from [.env.example](.env.example) in Cursor secrets, or in
-   a `.env` file in the capabilities repo for other harnesses.
+   ```sh
+   npx create-nx-workspace@24 capabilities --preset=apps --nxCloud=skip --defaultBase=main
+   cd capabilities
+   npx nx add @graph-rag-kit/nx
+   git add -A && git commit -m "Add graph-rag kit"
+   git remote add origin <empty repo url>
+   git push -u origin main
+   ```
 
-3. After that, one instruction covers every step: **"Follow
+   npm and pnpm (`--packageManager=pnpm`) are tested; yarn and bun are not.
+   Options for `nx add` (or `npx nx g @graph-rag-kit/nx:init` later):
+   `--harnesses agents,claude,cursor,github`, `--frameworks angular,...` and
+   `--design`.
+
+3. Give an agent the prompt **"Follow prompts/0.1-bootstrap.md"** in the
+   capabilities repo. Put the settings from [.env.example](.env.example) in
+   Cursor secrets, or in a `.env` file in the capabilities repo for other
+   harnesses. It writes `capabilities.config.yaml`, clones the source repos
+   and opens the first pull request.
+4. After that, one instruction covers every step: **"Follow
    prompts/continue-flow.md"**. It runs `kit-tools status`, which names the
    next prompt, or the next decision a person has to make.
 
-To do step 2 by hand:
-
-```sh
-git clone <kit repo URL> graph-rag-kit && cd graph-rag-kit
-npm ci && npx nx run-many -t build -p tools graph
-node scripts/bootstrap.mjs --target ../my-capabilities --env-file ../my-capabilities/.env
-cd ../my-capabilities && node tools/kit/kit-tools.mjs status
-```
-
-Bootstrap copies the skills into `.agents/skills`, `.claude/skills`,
+`nx add` copies the skills into `.agents/skills`, `.claude/skills`,
 `.cursor/skills` and `.github/skills`, writes subagent files for the roles
 (`.cursor/agents`, `.claude/agents`, `.github/agents`) with the models you
-configured, and installs `kit-tools`, the schemas, the prompts, `AGENTS.md`
-and two workflows: `checks` (the gates) and `agent-continue` (optional
-unattended runs). `skills-lock.json` and `kit.lock` record exactly what was
-installed and from where.
+configured, and installs the schemas, the prompts, `AGENTS.md`, a
+`capabilities:ci` target and two workflows: `capabilities-checks` (the gates)
+and `capabilities-agent-continue` (optional unattended runs). An `AGENTS.md`
+or `CLAUDE.md` the workspace already had moves to `AGENTS.local.md`.
+`kit-install.json` and `skills-lock.json` record exactly what was installed.
+The commands are `npx kit-tools` and `npx kit-graph`.
+
+To upgrade, in a pull request of its own:
+
+```sh
+npx nx migrate @graph-rag-kit/nx@latest
+npx nx migrate --run-migrations
+```
+
+Every release's migration replaces the kit-owned files with its own, and
+`kit-tools ci` fails if they differ from the installed version afterwards.
 
 ### The flow
 

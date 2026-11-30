@@ -21,7 +21,7 @@ request. If your harness cannot start subagents, print
 `DISPATCH job-analyst redesign/jobs/inputs.json redesign/jobs/jobs.json` and
 wait for a person to answer DONE or FAILED.
 
-Below, `kit` means `node tools/kit/kit-tools.mjs`.
+Below, `kit` means `npx kit-tools`.
 
 ## Steps
 

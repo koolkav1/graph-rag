@@ -59,7 +59,7 @@ do not describe what a capability does.
 
 ## Done when
 
-`node tools/kit/kit-tools.mjs apply-taxonomy --snapshot SNAPSHOT --check-only`
+`npx kit-tools apply-taxonomy --snapshot SNAPSHOT --check-only`
 passes: every endpoint appears exactly once.
 
 ## Extend mode (Phase 2)
@@ -74,7 +74,7 @@ in `unassigned` with the why `new in this snapshot; not placed yet`.
    capability when the inventory's words place it there; otherwise add a new
    capability (in an existing area when one fits); otherwise keep it in
    `unassigned` with a real reason.
-3. Done when `node tools/kit/kit-tools.mjs extend-taxonomy --snapshot SNAPSHOT --check`
+3. Done when `npx kit-tools extend-taxonomy --snapshot SNAPSHOT --check`
    passes.
 
 Final message in extend mode: new endpoints placed in existing capabilities,

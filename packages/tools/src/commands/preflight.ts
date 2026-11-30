@@ -13,6 +13,7 @@ import { graphState, loadableSnapshots } from '../lib/graph-inputs.js';
 import { historyGaps } from '../lib/phase2.js';
 import { git, resolveRef } from '../lib/git.js';
 import { exists, listFiles, readJson } from '../lib/io.js';
+import { KIT_INSTALL, kitBin, kitVersion } from '../lib/kit.js';
 import { loadBrief, loadTokens, normalizedScreens } from '../lib/design.js';
 import { roadmapState } from '../lib/roadmap.js';
 import { dataIds } from '../lib/snapshot.js';
@@ -199,6 +200,7 @@ export async function preflight(
     });
   }
   if (phase === 'bootstrap') {
+    kitInstallPreflight(ctx, findings);
     checkModels(ctx.env, findings);
     return findings;
   }
@@ -453,13 +455,13 @@ function graphPreflight(
   }
   if (findings.some((f) => f.level === 'fail')) return;
   // Reachability needs the Neo4j driver and the providers: ask kit-graph.
-  const kitGraph = join(ctx.paths.root, 'tools', 'kit', 'kit-graph.mjs');
-  if (!exists(kitGraph)) {
+  const kitGraph = kitBin('kit-graph', ctx.env);
+  if (!kitGraph) {
     findings.push({
       level: 'fail',
       check: 'kit-graph',
       detail:
-        'tools/kit/kit-graph.mjs missing; upgrade the kit (scripts/bootstrap.mjs)',
+        'kit-graph not found; install the kit (npx nx add @graph-rag-kit/nx)',
     });
     return;
   }
@@ -572,15 +574,21 @@ function redesignPreflight(
                   'set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), or have a person export every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html',
               },
     );
-    if (!exists(join(ctx.paths.root, 'tools', 'kit', 'kit-graph.mjs')))
+    if (!kitBin('kit-graph', ctx.env))
       findings.push({
         level: 'fail',
         check: 'kit-graph',
         detail:
-          'tools/kit/kit-graph.mjs missing (it runs Stitch); upgrade the kit',
+          'kit-graph not found (it runs Stitch); install the kit (npx nx add @graph-rag-kit/nx)',
       });
-    needSkill('design-brief', 'install the kit with --design');
-    needSkill('design-md', 'install the kit with --design');
+    needSkill(
+      'design-brief',
+      'a person runs npx nx g @graph-rag-kit/nx:init --design',
+    );
+    needSkill(
+      'design-md',
+      'a person runs npx nx g @graph-rag-kit/nx:init --design',
+    );
   }
   if (phase === 'jobs') {
     if (signals) {
@@ -599,7 +607,10 @@ function redesignPreflight(
             },
       );
     }
-    needSkill('job-analyst', 'install the kit with --design');
+    needSkill(
+      'job-analyst',
+      'a person runs npx nx g @graph-rag-kit/nx:init --design',
+    );
   }
   if (phase === 'chat') {
     if (!config.chat) {
@@ -691,7 +702,7 @@ function redesignPreflight(
     if (fw === 'angular')
       needSkill(
         'angular-developer',
-        'install the kit with --frameworks angular (D21)',
+        'a person runs npx nx g @graph-rag-kit/nx:init --frameworks angular (D21)',
       );
     else if (fw)
       needSkill(
@@ -702,9 +713,12 @@ function redesignPreflight(
           svelte: 'svelte-code-writer',
           astro: 'astro-app',
         }[fw]!,
-        `install the kit with --frameworks ${fw} (D21)`,
+        `a person runs npx nx g @graph-rag-kit/nx:init --frameworks ${fw} (D21)`,
       );
-    needSkill('chat-panel-builder', 'install the kit with --design');
+    needSkill(
+      'chat-panel-builder',
+      'a person runs npx nx g @graph-rag-kit/nx:init --design',
+    );
   }
 }
 
@@ -780,6 +794,45 @@ export function hashDir(dir: string): string {
     hash.update('\0');
   }
   return `sha256-${hash.digest('hex')}`;
+}
+
+/** The capabilities repo is an Nx workspace with the kit installed through its plugin (D1). */
+function kitInstallPreflight(ctx: Ctx, findings: Finding[]) {
+  findings.push(
+    exists(join(ctx.paths.root, 'nx.json'))
+      ? { level: 'ok', check: 'nx workspace', detail: 'nx.json found' }
+      : {
+          level: 'fail',
+          check: 'nx workspace',
+          detail:
+            'no nx.json: create the repo with npx create-nx-workspace@24 capabilities --preset=apps --nxCloud=skip --defaultBase=main, then npx nx add @graph-rag-kit/nx',
+        },
+  );
+  if (!exists(join(ctx.paths.root, KIT_INSTALL))) {
+    findings.push({
+      level: 'fail',
+      check: 'kit',
+      detail: `no ${KIT_INSTALL}: run npx nx add @graph-rag-kit/nx`,
+    });
+    return;
+  }
+  const record = readJson<{ version?: string }>(
+    join(ctx.paths.root, KIT_INSTALL),
+  );
+  const installed = kitVersion(ctx.env);
+  findings.push(
+    installed && record.version !== installed
+      ? {
+          level: 'fail',
+          check: 'kit',
+          detail: `${KIT_INSTALL} records ${record.version}, but ${installed} is installed: run npx nx migrate --run-migrations, or npx nx g @graph-rag-kit/nx:init`,
+        }
+      : {
+          level: 'ok',
+          check: 'kit',
+          detail: `@graph-rag-kit/nx ${record.version ?? '(version unknown)'}`,
+        },
+  );
 }
 
 export function checkSkills(root: string): string[] {

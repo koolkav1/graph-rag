@@ -1,0 +1,25 @@
+{
+  "name": "nx-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "nx": {
+    "projectType": "application",
+    "sourceRoot": "packages/nx-e2e/src",
+    "implicitDependencies": [
+      "nx"
+    ],
+    "targets": {
+      "e2e": {
+        "dependsOn": [
+          "^build"
+        ],
+        "options": {
+          "maxWorkers": 1,
+          "isolate": false
+        },
+        "cache": false
+      }
+    }
+  }
+}

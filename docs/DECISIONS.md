@@ -15,6 +15,19 @@ Jira produces a private _capabilities repo_: an evidence-backed catalogue of
 what your product does, which then feeds a Graph RAG, a triage assistant, a gap
 analysis and AI-generated redesign samples.
 
+The kit ships as one public npm package, `@graph-rag-kit/nx`: an Nx plugin
+that also carries the `kit-tools` and `kit-graph` commands and the kit's
+prompts, skills, templates and schemas. The capabilities repo is an Nx
+workspace that installs it. A person creates it from an empty private
+repository: `npx create-nx-workspace@24 capabilities --preset=apps
+--nxCloud=skip --defaultBase=main`, then `npx nx add @graph-rag-kit/nx`,
+commit, add the remote and push. An agent never runs `create-nx-workspace`,
+which builds something else when it detects one. The plugin's `init`
+generator adds only what is missing and leaves the team's own files alone;
+an `AGENTS.md` or `CLAUDE.md` the workspace had moves to `AGENTS.local.md`.
+npm and pnpm are tested; yarn and bun are a best effort. A `preset`
+generator and a `create-graph-rag-kit` command are future work.
+
 **D2. Nothing private enters this repo.**
 No company, product or client names, Jira project keys, internal hosts or real
 repo URLs. Those live in `.env` (gitignored) or in `capabilities.config.yaml` in
@@ -25,14 +38,15 @@ invoicing domain.
 
 **D3. Repository layout.**
 
-| Path        | Holds                                                                         |
-| ----------- | ----------------------------------------------------------------------------- |
-| `prompts/`  | Numbered phase prompts, plus `continue-flow`                                  |
-| `skills/`   | Skills this kit writes, `manifest.json`, and `vendor/` for third-party skills |
-| `packages/` | Deterministic tools as Nx TypeScript packages                                 |
-| `scripts/`  | Skill vendoring and installation, hygiene checks, git hooks                   |
-| `examples/` | An invented sample product used to test the pipeline end to end               |
-| `docs/`     | This file and the phase documentation                                         |
+| Path         | Holds                                                                         |
+| ------------ | ----------------------------------------------------------------------------- |
+| `prompts/`   | Numbered phase prompts, plus `continue-flow`                                  |
+| `skills/`    | Skills this kit writes, `manifest.json`, and `vendor/` for third-party skills |
+| `packages/`  | `tools` and `graph` (the commands), `nx` (the published plugin), `nx-e2e`     |
+| `scripts/`   | Skill vendoring and installation, kit-owned files, hygiene checks, git hooks  |
+| `templates/` | The files the plugin puts into a capabilities repo                            |
+| `examples/`  | An invented sample product used to test the pipeline end to end               |
+| `docs/`      | This file and the phase documentation                                         |
 
 ## How it runs
 
@@ -153,16 +167,16 @@ setting and point at the skill: `.cursor/agents/`, `.claude/agents/`,
 `.github/agents/*.agent.md`. "Subagent missing" falls back to "load the skill".
 
 **D18. Where skills are installed.**
-`scripts/install-skills.sh` copies skills, as real files, into the target
+The plugin's `init` generator (and `scripts/install-skills.mjs` for kit
+maintainers) copies skills, as real files, into the target
 repo's `.agents/skills` (master copy) and identical copies in `.claude/skills`,
 `.cursor/skills` and `.github/skills`. Reasons: Claude Code reads only
 `.claude/skills`; Codex, Gemini CLI and OpenCode read `.agents/skills`; Copilot
 reads `.github/skills`; Cursor automation runs load only skills committed
 under `.cursor/skills`, and not symlinks. The installer writes
-`skills-lock.json` (each skill's source and content hash) and `kit.lock` (kit
-repo and commit), removes skills it installed earlier that are no longer
-chosen, and refuses to overwrite a skill it did not install.
-`install-skills --check` fails on any drift.
+`skills-lock.json` (each skill's source and content hash), removes skills it
+installed earlier that are no longer chosen, and refuses to overwrite a skill
+it did not install. `kit-tools ci` fails on any drift.
 
 **D19. Vendored versus upstream skills.**
 A third-party skill is copied into this public kit (`skills/vendor/`) only when
@@ -205,9 +219,22 @@ fine to run as tools, not to redistribute), hercules (unmaintained).
 the set for the existing frontend's framework.
 
 **D22. Kit releases.**
-Semver tags via `nx release`. Each capabilities repo pins a tag in `kit.lock`.
-`kit upgrade` (run from `continue-flow`) opens a pull request showing what
-changed in skills and tools.
+Semver versions of `@graph-rag-kit/nx` via `nx release`: a maintainer runs
+`nx release version`, pushes the tag, and the release workflow publishes to
+npm with provenance through trusted publishing, with no stored token. A
+capabilities repo pins the version in its `package.json`; `kit-install.json`
+records the version, package manager, skill sets and harnesses it was
+installed with. To upgrade, a person runs `npx nx migrate
+@graph-rag-kit/nx@<version>` and `npx nx migrate --run-migrations` in a pull
+request of its own. Every release ships a `sync-kit-files` migration stamped
+with its version, which runs `init` again with the recorded choices and so
+replaces every kit-owned file (`AGENTS.md`, `CLAUDE.md`, `prompts/`,
+`schemas/`, the skills, the `capabilities-*` workflows); releases that move
+the data layout add migrations of their own. `kit-tools ci` fails when a
+kit-owned file differs from the installed version's, which catches a hand
+edit and a half-run migration alike. The kit's commands stay commands
+(`npx kit-tools`, `npx kit-graph`); one Nx target, `capabilities:ci`, runs
+the gates.
 
 ## Models
 
@@ -283,19 +310,17 @@ code) and the server enforces tenant isolation.
 ## Redesign (Phases 5.5 to 7)
 
 **D30. Frameworks.**
-_Superseded, to be rewritten in build step 5c:_ the redesign app will not be
-the nested workspace below. The capabilities repo itself becomes the Nx
-workspace and installs the kit as an Nx plugin; the app is generated into
-`apps/redesign-web`, for Angular, React, Vue or Next.js, with Astro and
-Svelte deferred (see the change log, "plan for build step 5c"). Nothing is
-built on the paragraph below; it is kept until 5c replaces it.
-
-Angular, React, Vue, Next.js, Astro and Svelte. The redesign app lives in an
-Nx workspace in `redesign/app/` in the capabilities repo, created
-non-interactively with `create-nx-workspace` and the framework's Nx plugin
-(`@nx/angular`, `@nx/react`, `@nx/vue`, `@nx/next`), so Nx manages its
-dependencies, versions and migrations. It is a standalone workspace with its
-own CI job. `REDESIGN_REPO_URL` can move it out later.
+Angular, React, Vue and Next.js. The capabilities repo is the Nx workspace
+(D1), and its data stays at the root. The plugin's `redesign-web` generator
+(build step 5d) creates `apps/redesign-web` through the framework's official
+Nx plugin (`@nx/angular`, `@nx/react`, `@nx/vue`, `@nx/next`), so Nx manages
+its dependencies, versions and migrations; the plugin needs Nx 24. Astro and
+Svelte are deferred until a plugin supports the current Nx major: the
+community plugins found declare Nx 23 or older, or are weeks old. Their
+skills stay in the manifest. Nx 23 removed its own Tailwind generators, so
+the kit's generator writes the Tailwind v4 setup, the token import and the
+lint rules itself (D31, D33). Backend demos (`apps/redesign-api-*`, generated
+from the same inventory types) are future work.
 
 **D31. Code rules enforced by lint.**
 One `frontend-rules-<framework>` skill per framework. For Angular: NgRx
@@ -839,3 +864,35 @@ a model use recorded outputs, so the gates are tested without model calls.
   - **Prompts.** The builder never runs git in the clone; the Phase 6
     prompts and `continue-flow` stop when the work's branch already waits
     for review; agents never delete a branch.
+- 2026-11-30, the kit as an Nx plugin (build step 5c):
+  - **D1, D3, D18, D22 and D30 rewritten** as planned (see "plan for build
+    step 5c"). The kit moved to Nx 24.1.0.
+  - **Package layout.** `@graph-rag-kit/nx` ships `dist/` (the generators
+    and migration) and `dist/kit/`, which mirrors this repository's layout:
+    `prompts/`, `skills/`, `templates/capabilities-repo/`, the skill and
+    kit-file scripts, and `bin/` with the two bundles, their schemas and the
+    chat client. The same code therefore runs from the repository in tests
+    and from `node_modules` once installed. `kit-tools` finds the kit by
+    walking up from its own file (or `GRAPH_RAG_KIT_ROOT`).
+  - **One source for installed files.** `scripts/lib/kit-files.mjs` renders
+    the kit-owned files, including the workflows for the workspace's
+    package manager; the `init` generator writes them and `kit-tools ci`
+    compares against them (`check-kit-files`). `scripts/install-skills.mjs`
+    now plans an install as writes and deletes, which the generator applies
+    to Nx's tree (so `--dry-run` is accurate) and the script to disk.
+  - **Departures.** The workflows are `capabilities-checks.yml` and
+    `capabilities-agent-continue.yml`, so they never collide with a
+    workspace's own. The kit's README goes to `CAPABILITIES.md` when the
+    workspace has a README. The template's `project.json` is stored as
+    `project.json.template`, so Nx does not see a project inside the kit.
+    `kit.lock` is gone; snapshot manifests record the kit version as
+    `kit.tag`. `KIT_REPO_URL` and `KIT_REF` left `.env.example`. Prompt 0.1
+    keeps its name and now checks the install and writes the config.
+  - **Tests.** Generator unit tests on an in-memory tree; `kit-tools` tests
+    for the drift check and the setup preflight; and `nx-e2e`, which
+    publishes the plugin to a local Verdaccio registry and runs the README's
+    setup with npm and with pnpm, outside the kit repository and with every
+    agent and `NX_` variable removed from the environment. It found that
+    npm's symlinked bins kept the bundles from running (they now compare
+    real paths) and that a nested `nx` inherited the kit's workspace root.
+    The release workflow publishes on a version tag with provenance.

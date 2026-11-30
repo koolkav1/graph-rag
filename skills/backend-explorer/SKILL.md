@@ -94,7 +94,7 @@ numbers from `E101`, so ids never clash.
 
 ## Done when
 
-`node tools/kit/kit-tools.mjs check-evidence --snapshot SNAPSHOT --ids <your ids>`
+`npx kit-tools check-evidence --snapshot SNAPSHOT --ids <your ids>`
 passes. Fix any mismatch it reports by copying the lines again.
 
 Final message: one line per endpoint with its evidence count and unresolved

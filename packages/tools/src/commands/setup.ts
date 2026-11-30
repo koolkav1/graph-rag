@@ -15,13 +15,8 @@ import {
   str,
 } from '../lib/command.js';
 import { commitDate, git, resolveRef } from '../lib/git.js';
-import {
-  exists,
-  readJson,
-  UserError,
-  writeJson,
-  writeYaml,
-} from '../lib/io.js';
+import { kitVersion } from '../lib/kit.js';
+import { exists, UserError, writeJson, writeYaml } from '../lib/io.js';
 import { validate } from '../lib/schemas.js';
 import { loadOptional } from '../lib/snapshot.js';
 import type { Config, Manifest, RepoConfig, Role } from '../lib/types.js';
@@ -218,13 +213,9 @@ export function pinSources(
     ctx.out(`${id}: ${ref} at ${commit}${existing ? ' (from manifest)' : ''}`);
   }
   if (!existing) {
-    const kitLock = `${ctx.paths.root}/kit.lock`;
-    if (exists(kitLock)) {
-      const lock = readJson<{ commit?: string | null; tag?: string | null }>(
-        kitLock,
-      );
-      manifest.kit = { commit: lock.commit ?? null, tag: lock.tag ?? null };
-    }
+    // The kit version the snapshot was taken with (@graph-rag-kit/nx).
+    const version = kitVersion(ctx.env);
+    if (version) manifest.kit = { commit: null, tag: version };
     writeJson(ctx.paths.manifest(snapshot), manifest);
     ctx.out(`wrote snapshots/${snapshot}/manifest.json`);
   }
