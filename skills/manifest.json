@@ -2,7 +2,7 @@
   "$comment": "Skill sets the kit installs. mode: local = written in this kit (skills/<name>); vendored = copied into skills/vendor/<owner>/<name> by scripts/vendor-skills.mjs (only sources with a LICENSE file); upstream = fetched at install time from the pinned commit into the target repo only, never redistributed by the kit.",
   "sets": {
     "pipeline": {
-      "description": "The kit's own skills: preflight, extractor building, history and Jira, and the Phase 1 roles.",
+      "description": "The kit's own skills: preflight, extractor building, history and Jira, and the Phase 1 and 2 roles.",
       "default": true
     },
     "core": {
@@ -77,7 +77,7 @@
       "mode": "local",
       "agent": {
         "tier": "builder",
-        "description": "Collects verbatim backend evidence for a list of endpoint ids in one snapshot. Used only by the Phase 1 batch run."
+        "description": "Collects verbatim backend evidence for a list of endpoint ids in one snapshot. Used only by the Phase 1 and Phase 2 batch runs."
       }
     },
     {
@@ -86,7 +86,7 @@
       "mode": "local",
       "agent": {
         "tier": "builder",
-        "description": "Collects verbatim frontend evidence of where and how each endpoint is used, for a list of endpoint ids. Used only by the Phase 1 batch run."
+        "description": "Collects verbatim frontend evidence of where and how each endpoint is used, for a list of endpoint ids. Used only by the Phase 1 and Phase 2 batch runs."
       }
     },
     {
@@ -114,6 +114,33 @@
       "agent": {
         "tier": "verifier",
         "description": "Audits one endpoint's scenarios against its evidence and reports only. One endpoint per call, always in a fresh session. Used only by the Phase 1 batch run."
+      }
+    },
+    {
+      "name": "ticket-matcher",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Matches Jira tickets to code changes that carry no literal ticket key, on quoted signals only. Used only by the Phase 2 changes run."
+      }
+    },
+    {
+      "name": "delta-writer",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Brings one endpoint's scenarios forward to a later snapshot and writes the delta. One endpoint per call. Used only by the Phase 2 batch run."
+      }
+    },
+    {
+      "name": "delta-verifier",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "verifier",
+        "description": "Audits one endpoint's Phase 2 delta and scenarios and reports only. One endpoint per call, always in a fresh session. Used only by the Phase 2 batch run."
       }
     },
     {

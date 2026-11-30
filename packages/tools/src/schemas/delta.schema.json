@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/delta.schema.json",
+  "title": "snapshots/<label>/data/deltas/<endpoint-id>.json",
+  "description": "How one endpoint's scenarios changed since the previous snapshot. Written by the delta-writer role (or by plan-deltas for a removed endpoint).",
+  "type": "object",
+  "properties": {
+    "endpoint_id": {
+      "type": "string",
+      "pattern": "^EP-[0-9]{4,}$"
+    },
+    "from": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "to": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "change": {
+      "enum": ["added", "changed", "removed"]
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "local_key": {
+            "type": "string",
+            "pattern": "^s[0-9]+$"
+          },
+          "relation": {
+            "enum": ["unchanged", "changed", "added"]
+          },
+          "was": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+\\.[0-9a-f]{4,6}$"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["local_key", "relation", "was"]
+      }
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+\\.[0-9a-f]{4,6}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ev": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^E[0-9]+$"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["id", "reason", "ev"]
+      }
+    },
+    "neutral": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ev": {
+            "type": "string",
+            "pattern": "^E[0-9]+$"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["ev", "why"]
+      }
+    },
+    "mismatches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ticket_quote": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code_ev": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^E[0-9]+$"
+            }
+          },
+          "difference": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["ticket", "ticket_quote", "code_ev", "difference"]
+      }
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "endpoint_id",
+    "from",
+    "to",
+    "change",
+    "scenarios",
+    "removed",
+    "neutral",
+    "mismatches",
+    "model"
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: capability-taxonomy
-description: Proposes the two-level capability taxonomy (areas, then capabilities) for one snapshot from inventory metadata only, assigning every endpoint once. Use only when the taxonomy prompt dispatches you with a snapshot label.
+description: Proposes the two-level capability taxonomy (areas, then capabilities) for one snapshot from inventory metadata only, assigning every endpoint once; in extend mode, places only the endpoints new in a later snapshot. Use only when the taxonomy prompt or the Phase 2 changes prompt dispatches you with a snapshot label.
 ---
 
 # Capability taxonomy
@@ -61,6 +61,24 @@ do not describe what a capability does.
 
 `node tools/kit/kit-tools.mjs apply-taxonomy --snapshot SNAPSHOT --check-only`
 passes: every endpoint appears exactly once.
+
+## Extend mode (Phase 2)
+
+The caller says "extend mode". `snapshots/SNAPSHOT/capabilities.yaml` already
+exists: it is the previous snapshot's taxonomy, with each new endpoint waiting
+in `unassigned` with the why `new in this snapshot; not placed yet`.
+
+1. Edit only the entries with that why. Everything else in the file stays
+   exactly as it is: no moves, no renames, no new names for old groups.
+2. For each new endpoint, apply steps 2 to 4 above: put it in an existing
+   capability when the inventory's words place it there; otherwise add a new
+   capability (in an existing area when one fits); otherwise keep it in
+   `unassigned` with a real reason.
+3. Done when `node tools/kit/kit-tools.mjs extend-taxonomy --snapshot SNAPSHOT --check`
+   passes.
+
+Final message in extend mode: new endpoints placed in existing capabilities,
+new capabilities added, still unassigned, and the model you ran on.
 
 Final message: area count, capability count, unassigned count, and the model
 you ran on.

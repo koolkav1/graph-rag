@@ -2,12 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/graph-rag-kit/schemas/ledger.schema.json",
   "title": "snapshots/<label>/ledger.json",
-  "description": "One row per endpoint. Says what Phase 1 has done and what runs next.",
+  "description": "One row per endpoint. Says what Phase 1 (baseline) or Phase 2 (later snapshots) has done and what runs next.",
   "type": "object",
   "properties": {
     "snapshot": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "from": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Phase 2: the snapshot this one was walked from"
     },
     "rows": {
       "type": "array",
@@ -17,6 +22,10 @@
           "endpoint_id": {
             "type": "string",
             "pattern": "^EP-[0-9]{4,}$"
+          },
+          "change": {
+            "enum": ["added", "changed", "carried"],
+            "description": "Phase 2: carried = unchanged since `from`, data copied by plan-deltas"
           },
           "capability": {
             "type": ["string", "null"],

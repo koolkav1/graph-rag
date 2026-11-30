@@ -76,6 +76,22 @@
           },
           "confidence_reason": {
             "type": "string"
+          },
+          "intent": {
+            "description": "Phase 2: the ticket sentence stating this behaviour. Present exactly when status is intended.",
+            "type": "object",
+            "properties": {
+              "ticket": {
+                "type": "string",
+                "minLength": 1
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false,
+            "required": ["ticket", "quote"]
           }
         },
         "additionalProperties": false,

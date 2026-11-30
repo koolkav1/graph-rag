@@ -10,7 +10,7 @@ export class InvoicesController {
   async getInvoice(@Param('id') id: string) {
     const invoice = await this.invoices.find(id);
     if (!invoice) {
-      throw new NotFound('Invoice not found');
+      throw new NotFound('No invoice with that id');
     }
     return invoice;
   }

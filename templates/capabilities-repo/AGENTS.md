@@ -18,8 +18,9 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    out commits through `kit-tools pin-sources`.
 2. **Every change arrives as a pull request** in this repository. Never push
    to the main branch.
-3. **Never edit rendered files**: `snapshots/*/capabilities/**` and
-   `snapshots/*/index.md`. Change the data and run `kit-tools render`.
+3. **Never edit rendered files**: `snapshots/*/capabilities/**`,
+   `snapshots/*/index.md`, `snapshots/*/changelog.*` and `CHANGELOG.md`.
+   Change the data and run `kit-tools render`.
 4. **Copy evidence snippets from the source file.** Never retype, tidy, shorten
    or merge lines. A check re-reads every snippet from git.
 5. **`ids/` is append-only.** Never change, reorder or reuse an id.
@@ -42,9 +43,13 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `snapshots/<label>/manifest.json`                  | The exact commits a snapshot was taken from            |
 | `snapshots/<label>/inventory/`                     | Extractor output per repo, and `join.json`             |
 | `snapshots/<label>/capabilities.yaml`              | The approved capability taxonomy                       |
-| `snapshots/<label>/ledger.json`, `run-config.json` | Phase 1 progress and controls                          |
+| `snapshots/<label>/ledger.json`, `run-config.json` | Phase 1 or 2 progress and controls                     |
 | `snapshots/<label>/data/`                          | Evidence, scenarios and verifier verdicts per endpoint |
+| `snapshots/<label>/diff/`                          | Phase 2: what changed since the previous snapshot      |
+| `snapshots/<label>/data/deltas/`, `delta-verify/`  | Phase 2: scenario deltas and their audits              |
 | `snapshots/<label>/capabilities/`, `index.md`      | Rendered Markdown (never edit)                         |
+| `snapshots/<label>/changelog.md`, `.json`          | Rendered changelog of a later snapshot (never edit)    |
+| `CHANGELOG.md`                                     | Every changelog, newest first (rendered, never edit)   |
 | `history/`, `jira/`                                | Git history, Jira issues and ticket links              |
 | `ids/`                                             | Permanent endpoint and scenario ids (append-only)      |
 | `tools/extract-<repo>/`                            | The extractor built for each source repo               |
@@ -56,11 +61,15 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 
 Run `node tools/kit/kit-tools.mjs help` for the full list. The ones you will
 use most: `status`, `preflight`, `validate`, `next-batch`, `check-evidence`,
-`check-verdicts`, `update-ledger`, `register-ids`, `render`, `sample`.
+`check-verdicts`, `update-ledger`, `register-ids`, `render`, `sample`, and for
+Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
+`check-deltas`.
 
 ## Roles
 
 Each role is a skill in the skill folders, and also a subagent where the
 harness supports subagents: `backend-explorer`, `frontend-explorer`,
-`capability-taxonomy`, `decipher`, `verifier`. If a subagent is not available,
-start a general one and tell it to load the skill of the same name.
+`capability-taxonomy`, `decipher`, `verifier`, and for Phase 2
+`ticket-matcher`, `delta-writer` and `delta-verifier`. If a subagent is not
+available, start a general one and tell it to load the skill of the same
+name.

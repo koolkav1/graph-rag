@@ -25,6 +25,25 @@
           "first_seen": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "aliases": {
+            "type": "array",
+            "description": "Later titles of the same scenario, appended when a Phase 2 delta retitles it.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "snapshot": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["title", "snapshot"]
+            }
           }
         },
         "additionalProperties": false,

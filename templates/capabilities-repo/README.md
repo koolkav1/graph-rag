@@ -9,7 +9,12 @@ came from. Built with the graph-rag kit; see `kit.lock` for the version.
 Open `snapshots/<label>/index.md` for the capability list of a release, then
 any file under `snapshots/<label>/capabilities/`. Each scenario links to the
 exact source lines that support it. Scenarios marked `observed` describe what
-the code does, which is not necessarily what was intended.
+the code does, which is not necessarily what was intended; `intended` ones
+also quote the ticket that asked for them.
+
+`CHANGELOG.md` explains every release after the first, ticket by ticket:
+scenarios added, changed and removed, code changes no ticket explains,
+tickets closed with no code, and where a ticket and the code disagree.
 
 ## How it is built
 
@@ -20,7 +25,12 @@ the code does, which is not necessarily what was intended.
 3. `kit-tools` checks every snippet against git, every verdict against the
    evidence, and renders the Markdown. Pull requests cannot merge unless the
    `checks` workflow passes.
-4. People approve the taxonomy and review a sample of every batch.
+4. For each later release, `kit-tools diff` finds what changed and which
+   commits did it. Ticket keys in branches, commits and pull requests link
+   changes to tickets; an agent proposes the rest on quoted evidence only,
+   and a person decides the uncertain ones. Agents then rewrite only the
+   scenarios of changed entry points; unchanged ones are carried forward.
+5. People approve the taxonomy and review a sample of every batch.
 
 ## Run it
 

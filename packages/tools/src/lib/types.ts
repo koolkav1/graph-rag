@@ -17,6 +17,8 @@ export interface RepoConfig {
 export interface SnapshotConfig {
   label: string;
   refs: Record<string, string>;
+  /** Jira fix versions that mean this snapshot; the label when absent. */
+  fixVersions?: string[];
 }
 
 export interface Config {
@@ -161,12 +163,19 @@ export interface ScenarioIdRow {
   endpoint_id: string;
   title: string;
   first_seen: string;
+  /** Later titles of the same scenario, added when a Phase 2 delta retitles it. */
+  aliases?: { title: string; snapshot: string }[];
 }
 
 export type LedgerStatus = 'queued' | 'verified' | 'needs_human';
 
+/** How a Phase 2 snapshot got an endpoint's scenarios. */
+export type LedgerChange = 'added' | 'changed' | 'carried';
+
 export interface LedgerRow {
   endpoint_id: string;
+  /** Phase 2 ledgers only. */
+  change?: LedgerChange;
   capability: string | null;
   status: LedgerStatus;
   attempts: number;
@@ -176,6 +185,8 @@ export interface LedgerRow {
 
 export interface Ledger {
   snapshot: string;
+  /** The snapshot this one was walked from; absent for the baseline. */
+  from?: string;
   rows: LedgerRow[];
 }
 
@@ -233,6 +244,8 @@ export interface Evidence {
   }[];
   searches?: string[];
   flags?: string[];
+  /** Phase 2: evidence items whose lines changed since the previous snapshot. Written by mark-changes. */
+  changed_items?: { ev: string; commits: string[] }[];
   truncated: boolean;
   model: string;
 }
@@ -253,6 +266,8 @@ export interface Scenario {
   status: 'observed' | 'intended';
   confidence: 'high' | 'medium' | 'low';
   confidence_reason: string;
+  /** Phase 2: the ticket sentence that states this behaviour. Required when status is intended. */
+  intent?: { ticket: string; quote: string };
 }
 
 export interface ScenarioFile {
@@ -326,4 +341,108 @@ export interface Issue {
   resolved: string | null;
   links: { type: string; key: string }[];
   comments: { author: string; created: string; body: string }[];
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2
+// ---------------------------------------------------------------------------
+
+export type ChangeKind = 'added' | 'changed' | 'removed' | 'carried';
+
+export interface ChangeCommit {
+  sha: string;
+  repo: string;
+  date: string;
+  author: string;
+  subject: string;
+  /** The pull request that brought the commit in, own or inherited from its merge. */
+  pr: number | null;
+  branch: string | null;
+  /** Literal keys on the commit, its merge, or its pull request. */
+  ticket_keys: string[];
+}
+
+export interface Changes {
+  from: string;
+  to: string;
+  repos: Record<string, { from_commit: string; to_commit: string }>;
+  endpoints: {
+    endpoint_id: string;
+    repo: string;
+    change: ChangeKind;
+    reasons: string[];
+    commits: string[];
+    ticket_keys: string[];
+    rename_candidate: { endpoint_id: string; reason: string } | null;
+  }[];
+  unattached: {
+    id: string;
+    repo: string;
+    commits: string[];
+    files: string[];
+    ticket_keys: string[];
+  }[];
+  commits: ChangeCommit[];
+  tickets: { key: string; why: string[] }[];
+}
+
+export interface MatchSignal {
+  type: 'a' | 'b' | 'c' | 'd';
+  commit: string;
+  ticket_quote: string;
+  code_or_commit_quote: string;
+}
+
+export interface Matches {
+  matches: {
+    change_ref: string;
+    ticket_key: string;
+    confidence: 'high' | 'medium';
+    signals: MatchSignal[];
+    decision: 'accepted' | 'pending' | 'rejected';
+  }[];
+  untracked: {
+    change_ref: string;
+    nearest_ticket: string | null;
+    why_not: string;
+  }[];
+  model: string;
+}
+
+export interface Delta {
+  endpoint_id: string;
+  from: string;
+  to: string;
+  change: 'added' | 'changed' | 'removed';
+  scenarios: {
+    local_key: string;
+    relation: 'unchanged' | 'changed' | 'added';
+    /** Permanent id of the scenario at `from` that this one continues. */
+    was: string | null;
+  }[];
+  removed: { id: string; reason: string; ev: string[] }[];
+  neutral: { ev: string; why: string }[];
+  mismatches: {
+    ticket: string;
+    ticket_quote: string;
+    code_ev: string[];
+    difference: string;
+  }[];
+  model: string;
+}
+
+export interface DeltaVerify {
+  endpoint_id: string;
+  snapshot: string;
+  uncovered_changes: { ev: string }[];
+  rejected_neutral: { ev: string; why: string }[];
+  intent_failures: { local_key: string; why: string }[];
+  bad_removals: { id: string; quote: string }[];
+  missed_mismatches: {
+    ticket: string;
+    ticket_quote: string;
+    code_quote: string;
+  }[];
+  verdict: 'pass' | 'fail';
+  model: string;
 }

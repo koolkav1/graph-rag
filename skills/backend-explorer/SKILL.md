@@ -1,6 +1,6 @@
 ---
 name: backend-explorer
-description: Collects verbatim backend evidence (auth, validation, branches, state changes, errors, responses) for a list of endpoint ids in one snapshot of a capabilities repo. Use only when a Phase 1 batch dispatches you with a snapshot label and endpoint ids.
+description: Collects verbatim backend evidence (auth, validation, branches, state changes, errors, responses) for a list of endpoint ids in one snapshot of a capabilities repo. Use only when a Phase 1 or Phase 2 batch dispatches you with a snapshot label and endpoint ids.
 ---
 
 # Backend explorer

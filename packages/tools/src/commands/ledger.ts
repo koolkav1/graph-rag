@@ -33,6 +33,12 @@ import type {
   ScenarioIdRow,
 } from '../lib/types.js';
 import { checkVerdicts, isVerifiedClean } from './checks.js';
+import {
+  deltaContext,
+  deltaProblems,
+  loadDeltaInputs,
+} from './delta-checks.js';
+import { loadDelta } from '../lib/phase2.js';
 
 // ---------------------------------------------------------------------------
 // apply-taxonomy
@@ -127,7 +133,11 @@ export type NextBatch =
   | { action: 'exit'; reason: string }
   | {
       action: 'run';
+      /** 1 for the baseline, 2 for a snapshot reached by the walk. */
+      phase: 1 | 2;
+      prompt: string;
       snapshot: string;
+      from: string | null;
       ids: string[];
       branch: string;
       pilot: string | null;
@@ -201,7 +211,12 @@ export function nextBatch(
     );
     return {
       action: 'run',
+      phase: ledger.from ? 2 : 1,
+      prompt: ledger.from
+        ? 'prompts/phase2-batch.md'
+        : 'prompts/phase1-batch.md',
       snapshot: label,
+      from: ledger.from ?? null,
       ids,
       branch: `batch/${label}/${ids[0]}-${ids.at(-1)}`,
       pilot,
@@ -213,7 +228,7 @@ export function nextBatch(
 export const nextBatchCommand: Command = {
   name: 'next-batch',
   summary:
-    'Decide whether a Phase 1 batch should run and which endpoints it takes (prints JSON)',
+    'Decide whether a batch (Phase 1 or 2) should run and which endpoints it takes (prints JSON)',
   usage: '[--no-remote]',
   options: { 'no-remote': { type: 'boolean' } },
   run(ctx) {
@@ -258,6 +273,9 @@ export const updateLedgerCommand: Command = {
     const ids = [...new Set([...list(ctx, 'ids'), ...human.keys()])];
     if (!ids.length) throw new UserError('--ids is required');
     const problems: string[] = [];
+    const phase2 = ledger.from
+      ? deltaContext(ctx.paths, loadConfig(ctx.paths), snapshot, true)
+      : null;
     for (const id of ids) {
       const row = ledger.rows.find((r) => r.endpoint_id === id);
       if (!row) {
@@ -281,6 +299,12 @@ export const updateLedgerCommand: Command = {
               loadEvidence(ctx.paths, snapshot, id),
             )
           : ['files missing'];
+      if (phase2 && row.change !== 'carried') {
+        const inputs = loadDeltaInputs(ctx.paths, snapshot, row, phase2);
+        verdictProblems.push(...deltaProblems(inputs));
+        if (inputs.deltaVerify?.verdict !== 'pass')
+          verdictProblems.push(`${id}: the delta verifier did not pass it`);
+      }
       if (isVerifiedClean(scenarios, verify) && !verdictProblems.length) {
         row.status = 'verified';
         row.last_error = null;
@@ -321,19 +345,41 @@ export const updateLedgerCommand: Command = {
 const normaliseTitle = (t: string) =>
   t.toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Permanent ids for verified scenarios: <area>.<capability>.<4 hex>, 6 hex on collision. */
+const titlesOf = (r: ScenarioIdRow) => [
+  r.title,
+  ...(r.aliases ?? []).map((a) => a.title),
+];
+
+/**
+ * Permanent ids for verified scenarios: <area>.<capability>.<4 hex>, 6 hex on
+ * collision. A Phase 2 scenario that continues an earlier one (`was`) keeps
+ * its id; a new title becomes an alias of that id.
+ */
 export function registerScenarioIds(
   rows: ScenarioIdRow[],
-  entries: { endpoint_id: string; capability: string; title: string }[],
+  entries: {
+    endpoint_id: string;
+    capability: string;
+    title: string;
+    was?: string | null;
+  }[],
   snapshot: string,
 ): ScenarioIdRow[] {
   const added: ScenarioIdRow[] = [];
   for (const e of entries) {
     const title = normaliseTitle(e.title);
+    if (e.was) {
+      const row = rows.find((r) => r.id === e.was);
+      if (!row) throw new UserError(`unknown scenario id ${e.was}`);
+      if (!titlesOf(row).some((t) => normaliseTitle(t) === title))
+        (row.aliases ??= []).push({ title: e.title, snapshot });
+      continue;
+    }
     if (
       rows.some(
         (r) =>
-          r.endpoint_id === e.endpoint_id && normaliseTitle(r.title) === title,
+          r.endpoint_id === e.endpoint_id &&
+          titlesOf(r).some((t) => normaliseTitle(t) === title),
       )
     )
       continue;
@@ -368,7 +414,9 @@ export function scenarioIdOf(
   const t = normaliseTitle(title);
   return (
     rows.find(
-      (r) => r.endpoint_id === endpointId && normaliseTitle(r.title) === t,
+      (r) =>
+        r.endpoint_id === endpointId &&
+        titlesOf(r).some((x) => normaliseTitle(x) === t),
     )?.id ?? null
   );
 }
@@ -387,15 +435,30 @@ export const registerIdsCommand: Command = {
       .filter((r) => r.status === 'verified')
       .flatMap((r) => {
         const file = loadScenarios(ctx.paths, snapshot, r.endpoint_id);
+        const delta =
+          r.change && r.change !== 'carried'
+            ? loadDelta(ctx.paths, snapshot, r.endpoint_id)
+            : null;
         return (file?.scenarios ?? []).map((s) => ({
           endpoint_id: r.endpoint_id,
           capability: r.capability!,
           title: s.title,
+          was:
+            delta?.scenarios.find((d) => d.local_key === s.local_key)?.was ??
+            null,
         }));
       });
+    const aliasesBefore = rows.reduce(
+      (n, r) => n + (r.aliases?.length ?? 0),
+      0,
+    );
     const added = registerScenarioIds(rows, entries, snapshot);
+    const aliases =
+      rows.reduce((n, r) => n + (r.aliases?.length ?? 0), 0) - aliasesBefore;
     writeJson(ctx.paths.idsScenarios, { scenarios: rows });
-    ctx.out(`register-ids: ${added.length} new scenario ids`);
+    ctx.out(
+      `register-ids: ${added.length} new scenario ids${aliases ? `, ${aliases} new titles for existing ids` : ''}`,
+    );
     return 0;
   },
 };

@@ -1,0 +1,14 @@
+{
+  "endpoint_id": "EP-0004",
+  "snapshot": "1.1",
+  "side": "frontend",
+  "ui": "none",
+  "callers": [],
+  "evidence": [],
+  "unresolved": [],
+  "searches": [
+    "rg -n 'lock' src/app"
+  ],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

@@ -1,8 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkoutPath, loadConfig, snapshotRefs } from '../lib/config.js';
+import {
+  checkoutPath,
+  loadConfig,
+  previousSnapshot,
+  snapshotRefs,
+} from '../lib/config.js';
 import { type Command, type Ctx, report, required } from '../lib/command.js';
+import { historyGaps } from '../lib/phase2.js';
 import { git, resolveRef } from '../lib/git.js';
 import { exists, listFiles, readJson } from '../lib/io.js';
 import type { Config } from '../lib/types.js';
@@ -51,6 +57,8 @@ const PHASES = [
   'history',
   'taxonomy',
   'phase1',
+  'phase2-changes',
+  'phase2',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -261,6 +269,50 @@ export async function preflight(
       );
     }
   }
+  if (phase === 'phase2-changes' || phase === 'phase2') {
+    const from = previousSnapshot(config, label);
+    const needed: [string, string][] = [];
+    if (!from || !snapshot)
+      findings.push({
+        level: 'fail',
+        check: 'snapshot',
+        detail: '--snapshot must name a snapshot after the first one',
+      });
+    else if (phase === 'phase2-changes') {
+      needed.push(
+        [`ledger ${from}`, ctx.paths.ledger(from)],
+        [`taxonomy ${from}`, ctx.paths.taxonomy(from)],
+        [`manifest ${from}`, ctx.paths.manifest(from)],
+        [`manifest ${label}`, ctx.paths.manifest(label)],
+        [`join ${label}`, ctx.paths.join(label)],
+        ['jira issues', ctx.paths.issues],
+        ...config.repos.map(
+          (r) =>
+            [`history ${r.id}`, ctx.paths.commits(r.id)] as [string, string],
+        ),
+      );
+    } else {
+      needed.push(
+        ['changes', ctx.paths.changes(label)],
+        ['ledger', ctx.paths.ledger(label)],
+        ['taxonomy', ctx.paths.taxonomy(label)],
+      );
+    }
+    for (const [what, path] of needed)
+      findings.push({
+        level: exists(path) ? 'ok' : 'fail',
+        check: what,
+        detail: `${path.slice(ctx.paths.root.length + 1)}${exists(path) ? '' : ' missing'}`,
+      });
+    const gaps =
+      phase === 'phase2-changes' ? historyGaps(ctx.paths, config, label) : [];
+    if (gaps.length)
+      findings.push({
+        level: 'fail',
+        check: 'history',
+        detail: `history of ${gaps.join(', ')} does not reach ${label}; follow prompts/phase0-history.md again`,
+      });
+  }
   if (phase !== 'history') checkModels(ctx.env, findings);
   return findings;
 }
@@ -270,7 +322,7 @@ export const preflightCommand: Command = {
   summary:
     'Check everything a phase needs before it starts; fails with a named reason',
   usage:
-    '--phase bootstrap|extract|history|taxonomy|phase1 [--snapshot <label>]',
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2 [--snapshot <label>]',
   options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
   async run(ctx) {
     const phase = required(ctx, 'phase') as Phase;

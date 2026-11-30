@@ -1,6 +1,6 @@
 ---
 name: frontend-explorer
-description: Collects verbatim frontend evidence of where and how each endpoint is used (calls, screens, user actions, client validation, UI conditions) for a list of endpoint ids in one snapshot. Use only when a Phase 1 batch dispatches you with a snapshot label and endpoint ids.
+description: Collects verbatim frontend evidence of where and how each endpoint is used (calls, screens, user actions, client validation, UI conditions) for a list of endpoint ids in one snapshot. Use only when a Phase 1 or Phase 2 batch dispatches you with a snapshot label and endpoint ids.
 ---
 
 # Frontend explorer

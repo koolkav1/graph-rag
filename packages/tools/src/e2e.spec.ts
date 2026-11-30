@@ -50,7 +50,14 @@ function buildRepos() {
     readFileSync(join(EXAMPLE, 'history.json'), 'utf8'),
   ) as Record<
     string,
-    Record<string, { message: string; pr_branch?: string }[]>
+    Record<
+      string,
+      {
+        message: string;
+        pr_branch?: string;
+        edits?: { file: string; find: string; replace: string }[];
+      }[]
+    >
   >;
   let clock = Date.parse('2026-01-01T09:00:00Z');
   const prs: Record<string, { number: number; branch: string; sha: string }[]> =
@@ -66,6 +73,14 @@ function buildRepos() {
             if (entry !== '.git' && entry !== 'NOTES.md')
               rmSync(join(dir, entry), { recursive: true });
           cpSync(join(EXAMPLE, 'repos', name, snap), dir, { recursive: true });
+        } else if (c.edits) {
+          for (const e of c.edits) {
+            const path = join(dir, e.file);
+            writeFileSync(
+              path,
+              readFileSync(path, 'utf8').replace(e.find, e.replace),
+            );
+          }
         } else {
           writeFileSync(
             join(dir, 'NOTES.md'),
@@ -219,6 +234,7 @@ describe('Phase 0: inventory', () => {
       'EP-0004',
       'EP-0003',
     ]);
+    await ok('join', '--snapshot', '1.1');
   });
 });
 
@@ -244,7 +260,7 @@ describe('Phase 0: history', () => {
     const commits = readJson('history/invoicing-backend.commits.json');
     expect(
       commits.commits.map((c: { snapshot: string }) => c.snapshot),
-    ).toEqual(['1.0', '1.0', '1.0', '1.1', '1.1']);
+    ).toEqual(['1.0', '1.0', '1.0', '1.1', '1.1', '1.1']);
     const lock = commits.commits.find((c: { subject: string }) =>
       c.subject.startsWith('Lock invoices'),
     );
@@ -269,6 +285,7 @@ describe('Phase 0: history', () => {
       'INV-3',
       'INV-7',
       'INV-9',
+      'INV-10',
     ]);
     const inv3 = issues.find((i: { key: string }) => i.key === 'INV-3');
     expect(inv3.acceptance_criteria).toContain(
@@ -327,7 +344,10 @@ describe('Phase 1: baseline', () => {
     decision = JSON.parse(await ok('next-batch', '--no-remote'));
     expect(decision).toEqual({
       action: 'run',
+      phase: 1,
+      prompt: 'prompts/phase1-batch.md',
       snapshot: '1.0',
+      from: null,
       ids: ['EP-0002'],
       branch: 'batch/1.0/EP-0002-EP-0002',
       pilot: 'invoicing.credit-notes',
@@ -447,8 +467,276 @@ describe('Phase 1: baseline', () => {
       action: 'exit',
       reason: 'nothing is queued in any snapshot',
     });
-    expect(await ok('status')).toContain('Phase 1 complete for 1.0');
+    expect(await ok('status')).toContain(
+      'next (agent): Follow prompts/phase2-changes.md for snapshot 1.1',
+    );
     expect(await ok('ci')).toContain('ci: all gates passed');
+  });
+});
+
+function placeRecorded11(rel: string) {
+  cpSync(
+    join(EXAMPLE, 'recorded', '1.1', rel),
+    join(caps, 'snapshots', '1.1', rel),
+    { recursive: true },
+  );
+}
+
+describe('Phase 2: walk from 1.0 to 1.1', () => {
+  const subjectOf = (sha: string) =>
+    readJson('snapshots/1.1/diff/changes.json').commits.find(
+      (c: { sha: string }) => c.sha === sha,
+    )?.subject;
+
+  it('finds what changed, with the commits and literal ticket keys behind it', async () => {
+    expect(
+      await ok('preflight', '--phase', 'phase2-changes', '--snapshot', '1.1'),
+    ).toContain('preflight: ready');
+    expect(await ok('diff', '--snapshot', '1.1')).toContain(
+      '1 added, 1 changed, 0 removed, 2 unchanged; 2 unattached commit groups',
+    );
+    const changes = readJson('snapshots/1.1/diff/changes.json');
+    const byId = Object.fromEntries(
+      changes.endpoints.map((e: { endpoint_id: string }) => [e.endpoint_id, e]),
+    );
+    expect(byId['EP-0001']).toMatchObject({
+      change: 'changed',
+      ticket_keys: [],
+    });
+    expect(byId['EP-0001'].reasons).toEqual([
+      'symbol InvoicesController.getInvoice changed',
+      'evidence E1 changed (src/invoices/invoices.controller.ts L11-L14)',
+    ]);
+    expect(byId['EP-0001'].commits.map(subjectOf)).toEqual([
+      'Clarify the not-found message',
+    ]);
+    expect(byId['EP-0004']).toMatchObject({
+      change: 'added',
+      ticket_keys: ['INV-7'],
+    });
+    expect(byId['EP-0004'].commits.map(subjectOf)).toEqual([
+      'Lock invoices after month end (#9)',
+    ]);
+    expect(byId['EP-0002'].change).toBe('carried');
+    expect(byId['EP-0003'].change).toBe('carried');
+    expect(
+      changes.unattached.map(
+        (u: { id: string; repo: string; files: string[] }) =>
+          `${u.id} ${u.repo} ${u.files.join(',')}`,
+      ),
+    ).toEqual(['U1 invoicing-backend NOTES.md', 'U2 invoicing-frontend ']);
+    expect(changes.tickets.map((t: { key: string }) => t.key)).toEqual([
+      'INV-7',
+      'INV-10',
+    ]);
+  });
+
+  it('places only new endpoints in the taxonomy', async () => {
+    expect(await ok('extend-taxonomy', '--snapshot', '1.1')).toContain(
+      '1 new endpoints wait in "unassigned"',
+    );
+    const r = await run('extend-taxonomy', '--snapshot', '1.1', '--check');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('EP-0004: not placed yet');
+    placeRecorded11('capabilities.yaml');
+    await ok('extend-taxonomy', '--snapshot', '1.1', '--check');
+  });
+
+  it('refuses a forced ticket match, then plans the deltas', async () => {
+    const early = await run('plan-deltas', '--snapshot', '1.1');
+    expect(early.code).toBe(1);
+    expect(early.err).toContain('need diff/matches.json');
+    placeRecorded11('diff/matches.json');
+    await ok('check-matches', '--snapshot', '1.1');
+
+    const recorded = readJson('snapshots/1.1/diff/matches.json');
+    const clarify = readJson('snapshots/1.1/diff/changes.json').endpoints[0]
+      .commits[0];
+    writeJsonFile('snapshots/1.1/diff/matches.json', {
+      ...recorded,
+      matches: [
+        {
+          change_ref: 'EP-0001',
+          ticket_key: 'INV-10',
+          confidence: 'medium',
+          signals: [
+            {
+              type: 'a',
+              commit: clarify,
+              ticket_quote: 'credit notes issued',
+              code_or_commit_quote: 'No invoice with that id',
+            },
+            {
+              type: 'b',
+              commit: clarify,
+              ticket_quote: 'Sam Lee',
+              code_or_commit_quote: 'Example Dev',
+            },
+          ],
+          decision: 'pending',
+        },
+      ],
+      untracked: recorded.untracked.slice(1),
+    });
+    const forced = await run('check-matches', '--snapshot', '1.1');
+    writeJsonFile('snapshots/1.1/diff/matches.json', recorded);
+    expect(forced.code).toBe(1);
+    expect(forced.err).toContain(
+      'commit author "Example Dev" is not the assignee "Sam Lee"',
+    );
+    expect(forced.err).toContain('do not make a match');
+
+    expect(await ok('plan-deltas', '--snapshot', '1.1')).toContain(
+      'plan-deltas: 2 endpoints queued for deltas, 1 carried forward with their scenarios, 1 open items carried',
+    );
+    const ledger = readJson('snapshots/1.1/ledger.json');
+    expect(ledger.from).toBe('1.0');
+    expect(
+      ledger.rows.map(
+        (r: { endpoint_id: string; change: string; status: string }) =>
+          `${r.endpoint_id} ${r.change} ${r.status}`,
+      ),
+    ).toEqual([
+      'EP-0001 changed queued',
+      'EP-0002 carried verified',
+      'EP-0003 carried needs_human',
+      'EP-0004 added queued',
+    ]);
+    // Carried evidence still matches the source at 1.1.
+    expect(await ok('check-evidence', '--snapshot', '1.1')).toContain(
+      'ok (2 files)',
+    );
+    const report = await ok('changes-report', '--snapshot', '1.1');
+    expect(report).toContain('| 1 | 1 | 0 | 2 | 2 | 2 |');
+    expect(report).toContain('- EP-0004 -> invoicing.locking');
+    expect(await ok('status')).toContain(
+      'next (agent): Follow prompts/phase2-batch.md',
+    );
+    expect(JSON.parse(await ok('next-batch', '--no-remote'))).toEqual({
+      action: 'run',
+      phase: 2,
+      prompt: 'prompts/phase2-batch.md',
+      snapshot: '1.1',
+      from: '1.0',
+      ids: ['EP-0001', 'EP-0004'],
+      branch: 'batch/1.1/EP-0001-EP-0004',
+      pilot: null,
+    });
+  });
+
+  it('marks changed lines, checks the deltas and records them', async () => {
+    for (const kind of [
+      'evidence',
+      'scenarios',
+      'verify',
+      'deltas',
+      'delta-verify',
+    ])
+      placeRecorded11(`data/${kind}`);
+    await ok('check-evidence', '--snapshot', '1.1');
+    const premature = await run('check-deltas', '--snapshot', '1.1');
+    expect(premature.err).toContain('has no changed_items; run mark-changes');
+    await ok('mark-changes', '--snapshot', '1.1', '--ids', 'EP-0001,EP-0004');
+    const ep1 = readJson('snapshots/1.1/data/evidence/EP-0001.backend.json');
+    expect(ep1.changed_items.map((c: { ev: string }) => c.ev)).toEqual(['E1']);
+    expect(subjectOf(ep1.changed_items[0].commits[0])).toBe(
+      'Clarify the not-found message',
+    );
+    expect(
+      readJson(
+        'snapshots/1.1/data/evidence/EP-0004.backend.json',
+      ).changed_items.map((c: { ev: string }) => c.ev),
+    ).toEqual(['E1', 'E2']);
+    await ok('check-verdicts', '--snapshot', '1.1', '--ids', 'EP-0001,EP-0004');
+    await ok('check-deltas', '--snapshot', '1.1');
+    await ok('update-ledger', '--snapshot', '1.1', '--ids', 'EP-0001,EP-0004');
+    expect(await ok('register-ids', '--snapshot', '1.1')).toContain(
+      'register-ids: 1 new scenario ids, 1 new titles for existing ids',
+    );
+    const ids = readJson('ids/scenarios.json').scenarios;
+    expect(
+      ids.find(
+        (s: { title: string }) =>
+          s.title === 'Look up an invoice that does not exist',
+      ).aliases,
+    ).toEqual([{ title: 'Look up a missing invoice', snapshot: '1.1' }]);
+
+    await ok('render', '--snapshot', '1.1');
+    const md = readFileSync(join(caps, 'snapshots/1.1/changelog.md'), 'utf8');
+    expect(md).toContain('## INV-7 · Story · Lock invoices after month end');
+    expect(md).toContain(
+      'Requested by: Client A · Pull requests: invoicing-backend#9 · Link: key in a branch, commit or pull request',
+    );
+    expect(md).toContain('@endpoint:EP-0004 @status:intended');
+    expect(md).toContain(
+      '- EP-0004: the ticket says "after month end"; the code locks an invoice at any time',
+    );
+    expect(md).toContain('### EP-0001 (changed)');
+    expect(md).toContain('# before (1.0)');
+    expect(md).toContain(
+      '  Then the request fails with "No invoice with that id"',
+    );
+    expect(md).toContain(
+      '- INV-10 · Story · Show credit note history: resolved Done, no linked change found',
+    );
+    expect(md).toContain('## Commits that touch no endpoint');
+    expect(
+      readFileSync(
+        join(caps, 'snapshots/1.1/capabilities/invoicing/invoices.md'),
+        'utf8',
+      ),
+    ).toContain('· changed in 1.1');
+    const root = readFileSync(join(caps, 'CHANGELOG.md'), 'utf8');
+    expect(root).toContain('## 1.1');
+    expect(root).toContain('### INV-7 · Story');
+    expect(root).toContain('# before (1.0)'); // fenced Gherkin comments are not demoted
+
+    await ok('check-render', '--snapshot', '1.1');
+    await ok('check-ledger', '--snapshot', '1.1');
+    await ok('check-coverage', '--snapshot', '1.1');
+    await ok('validate');
+    const report = await ok(
+      'batch-report',
+      '--snapshot',
+      '1.1',
+      '--ids',
+      'EP-0001,EP-0004',
+      '--seed',
+      'batch/1.1/EP-0001-EP-0004',
+    );
+    expect(report).toContain(
+      'Walk from 1.0: scenarios 1 unchanged, 1 changed, 1 added, 0 removed; 1 ticket and code mismatches.',
+    );
+    expect(report).toContain('- delta writer: recorded-fixture');
+    expect(await ok('status')).toContain(
+      'Phase 2 complete: walked from 1.0 to 1.1',
+    );
+    expect(await ok('ci')).toContain('ci: all gates passed');
+  });
+
+  it('rejects a reworded unchanged scenario and an invented intent quote', async () => {
+    const s1 = 'snapshots/1.1/data/scenarios/EP-0001.json';
+    const s4 = 'snapshots/1.1/data/scenarios/EP-0004.json';
+    const a = readJson(s1);
+    const b = readJson(s4);
+    const reworded = structuredClone(a);
+    reworded.scenarios[0].steps[2].text = 'the invoice is shown';
+    writeJsonFile(s1, reworded);
+    const invented = structuredClone(b);
+    invented.scenarios[0].intent.quote = 'Admins lock invoices at month end';
+    writeJsonFile(s4, invented);
+    const r = await run('check-deltas', '--snapshot', '1.1');
+    const ledger = await run('check-ledger', '--snapshot', '1.1');
+    writeJsonFile(s1, a);
+    writeJsonFile(s4, b);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      'EP-0001 s1: marked unchanged but its title, kind or steps differ',
+    );
+    expect(r.err).toContain(
+      "EP-0004 s1: intent quote is not an exact substring of INV-7's summary, description or acceptance criteria",
+    );
+    expect(ledger.code).toBe(1);
   });
 });
 

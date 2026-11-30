@@ -14,7 +14,20 @@ import {
   required,
   str,
 } from '../lib/command.js';
-import { exists, listFiles, toYaml, UserError, writeText } from '../lib/io.js';
+import {
+  exists,
+  listFiles,
+  toJson,
+  toYaml,
+  UserError,
+  writeText,
+} from '../lib/io.js';
+import { loadDelta } from '../lib/phase2.js';
+import {
+  buildChangelog,
+  changelogMarkdown,
+  rootChangelog,
+} from './changelog.js';
 import { Paths } from '../lib/paths.js';
 import {
   endpointsById,
@@ -64,6 +77,11 @@ export function renderSnapshot(
   const joinData = loadOptional<Join>(paths.join(snapshot), 'join');
   const ids = loadScenarioIds(paths);
   const rows = new Map(ledger.rows.map((r) => [r.endpoint_id, r]));
+  const deltaCache = new Map<string, ReturnType<typeof loadDelta>>();
+  const deltas = (id: string) => {
+    if (!deltaCache.has(id)) deltaCache.set(id, loadDelta(paths, snapshot, id));
+    return deltaCache.get(id)!;
+  };
   const written: string[] = [];
   const indexRows: string[] = [];
 
@@ -145,13 +163,21 @@ export function renderSnapshot(
         for (const s of file.scenarios) {
           scenarioCount++;
           const sid = scenarioIdOf(ids, id, s.title) ?? 'unregistered';
+          const relation = ledger.from
+            ? deltas(id)?.scenarios.find((d) => d.local_key === s.local_key)
+                ?.relation
+            : undefined;
+          const marker =
+            relation === 'changed' || relation === 'added'
+              ? ` · ${relation === 'added' ? 'new' : 'changed'} in ${snapshot}`
+              : '';
           const cited = [...new Set(s.steps.flatMap((st) => st.ev))].sort(
             (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
           );
           scenarioSections.push(
             `### ${s.title}`,
             '',
-            `\`${sid}\` · ${id} · ${s.status} · from ${s.source} · confidence ${s.confidence}`,
+            `\`${sid}\` · ${id} · ${s.status} · from ${s.source} · confidence ${s.confidence}${marker}`,
             '',
             '~~~gherkin',
             `Scenario: ${s.title}`,
@@ -199,6 +225,9 @@ export function renderSnapshot(
     joinData
       ? `Frontend-to-backend join rate: ${(joinData.join_rate * 100).toFixed(1)}%.`
       : '',
+    ledger.from
+      ? `Walked from ${ledger.from}; what changed is in [changelog.md](changelog.md).`
+      : '',
     '',
     '| Capability | Entry points | Verified | Scenarios | Need a person | Not processed |',
     '| --- | --- | --- | --- | --- | --- |',
@@ -218,6 +247,12 @@ export function renderSnapshot(
     index.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n'),
   );
   written.push('index.md');
+  if (exists(paths.changes(snapshot))) {
+    const changelog = buildChangelog(paths, snapshot);
+    writeText(join(outDir, 'changelog.json'), toJson(changelog));
+    writeText(join(outDir, 'changelog.md'), changelogMarkdown(changelog));
+    written.push('changelog.json', 'changelog.md');
+  }
   return written;
 }
 
@@ -226,7 +261,12 @@ function renderedFiles(paths: Paths, snapshot: string): string[] {
   const caps = listFiles(join(dir, 'capabilities')).map(
     (f) => `capabilities/${f}`,
   );
-  return exists(join(dir, 'index.md')) ? [...caps, 'index.md'] : caps;
+  return [
+    ...caps,
+    ...['index.md', 'changelog.json', 'changelog.md'].filter((f) =>
+      exists(join(dir, f)),
+    ),
+  ];
 }
 
 export const renderCommand: Command = {
@@ -246,6 +286,11 @@ export const renderCommand: Command = {
       snapshot,
       ctx.paths.snapshotDir(snapshot),
     );
+    const root = rootChangelog(ctx.paths);
+    if (root !== null) {
+      writeText(ctx.paths.rootChangelog, root);
+      written.push('CHANGELOG.md');
+    }
     ctx.out(`render: ${written.length} files`);
     return 0;
   },
@@ -278,17 +323,32 @@ export function renderDiff(paths: Paths, snapshot: string): string[] {
   }
 }
 
+/** The root CHANGELOG.md against a fresh render of every snapshot's changelog. */
+export function rootChangelogDiff(paths: Paths): string[] {
+  const fresh = rootChangelog(paths);
+  const path = paths.rootChangelog;
+  if (fresh === null)
+    return exists(path)
+      ? ['CHANGELOG.md: no snapshot has a changelog; run render']
+      : [];
+  if (!exists(path)) return ['CHANGELOG.md: not rendered yet; run render'];
+  return readFileSync(path, 'utf8') === fresh
+    ? []
+    : [
+        'CHANGELOG.md: differs from a fresh render (edited by hand, or data changed without render)',
+      ];
+}
+
 export const checkRenderCommand: Command = {
   name: 'check-render',
   summary: 'Fail if rendered files differ from a fresh render of the data',
   usage: '--snapshot <label>',
   options: { snapshot: { type: 'string' } },
   run: (ctx) =>
-    report(
-      ctx,
-      'check-render',
-      renderDiff(ctx.paths, required(ctx, 'snapshot')),
-    ),
+    report(ctx, 'check-render', [
+      ...renderDiff(ctx.paths, required(ctx, 'snapshot')),
+      ...rootChangelogDiff(ctx.paths),
+    ]),
 };
 
 /** Deterministic pseudo-random choice from a seed, so a sample can be reproduced. */
@@ -412,6 +472,35 @@ export function batchReport(
     `| ${ids.length} | ${count('verified')} | ${count('needs_human')} | ${count('queued')} | ${scenarios} | ${unresolved} | ${unknowns} |`,
     '',
   ];
+  if (ledger.from) {
+    const tally = {
+      unchanged: 0,
+      changed: 0,
+      added: 0,
+      removed: 0,
+      mismatches: 0,
+    };
+    for (const id of ids) {
+      const delta = loadDelta(ctx.paths, snapshot, id);
+      if (!delta) continue;
+      note('delta writer', delta.model);
+      note(
+        'delta verifier',
+        loadOptional<{ model: string }>(
+          ctx.paths.deltaVerify(snapshot, id),
+          'delta-verify',
+        )?.model,
+      );
+      for (const s of delta.scenarios) tally[s.relation]++;
+      tally.removed += delta.removed.length;
+      tally.mismatches += delta.mismatches.length;
+    }
+    lines.push(
+      `Walk from ${ledger.from}: scenarios ${tally.unchanged} unchanged, ${tally.changed} changed, ${tally.added} added, ` +
+        `${tally.removed} removed; ${tally.mismatches} ticket and code mismatches. The changelog is \`snapshots/${snapshot}/changelog.md\`.`,
+      '',
+    );
+  }
   const human = rows.filter((r) => r?.status === 'needs_human');
   if (human.length) {
     lines.push(
@@ -451,7 +540,7 @@ export function batchReport(
 export const batchReportCommand: Command = {
   name: 'batch-report',
   summary:
-    'Write the pull request description for a Phase 1 batch: counts, open items, sample, models',
+    'Write the pull request description for a batch: counts, open items, sample, models',
   usage: '--snapshot <label> --ids EP-0001,... --seed <branch name>',
   options: {
     snapshot: { type: 'string' },

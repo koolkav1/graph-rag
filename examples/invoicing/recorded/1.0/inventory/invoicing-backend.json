@@ -74,6 +74,52 @@
       "unresolved_calls": []
     }
   ],
-  "symbols": [],
+  "symbols": [
+    {
+      "symbol": "InvoicesController.getInvoice",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        9,
+        16
+      ],
+      "hash": "sha256:954a9876b1e7a4d8668a36c00b28f70b81a63c4beeddfd0cb3af60d1c131ea10"
+    },
+    {
+      "symbol": "InvoicesController.issueCreditNote",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        18,
+        22
+      ],
+      "hash": "sha256:4c683c4643bbde1ec5399c8715c8164ee421871582fa6b3a917ee08d35ef7667"
+    },
+    {
+      "symbol": "InvoiceService.find",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        7,
+        9
+      ],
+      "hash": "sha256:cf5602c7c5d0f01dc455f90a1cd9fbdc21845e6fc18f75170810b3ff062d460d"
+    },
+    {
+      "symbol": "InvoiceService.issueCreditNote",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        11,
+        20
+      ],
+      "hash": "sha256:5696ecdcf8f2dbb3285920ef5c41bcfabccbeb72144007c8783836c121b2b959"
+    },
+    {
+      "symbol": "HealthController.check",
+      "file": "src/health/health.controller.ts",
+      "lines": [
+        5,
+        8
+      ],
+      "hash": "sha256:3b4360c453eed041ca88a46cfa5db6f1be6dccd359d9aea903365212b234c870"
+    }
+  ],
   "reason_if_empty": null
 }

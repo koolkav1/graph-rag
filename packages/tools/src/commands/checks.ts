@@ -24,6 +24,12 @@ import {
   loadScenarios,
   loadVerify,
 } from '../lib/snapshot.js';
+import { loadChanges } from '../lib/phase2.js';
+import {
+  deltaContext,
+  deltaProblems,
+  loadDeltaInputs,
+} from './delta-checks.js';
 import type {
   Evidence,
   Ledger,
@@ -56,6 +62,10 @@ export function schemaFor(
     [/^snapshots\/[^/]+\/ledger\.json$/, 'ledger'],
     [/^snapshots\/[^/]+\/capabilities\.yaml$/, 'taxonomy', true],
     [/^snapshots\/[^/]+\/inventory\/join\.json$/, 'join'],
+    [/^snapshots\/[^/]+\/diff\/changes\.json$/, 'changes'],
+    [/^snapshots\/[^/]+\/diff\/matches\.json$/, 'matches'],
+    [/^snapshots\/[^/]+\/data\/deltas\/[^/]+\.json$/, 'delta'],
+    [/^snapshots\/[^/]+\/data\/delta-verify\/[^/]+\.json$/, 'delta-verify'],
     [/^snapshots\/[^/]+\/inventory\/[^/]+\.json$/, 'inventory'],
     [/^snapshots\/[^/]+\/data\/evidence\/[^/]+\.json$/, 'evidence'],
     [/^snapshots\/[^/]+\/data\/scenarios\/[^/]+\.json$/, 'scenarios'],
@@ -409,6 +419,48 @@ export function checkLedger(ctx: Ctx, snapshot: string): string[] {
     if (row.status === 'needs_human' && !row.last_error)
       problems.push(`${id}: needs_human with no reason in last_error`);
   }
+  if (ledger.from) problems.push(...walkLedgerProblems(ctx, snapshot, ledger));
+  return problems;
+}
+
+/** Phase 2 ledgers: every row matches diff/changes.json, and every verified delta passes its checks. */
+function walkLedgerProblems(
+  ctx: Ctx,
+  snapshot: string,
+  ledger: Ledger,
+): string[] {
+  const problems: string[] = [];
+  const changes = loadChanges(ctx.paths, snapshot);
+  if (changes.from !== ledger.from)
+    problems.push(
+      `the ledger walks from ${ledger.from}, diff/changes.json from ${changes.from}`,
+    );
+  const kind = new Map(changes.endpoints.map((e) => [e.endpoint_id, e.change]));
+  for (const row of ledger.rows) {
+    if (!row.change) {
+      problems.push(`${row.endpoint_id}: a Phase 2 row needs "change"`);
+      continue;
+    }
+    if (kind.get(row.endpoint_id) !== row.change)
+      problems.push(
+        `${row.endpoint_id}: ledger says ${row.change}, diff/changes.json says ${kind.get(row.endpoint_id) ?? 'nothing'}`,
+      );
+  }
+  const shared = deltaContext(
+    ctx.paths,
+    loadConfig(ctx.paths),
+    snapshot,
+    false,
+  );
+  for (const row of ledger.rows) {
+    if (row.status !== 'verified' || row.change === 'carried') continue;
+    const inputs = loadDeltaInputs(ctx.paths, snapshot, row, shared);
+    problems.push(...deltaProblems(inputs));
+    if (inputs.deltaVerify?.verdict !== 'pass')
+      problems.push(
+        `${row.endpoint_id}: marked verified, but the delta verifier did not pass it`,
+      );
+  }
   return problems;
 }
 
@@ -435,7 +487,7 @@ export function coverageGaps(ledger: Ledger): string[] {
 export const checkCoverageCommand: Command = {
   name: 'check-coverage',
   summary:
-    'Phase 1 gate: every entry point has verified scenarios or an open item',
+    'Phase 1 and 2 gate: every entry point has verified scenarios or an open item',
   usage: '--snapshot <label>',
   options: { snapshot: { type: 'string' } },
   run(ctx) {
@@ -494,6 +546,16 @@ export function checkPr(root: string, base: string): string[] {
   }
 
   // 2. Rendered files change only together with the data they are rendered from.
+  const anyData = changed.some(
+    (f) =>
+      /^snapshots\/[^/]+\/(data\/|diff\/|ledger\.json$|capabilities\.yaml$)/.test(
+        f,
+      ) || f.startsWith('ids/'),
+  );
+  if (changed.includes('CHANGELOG.md') && !anyData)
+    problems.push(
+      'CHANGELOG.md changed without any data change; edit data and re-render',
+    );
   const bySnapshot = new Map<string, string[]>();
   for (const f of changed) {
     const m = f.match(/^snapshots\/([^/]+)\/(.+)$/);
@@ -501,11 +563,16 @@ export function checkPr(root: string, base: string): string[] {
   }
   for (const [snapshot, files] of bySnapshot) {
     const rendered = files.filter(
-      (f) => f.startsWith('capabilities/') || f === 'index.md',
+      (f) =>
+        f.startsWith('capabilities/') ||
+        f === 'index.md' ||
+        f === 'changelog.md' ||
+        f === 'changelog.json',
     );
     const data = files.filter(
       (f) =>
         f.startsWith('data/') ||
+        f.startsWith('diff/') ||
         f === 'ledger.json' ||
         f === 'capabilities.yaml',
     );

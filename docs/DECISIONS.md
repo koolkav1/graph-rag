@@ -379,7 +379,8 @@ a model use recorded outputs, so the gates are tested without model calls.
     literal. Ties stay ambiguous. A base URL prefix on the frontend is matched
     by suffix and needs a shared literal.
   - **Only the baseline snapshot gets a ledger.** Later snapshots get an
-    inventory only; Phase 2 walks them by diff.
+    inventory only; Phase 2 walks them by diff. (Superseded in Phase 2: every
+    walked snapshot gets a ledger.)
   - **Evidence ids**: backend `E1` to `E99`, frontend from `E101`, so the
     two explorers never clash.
   - **D20 changes.** The commit-to-ticket linker is the `link-tickets`
@@ -415,3 +416,56 @@ a model use recorded outputs, so the gates are tested without model calls.
     handler for the call's own verb matches; catch-all routes match the rest
     of the path but must share a literal segment; SvelteKit `?/name` form
     actions match as a final segment.
+- 2026-11-30, Phase 2 (build step 3):
+  - **Deltas are written per endpoint, not per ticket.** The original plan
+    gave each ticket a work item, so two tickets touching one endpoint needed
+    ordering and a rerun. One delta per endpoint has nothing to order, keeps
+    each model call small, and reuses the Phase 1 batch machinery
+    (`next-batch`, `update-ledger`, `render`). The changelog groups the deltas
+    by ticket afterwards (below).
+  - **Every walked snapshot gets a ledger**, marked with `from`, and each row
+    with `change`: `added`, `changed` or `carried`. `plan-deltas` writes it.
+    Carried endpoints keep their status, and their evidence, scenarios and
+    verdicts are copied forward with each snippet moved to its new lines by
+    git's line mapping, so `check-evidence` re-reads them like any other.
+    Removed endpoints need no agent: `plan-deltas` records their scenarios as
+    removed. Rename candidates are reported, never applied.
+  - **What counts as changed** is decided by `diff`, not a model: a changed
+    inventory field, a changed symbol hash of the handler or anything in its
+    `calls`, a changed frontend call linked to it, or a previous evidence
+    snippet whose lines changed. Extractors that emit no symbols fall back to
+    the handler's own lines. The commits behind a change come from
+    `git log -L` on those lines; a commit inherits the ticket keys of the
+    merge or pull request that brought it in.
+  - **The change explorer role is dropped.** The Phase 1 explorers collect
+    fresh evidence at the new snapshot; `mark-changes` then marks which
+    evidence items changed and by which commits, and `check-deltas`
+    recomputes that from git.
+  - **Ticket matching is checked by script.** Signal `a` (the ticket names
+    something in the change) and `d` (the subject restates the summary) carry
+    quotes that `check-matches` finds in Jira and in `git show`; `b`
+    (author is assignee) and `c` (date inside the ticket's span) are checked
+    from the data. The script recomputes confidence: three or more signal
+    types including `a` is high and accepted; two including `a` is medium and
+    waits for a person (`decision: pending`); anything less is untracked.
+    Tickets closed as done with no linked change are found by the kit, not
+    the matcher.
+  - **The taxonomy is only extended in Phase 2.** `extend-taxonomy` copies the
+    previous snapshot's, drops removed endpoints, and parks new ones for the
+    taxonomy role in extend mode; moving or renaming anything that was there
+    fails `extend-taxonomy --check`. A regrouping is a change of its own.
+  - **Scenario ids survive a retitle.** A changed scenario names the id it
+    continues (`was`); `register-ids` appends its new title to that row's
+    `aliases`. Rows in `ids/scenarios.json` may gain aliases, as endpoint rows
+    may; nothing else in them changes.
+  - **Changelog.** `render` writes `changelog.json` (the record Phase 3
+    loads) and `changelog.md` per walked snapshot, and a root `CHANGELOG.md`,
+    newest first. A changed or added scenario is attributed to the tickets of
+    the commits behind the changed lines it cites, else to the endpoint's
+    tickets, else it is listed as untracked. Sections: one per ticket
+    (with ticket and code mismatches), untracked changes, tickets with no
+    code, removed endpoints, commits that touch no endpoint, open items.
+  - **Config.** A snapshot may list the Jira `fixVersions` that mean it; the
+    label is the default.
+  - **No pilot pause in Phase 2.** A walked snapshot's `run-config.json`
+    starts unpaused; a person can pause it.

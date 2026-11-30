@@ -12,6 +12,17 @@ import {
   validateCommand,
 } from './commands/checks.js';
 import {
+  checkDeltasCommand,
+  checkMatchesCommand,
+} from './commands/delta-checks.js';
+import {
+  changesReportCommand,
+  diffCommand,
+  extendTaxonomyCommand,
+  markChangesCommand,
+  planDeltasCommand,
+} from './commands/walk.js';
+import {
   ciCommand,
   cloneSourcesCommand,
   statusCommand,
@@ -84,7 +95,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     ],
   },
   {
-    group: 'Phase 1',
+    group: 'Batches (Phase 1 and 2)',
     commands: [
       applyTaxonomyCommand,
       nextBatchCommand,
@@ -97,6 +108,16 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     ],
   },
   {
+    group: 'Phase 2 (snapshot walk)',
+    commands: [
+      diffCommand,
+      extendTaxonomyCommand,
+      planDeltasCommand,
+      markChangesCommand,
+      changesReportCommand,
+    ],
+  },
+  {
     group: 'Checks',
     commands: [
       validateCommand,
@@ -105,6 +126,8 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkLedgerCommand,
       checkRenderCommand,
       checkCoverageCommand,
+      checkMatchesCommand,
+      checkDeltasCommand,
       checkPrCommand,
       ciCommand,
     ],

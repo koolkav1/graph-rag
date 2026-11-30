@@ -16,6 +16,16 @@
         "message": "Tidy logging"
       },
       {
+        "message": "Clarify the not-found message",
+        "edits": [
+          {
+            "file": "src/invoices/invoices.controller.ts",
+            "find": "Invoice not found",
+            "replace": "No invoice with that id"
+          }
+        ]
+      },
+      {
         "message": "Lock invoices after month end (#9)",
         "pr_branch": "feature/INV-7-lock-invoices"
       }

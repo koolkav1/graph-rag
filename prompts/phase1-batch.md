@@ -24,7 +24,8 @@ Below, `kit` means `node tools/kit/kit-tools.mjs`.
 
 0. **Decide whether to run.** `kit next-batch`. If it prints
    `"action": "exit"`, print its reason in one line and stop, changing
-   nothing. Otherwise note `snapshot`, `ids` and `branch`.
+   nothing. If `phase` is 2, stop and follow `prompts/phase2-batch.md`
+   instead. Otherwise note `snapshot`, `ids` and `branch`.
 1. **Pin the sources.** `kit preflight --phase phase1 --snapshot <snapshot>`,
    then `kit pin-sources --snapshot <snapshot>`. It checks out the manifest
    commits and fails if it cannot; then stop.

@@ -9,9 +9,10 @@ against your own repositories; it writes everything to a private
 **capabilities repo** through pull requests that you review. Nothing about your
 product ever comes back to this repo.
 
-> **Status:** Phases 0 and 1 are ready: bootstrap, extractors, git and Jira
-> history, the capability taxonomy and evidence-backed scenarios. Later phases
-> land in order. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design.
+> **Status:** Phases 0 to 2 are ready: bootstrap, extractors, git and Jira
+> history, the capability taxonomy, evidence-backed scenarios, and the walk
+> from release to release with a changelog per release. Later phases land in
+> order. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design.
 
 ## How it works
 
@@ -90,10 +91,13 @@ installed and from where.
 | `phase0-history`      | Git history, Jira issues and ticket links                                   |
 | `phase1-taxonomy`     | The capability taxonomy, for a person to approve                            |
 | `phase1-batch`        | Evidence, scenarios and verdicts for one batch of entry points              |
+| `phase2-changes`      | What changed in the next snapshot, new endpoints placed, tickets matched    |
+| `phase2-batch`        | Scenario deltas for one batch of changed entry points, and the changelog    |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
-requests after reading the sample each one lists.
+requests after reading the sample each one lists, and decides every
+medium-confidence ticket match.
 
 ## Harness support
 

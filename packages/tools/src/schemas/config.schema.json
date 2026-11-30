@@ -78,6 +78,14 @@
               "minLength": 1
             },
             "description": "Ref per repo id. A repo left out keeps the ref of the previous snapshot."
+          },
+          "fixVersions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Jira fix versions that mean this snapshot. Default: the label."
           }
         },
         "additionalProperties": false,

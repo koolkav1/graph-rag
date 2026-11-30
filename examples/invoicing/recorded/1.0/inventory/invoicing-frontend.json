@@ -48,5 +48,34 @@
       ]
     }
   ],
+  "symbols": [
+    {
+      "symbol": "InvoiceApiService.getInvoice",
+      "file": "src/app/invoices/invoice-api.service.ts",
+      "lines": [
+        10,
+        12
+      ],
+      "hash": "sha256:e98afc8cb0aef187df700e335d1c36e55dbe4d879baf6126547fabe65cff5b50"
+    },
+    {
+      "symbol": "InvoiceApiService.issueCreditNote",
+      "file": "src/app/invoices/invoice-api.service.ts",
+      "lines": [
+        14,
+        16
+      ],
+      "hash": "sha256:55ad6c4490315746cc5086123b37bd79633a42e5d12ba8a5116c6b5088334d12"
+    },
+    {
+      "symbol": "CreditNoteComponent.submit",
+      "file": "src/app/invoices/credit-note.component.ts",
+      "lines": [
+        12,
+        14
+      ],
+      "hash": "sha256:a1d6b587d2e1c4933801648d966f41656642fc78117e7f26ff4be580c858edd8"
+    }
+  ],
   "reason_if_empty": null
 }

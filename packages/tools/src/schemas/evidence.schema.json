@@ -171,6 +171,28 @@
         "type": "string"
       }
     },
+    "changed_items": {
+      "type": "array",
+      "description": "Phase 2: items whose lines changed since the previous snapshot, with the commits that changed them. Written by mark-changes, re-checked by check-deltas.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ev": {
+            "type": "string",
+            "pattern": "^E[0-9]+$"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["ev", "commits"]
+      }
+    },
     "truncated": {
       "type": "boolean"
     },

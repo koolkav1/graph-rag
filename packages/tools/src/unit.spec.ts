@@ -11,10 +11,43 @@ import {
   parseCsv,
   toText,
 } from './commands/jira.js';
-import { pickBatch, registerScenarioIds } from './commands/ledger.js';
+import {
+  pickBatch,
+  registerScenarioIds,
+  scenarioIdOf,
+} from './commands/ledger.js';
+import {
+  type DeltaInputs,
+  deltaProblems,
+  matchProblems,
+} from './commands/delta-checks.js';
+import {
+  extendTaxonomy,
+  NOT_PLACED,
+  taxonomyExtensionProblems,
+} from './commands/walk.js';
+import {
+  mapRange,
+  mapRangeLoose,
+  overlapsNew,
+  overlapsOld,
+  parseHunks,
+} from './lib/diff.js';
 import { isRecommended } from './commands/preflight.js';
 import { seededSample } from './commands/render.js';
-import type { Config, Inventory } from './lib/types.js';
+import type {
+  Changes,
+  Config,
+  Delta,
+  Evidence,
+  Inventory,
+  Issue,
+  Matches,
+  Scenario,
+  ScenarioFile,
+  ScenarioIdRow,
+  Taxonomy,
+} from './lib/types.js';
 
 const baseEnv = {
   SOURCE_REPO_1_URL: 'https://github.com/example-org/shop-api.git',
@@ -514,6 +547,431 @@ describe('misc', () => {
     expect(seededSample(items, 3, 's')).toEqual(seededSample(items, 3, 's'));
     expect(seededSample(items, 3, 's')).not.toEqual(
       seededSample(items, 3, 't'),
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2
+// ---------------------------------------------------------------------------
+
+describe('line mapping between two commits', () => {
+  const diff = [
+    'diff --git a/src/a.ts b/src/a.ts',
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -3,0 +4,2 @@ class A {',
+    '+  added();',
+    '+  added2();',
+    '@@ -10 +12 @@',
+    '-  old();',
+    '+  new();',
+    'diff --git a/src/gone.ts b/src/gone.ts',
+    '--- a/src/gone.ts',
+    '+++ /dev/null',
+    '@@ -1,4 +0,0 @@',
+  ].join('\n');
+  const hunks = parseHunks(diff);
+
+  it('parses hunks per file, deleted files under their old path', () => {
+    expect([...hunks.keys()]).toEqual(['src/a.ts', 'src/gone.ts']);
+    expect(hunks.get('src/a.ts')).toEqual([
+      { oldStart: 3, oldCount: 0, newStart: 4, newCount: 2 },
+      { oldStart: 10, oldCount: 1, newStart: 12, newCount: 1 },
+    ]);
+  });
+
+  it('moves untouched lines by the hunks above them, and refuses changed ones', () => {
+    const a = hunks.get('src/a.ts')!;
+    expect(mapRange(a, [1, 3])).toEqual([1, 3]); // insertion right after line 3
+    expect(mapRange(a, [5, 8])).toEqual([7, 10]);
+    expect(mapRange(a, [9, 11])).toBeNull();
+    expect(mapRange(a, [3, 4])).toBeNull(); // the insertion lands inside
+    expect(mapRangeLoose(a, [9, 11])).toEqual([11, 13]);
+    expect(mapRange(hunks.get('src/gone.ts')!, [2, 3])).toBeNull();
+  });
+
+  it('sees changes on the new side, pure deletions included', () => {
+    const del = [{ oldStart: 5, oldCount: 2, newStart: 4, newCount: 0 }];
+    expect(overlapsNew(del, [3, 5])).toBe(true);
+    expect(overlapsNew(del, [5, 9])).toBe(false);
+    expect(overlapsOld(del, [6, 8])).toBe(true);
+  });
+});
+
+describe('ticket matches', () => {
+  const sha = 'a'.repeat(40);
+  const changes: Changes = {
+    from: '1.0',
+    to: '1.1',
+    repos: {},
+    endpoints: [
+      {
+        endpoint_id: 'EP-0001',
+        repo: 'api',
+        change: 'changed',
+        reasons: ['symbol X changed'],
+        commits: [sha],
+        ticket_keys: [],
+        rename_candidate: null,
+      },
+      {
+        endpoint_id: 'EP-0002',
+        repo: 'api',
+        change: 'added',
+        reasons: ['new endpoint'],
+        commits: [],
+        ticket_keys: ['INV-1'],
+        rename_candidate: null,
+      },
+    ],
+    unattached: [],
+    commits: [
+      {
+        sha,
+        repo: 'api',
+        date: '2026-02-15T10:00:00Z',
+        author: 'Sam Lee',
+        subject: 'Round credit notes to cents',
+        pr: null,
+        branch: null,
+        ticket_keys: [],
+      },
+    ],
+    tickets: [],
+  };
+  const issue: Issue = {
+    key: 'INV-5',
+    type: 'Story',
+    status: 'Done',
+    resolution: 'Done',
+    fix_versions: ['1.1'],
+    affects_versions: [],
+    summary: 'Round credit notes to cents',
+    description: 'Credit note amounts are rounded to two decimals.',
+    acceptance_criteria: null,
+    client: null,
+    assignee: 'Sam Lee',
+    created: '2026-02-10 09:00',
+    resolved: '2026-02-20 17:00',
+    links: [],
+    comments: [],
+  };
+  const issues = new Map([['INV-5', issue]]);
+  const read = () =>
+    'Round credit notes to cents\n\n+ return Math.round(amount * 100) / 100;';
+  const match = (
+    types: ('a' | 'b' | 'c' | 'd')[],
+    confidence: 'high' | 'medium',
+    decision: 'accepted' | 'pending' = 'accepted',
+  ): Matches => ({
+    matches: [
+      {
+        change_ref: 'EP-0001',
+        ticket_key: 'INV-5',
+        confidence,
+        decision,
+        signals: types.map((type) => ({
+          type,
+          commit: sha,
+          ticket_quote:
+            type === 'a' ? 'rounded to two decimals' : 'Round credit notes',
+          code_or_commit_quote:
+            type === 'a' ? 'Math.round(amount * 100)' : 'Round credit notes',
+        })),
+      },
+    ],
+    untracked: [],
+    model: 'test',
+  });
+
+  it('recomputes confidence from the signals that check out', () => {
+    expect(
+      matchProblems(changes, match(['a', 'b', 'c', 'd'], 'high'), issues, read),
+    ).toEqual([]);
+    expect(
+      matchProblems(
+        changes,
+        match(['a', 'd'], 'medium', 'pending'),
+        issues,
+        read,
+      ),
+    ).toEqual([]);
+    expect(
+      matchProblems(changes, match(['a', 'b'], 'high'), issues, read),
+    ).toEqual([
+      'match 0 (EP-0001 -> INV-5): confidence is high, but the signals make it medium',
+    ]);
+    expect(
+      matchProblems(changes, match(['b', 'c', 'd'], 'high'), issues, read),
+    ).toContain(
+      'match 0 (EP-0001 -> INV-5): the checked signals (b, c, d) do not make a match; list the change as untracked',
+    );
+    expect(
+      matchProblems(
+        changes,
+        match(['a', 'b', 'c'], 'high', 'pending'),
+        issues,
+        read,
+      ),
+    ).toContain(
+      'match 0 (EP-0001 -> INV-5): a high match is accepted; decision must be "accepted"',
+    );
+  });
+
+  it('rejects quotes that are not in the ticket or the commit, and changes that already have a key', () => {
+    const bad = match(['a', 'd'], 'medium', 'pending');
+    bad.matches[0].signals[0].code_or_commit_quote = 'Math.floor(amount)';
+    const problems = matchProblems(changes, bad, issues, read);
+    expect(problems[0]).toContain('code_or_commit_quote is not in commit');
+    const keyed = match(['a', 'd'], 'medium', 'pending');
+    keyed.matches[0].change_ref = 'EP-0002';
+    expect(matchProblems(changes, keyed, issues, read)).toContain(
+      'EP-0001: has no ticket key and is neither matched nor listed as untracked',
+    );
+  });
+});
+
+describe('taxonomy extension', () => {
+  const previous: Taxonomy = {
+    areas: [
+      {
+        slug: 'invoicing',
+        name: 'Invoicing',
+        capabilities: [
+          {
+            slug: 'invoices',
+            name: 'Invoices',
+            endpoint_ids: ['EP-0001'],
+            named_from: [],
+          },
+          {
+            slug: 'export',
+            name: 'Export',
+            endpoint_ids: ['EP-0003'],
+            named_from: [],
+          },
+        ],
+      },
+    ],
+    unassigned: [],
+    disagreements: [],
+  };
+  const changes = {
+    endpoints: [
+      { endpoint_id: 'EP-0001', change: 'carried' },
+      { endpoint_id: 'EP-0003', change: 'removed' },
+      { endpoint_id: 'EP-0004', change: 'added' },
+    ],
+  } as Changes;
+
+  it('drops removed endpoints and empty capabilities, and waits for new ones to be placed', () => {
+    const next = extendTaxonomy(previous, changes);
+    expect(next.areas[0].capabilities.map((c) => c.slug)).toEqual(['invoices']);
+    expect(next.unassigned).toEqual([
+      { endpoint_id: 'EP-0004', why: NOT_PLACED },
+    ]);
+    expect(
+      taxonomyExtensionProblems(previous, next, changes, [
+        'EP-0001',
+        'EP-0004',
+      ]),
+    ).toEqual([
+      'EP-0004: not placed yet; the capability-taxonomy role places new endpoints',
+    ]);
+  });
+
+  it('refuses to move or rename what was already there', () => {
+    const next = extendTaxonomy(previous, changes);
+    next.unassigned = [];
+    next.areas[0].capabilities[0].name = 'Bills';
+    next.areas[0].capabilities.push({
+      slug: 'locking',
+      name: 'Locking',
+      endpoint_ids: ['EP-0004', 'EP-0001'],
+      named_from: [],
+    });
+    next.areas[0].capabilities[0].endpoint_ids = [];
+    const problems = taxonomyExtensionProblems(previous, next, changes, [
+      'EP-0001',
+      'EP-0004',
+    ]);
+    expect(problems).toContain(
+      'EP-0001: moved from invoicing.invoices to invoicing.locking; only new endpoints are placed in Phase 2 (a move is a taxonomy change of its own)',
+    );
+    expect(problems).toContain(
+      'invoicing.invoices: renamed from "Invoices"; existing capabilities keep their names',
+    );
+  });
+});
+
+describe('delta checks', () => {
+  const scenario = (key: string, title: string, then: string): Scenario => ({
+    local_key: key,
+    title,
+    kind: 'success',
+    steps: [
+      { kw: 'Given', text: 'an invoice', ev: ['E1'] },
+      { kw: 'Then', text: then, ev: ['E2'] },
+    ],
+    ui_routes: [],
+    source: 'code',
+    status: 'observed',
+    confidence: 'high',
+    confidence_reason: '',
+  });
+  const file = (snapshot: string, scenarios: Scenario[]): ScenarioFile => ({
+    endpoint_id: 'EP-0001',
+    snapshot,
+    capability: 'invoicing.invoices',
+    scenarios,
+    uncovered: [],
+    unknowns: [],
+    model: 'test',
+  });
+  const ids: ScenarioIdRow[] = [
+    {
+      id: 'invoicing.invoices.aaaa',
+      endpoint_id: 'EP-0001',
+      title: 'Show',
+      first_seen: '1.0',
+    },
+    {
+      id: 'invoicing.invoices.bbbb',
+      endpoint_id: 'EP-0001',
+      title: 'Hide',
+      first_seen: '1.0',
+    },
+  ];
+  const evidence = {
+    endpoint_id: 'EP-0001',
+    snapshot: '1.1',
+    side: 'backend',
+    ui: 'not_applicable',
+    evidence: [
+      {
+        ev: 'E1',
+        kind: 'branch',
+        repo: 'api',
+        file: 'a.ts',
+        lines: [1, 1],
+        symbol: 'A',
+        snippet: 'if (x)',
+        note: '',
+      },
+      {
+        ev: 'E2',
+        kind: 'response',
+        repo: 'api',
+        file: 'a.ts',
+        lines: [2, 2],
+        symbol: 'A',
+        snippet: 'return y',
+        note: '',
+      },
+    ],
+    unresolved: [],
+    changed_items: [{ ev: 'E2', commits: [] }],
+    truncated: false,
+    model: 'test',
+  } as Evidence;
+  const inputs = (delta: Partial<Delta>, now: Scenario[]): DeltaInputs => ({
+    id: 'EP-0001',
+    from: '1.0',
+    to: '1.1',
+    change: 'changed',
+    delta: {
+      endpoint_id: 'EP-0001',
+      from: '1.0',
+      to: '1.1',
+      change: 'changed',
+      scenarios: [],
+      removed: [],
+      neutral: [],
+      mismatches: [],
+      model: 'test',
+      ...delta,
+    },
+    deltaVerify: null,
+    scenarios: file('1.1', now),
+    evidence: [evidence],
+    previous: file('1.0', [
+      scenario('s1', 'Show', 'y is returned'),
+      scenario('s2', 'Hide', 'nothing is returned'),
+    ]),
+    scenarioIds: ids,
+    tickets: [],
+    issues: new Map(),
+  });
+
+  it('passes when every scenario before and after is accounted for', () => {
+    expect(
+      deltaProblems(
+        inputs(
+          {
+            scenarios: [
+              {
+                local_key: 's1',
+                relation: 'changed',
+                was: 'invoicing.invoices.aaaa',
+              },
+            ],
+            removed: [
+              {
+                id: 'invoicing.invoices.bbbb',
+                reason: 'branch removed',
+                ev: [],
+              },
+            ],
+          },
+          [scenario('s1', 'Show', 'z is returned')],
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('finds a dropped scenario, a reworded unchanged one and an unreflected change', () => {
+    const problems = deltaProblems(
+      inputs(
+        {
+          scenarios: [
+            {
+              local_key: 's1',
+              relation: 'unchanged',
+              was: 'invoicing.invoices.aaaa',
+            },
+          ],
+        },
+        [scenario('s1', 'Show', 'z is returned')],
+      ),
+    );
+    expect(problems).toEqual([
+      'EP-0001 s1: marked unchanged but its title, kind or steps differ from invoicing.invoices.aaaa; do not reword unchanged scenarios',
+      'EP-0001: invoicing.invoices.bbbb from 1.0 is neither kept, changed nor removed',
+      'EP-0001: changed item E2 is in no changed, added or removed scenario and not listed as neutral',
+    ]);
+  });
+
+  it('keeps a retitled scenario on its id as an alias', () => {
+    const rows = structuredClone(ids);
+    const added = registerScenarioIds(
+      rows,
+      [
+        {
+          endpoint_id: 'EP-0001',
+          capability: 'invoicing.invoices',
+          title: 'Show the invoice',
+          was: 'invoicing.invoices.aaaa',
+        },
+      ],
+      '1.1',
+    );
+    expect(added).toEqual([]);
+    expect(rows[0].aliases).toEqual([
+      { title: 'Show the invoice', snapshot: '1.1' },
+    ]);
+    expect(scenarioIdOf(rows, 'EP-0001', 'show the  invoice')).toBe(
+      'invoicing.invoices.aaaa',
     );
   });
 });

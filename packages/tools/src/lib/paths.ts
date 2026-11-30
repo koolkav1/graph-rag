@@ -28,6 +28,10 @@ export class Paths {
   get ticketLinks() {
     return join(this.root, 'jira', 'links.json');
   }
+  /** Every snapshot's changelog, newest first. Rendered. */
+  get rootChangelog() {
+    return join(this.root, 'CHANGELOG.md');
+  }
 
   snapshotDir(label: string) {
     return join(this.root, 'snapshots', label);
@@ -73,5 +77,25 @@ export class Paths {
   }
   index(label: string) {
     return join(this.snapshotDir(label), 'index.md');
+  }
+
+  // Phase 2
+  changes(label: string) {
+    return join(this.snapshotDir(label), 'diff', 'changes.json');
+  }
+  matches(label: string) {
+    return join(this.snapshotDir(label), 'diff', 'matches.json');
+  }
+  delta(label: string, endpointId: string) {
+    return join(this.dataDir(label), 'deltas', `${endpointId}.json`);
+  }
+  deltaVerify(label: string, endpointId: string) {
+    return join(this.dataDir(label), 'delta-verify', `${endpointId}.json`);
+  }
+  changelog(label: string) {
+    return join(this.snapshotDir(label), 'changelog.md');
+  }
+  changelogData(label: string) {
+    return join(this.snapshotDir(label), 'changelog.json');
   }
 }

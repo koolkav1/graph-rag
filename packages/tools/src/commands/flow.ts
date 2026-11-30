@@ -12,7 +12,9 @@ import {
   loadScenarios,
   loadVerify,
 } from '../lib/snapshot.js';
+import { historyGaps, loadMatches } from '../lib/phase2.js';
 import type { Config, Ledger, Manifest, RunConfig } from '../lib/types.js';
+import { checkMatchesStep, checkDeltasStep } from './delta-checks.js';
 import {
   checkEvidenceFiles,
   checkLedger,
@@ -22,7 +24,7 @@ import {
   validateRepo,
 } from './checks.js';
 import { checkSkills } from './preflight.js';
-import { renderDiff } from './render.js';
+import { renderDiff, rootChangelogDiff } from './render.js';
 
 export interface Status {
   stage: string;
@@ -109,9 +111,85 @@ export function status(ctx: Ctx): Status {
       pending,
     };
   }
+  return walkStatus(ctx, config, base, historyDone, pending);
+}
+
+/** Phase 2: the first snapshot after the baseline that is not walked to yet, and its next step. */
+function walkStatus(
+  ctx: Ctx,
+  config: Config,
+  base: string,
+  historyDone: boolean,
+  pending: string[],
+): Status {
+  const labels = config.snapshots.map((s) => s.label);
+  const later = labels.slice(labels.indexOf(base) + 1);
+  for (const to of later) {
+    const stage = (what: string) =>
+      `Phase 2 ${labels[labels.indexOf(to) - 1]} to ${to}: ${what}`;
+    if (!exists(ctx.paths.manifest(to)) || !exists(ctx.paths.join(to)))
+      return {
+        stage: stage('inventory'),
+        next: `Follow prompts/phase0-extract.md for snapshot ${to}`,
+        who: 'agent',
+        pending,
+      };
+    if (!historyDone || historyGaps(ctx.paths, config, to).length)
+      return {
+        stage: stage('history'),
+        next: 'Follow prompts/phase0-history.md',
+        who: 'agent',
+        pending: pending.filter((p) => !p.includes('phase0-history')),
+      };
+    const matches = exists(ctx.paths.changes(to))
+      ? loadMatches(ctx.paths, to)
+      : null;
+    const waiting =
+      matches?.matches.filter((m) => m.decision === 'pending').length ?? 0;
+    if (!exists(ctx.paths.ledger(to))) {
+      if (waiting)
+        return {
+          stage: stage(`${waiting} ticket matches wait for a person`),
+          next: `For each match with "decision": "pending" in snapshots/${to}/diff/matches.json, check its quotes and set "accepted" or "rejected", then merge that change`,
+          who: 'person',
+          pending,
+        };
+      return {
+        stage: stage('changes'),
+        next: `Follow prompts/phase2-changes.md for snapshot ${to}`,
+        who: 'agent',
+        pending,
+      };
+    }
+    const ledger = loadOptional<Ledger>(ctx.paths.ledger(to), 'ledger')!;
+    const queued = ledger.rows.filter((r) => r.status === 'queued').length;
+    if (!queued) continue;
+    const runConfig = loadOptional<RunConfig>(
+      ctx.paths.runConfig(to),
+      'run-config',
+    );
+    if (runConfig?.paused)
+      return {
+        stage: stage(`${queued} endpoints queued, paused`),
+        next: `Set "paused": false in snapshots/${to}/run-config.json and merge that change`,
+        who: 'person',
+        pending,
+      };
+    return {
+      stage: stage(`${queued} endpoints queued`),
+      next: 'Follow prompts/phase2-batch.md',
+      who: 'agent',
+      pending,
+    };
+  }
+  const last = later.at(-1) ?? base;
   return {
-    stage: `Phase 1 complete for ${base}`,
-    next: `Run: node tools/kit/kit-tools.mjs check-coverage --snapshot ${base}. Phase 2 prompts arrive in a later kit release`,
+    stage: later.length
+      ? `Phase 2 complete: walked from ${base} to ${last}`
+      : `Phase 1 complete for ${base}`,
+    next: later.length
+      ? `Run: node tools/kit/kit-tools.mjs check-coverage --snapshot ${last}. Phase 3 prompts arrive in a later kit release`
+      : `Run: node tools/kit/kit-tools.mjs check-coverage --snapshot ${base}. Add later snapshots to SNAPSHOTS to walk forward (Phase 2)`,
     who: 'agent',
     pending,
   };
@@ -249,6 +327,23 @@ export const ciCommand: Command = {
         ctx.paths.manifest(label),
         'manifest',
       )!;
+      if (exists(ctx.paths.changes(label))) {
+        // Phase 2 gates read both ends of the step from git.
+        const from =
+          config.snapshots[
+            config.snapshots.findIndex((s) => s.label === label) - 1
+          ]?.label;
+        ensureSources(ctx, config, manifest);
+        if (from)
+          ensureSources(
+            ctx,
+            config,
+            loadOptional<Manifest>(ctx.paths.manifest(from), 'manifest')!,
+          );
+        step(`check-matches ${label}`, checkMatchesStep(ctx, config, label));
+        if (exists(ctx.paths.ledger(label)))
+          step(`check-deltas ${label}`, checkDeltasStep(ctx, config, label));
+      }
       const evidenceIds = dataIds(ctx.paths, label, 'evidence');
       if (evidenceIds.length) {
         ensureSources(ctx, config, manifest);
@@ -276,6 +371,7 @@ export const ciCommand: Command = {
       if (exists(ctx.paths.taxonomy(label)) && exists(ctx.paths.ledger(label)))
         step(`check-render ${label}`, renderDiff(ctx.paths, label));
     }
+    step('check-render CHANGELOG.md', rootChangelogDiff(ctx.paths));
     return report(ctx, 'ci', problems, 'all gates passed');
   },
 };
