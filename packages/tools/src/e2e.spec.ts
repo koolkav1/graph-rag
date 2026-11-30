@@ -729,6 +729,13 @@ describe('Phase 2: walk from 1.0 to 1.1', () => {
     const ledger = await run('check-ledger', '--snapshot', '1.1');
     writeJsonFile(s1, a);
     writeJsonFile(s4, b);
+    const deltaPath = 'snapshots/1.1/data/deltas/EP-0004.json';
+    const delta = readJson(deltaPath);
+    rmSync(join(caps, deltaPath));
+    const missing = await run('check-deltas', '--snapshot', '1.1');
+    writeJsonFile(deltaPath, delta);
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain('EP-0004: no data/deltas/EP-0004.json');
     expect(r.code).toBe(1);
     expect(r.err).toContain(
       'EP-0001 s1: marked unchanged but its title, kind or steps differ',

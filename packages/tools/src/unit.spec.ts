@@ -17,9 +17,11 @@ import {
   scenarioIdOf,
 } from './commands/ledger.js';
 import {
+  commitQuoteText,
   type DeltaInputs,
   deltaProblems,
   matchProblems,
+  removedDeltaProblems,
 } from './commands/delta-checks.js';
 import {
   extendTaxonomy,
@@ -27,12 +29,19 @@ import {
   taxonomyExtensionProblems,
 } from './commands/walk.js';
 import {
+  commitsBehindLines,
+  commitsTouchingLines,
   mapRange,
   mapRangeLoose,
   overlapsNew,
   overlapsOld,
   parseHunks,
+  repoHunks,
 } from './lib/diff.js';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { isRecommended } from './commands/preflight.js';
 import { seededSample } from './commands/render.js';
 import type {
@@ -599,6 +608,113 @@ describe('line mapping between two commits', () => {
   });
 });
 
+describe('line mapping edge cases (review fixes)', () => {
+  it('maps lines that a hunk shrank or deleted onto where the change landed', () => {
+    // Old lines 3-6 became one line: evidence at old 5-10 must cover new 3-7.
+    expect(
+      mapRangeLoose(
+        [{ oldStart: 3, oldCount: 4, newStart: 3, newCount: 1 }],
+        [5, 10],
+      ),
+    ).toEqual([3, 7]);
+    // Old lines 5-8 deleted outright: cover both neighbours, new 4 and 5.
+    expect(
+      mapRangeLoose(
+        [{ oldStart: 5, oldCount: 4, newStart: 4, newCount: 0 }],
+        [5, 8],
+      ),
+    ).toEqual([4, 5]);
+  });
+
+  it('reads paths with spaces, non-ASCII and quotes, and ignores +++ and --- inside hunks', () => {
+    const diff = [
+      'diff --git a/sp ace.ts b/sp ace.ts',
+      '--- a/sp ace.ts\t',
+      '+++ b/sp ace.ts\t',
+      '@@ -1 +1 @@',
+      '-a',
+      '+b',
+      'diff --git "a/caf\\303\\251.ts" "b/caf\\303\\251.ts"',
+      '--- "a/caf\\303\\251.ts"',
+      '+++ "b/caf\\303\\251.ts"',
+      '@@ -1,0 +2 @@',
+      '+++ note',
+      '@@ -9 +10 @@',
+      '--- old sql comment',
+      '+x',
+    ].join('\n');
+    const hunks = parseHunks(diff);
+    expect([...hunks.keys()].sort()).toEqual(['café.ts', 'sp ace.ts']);
+    expect(hunks.get('café.ts')).toHaveLength(2);
+  });
+
+  it('finds the commit behind deleted and shrunk evidence, and only that commit', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kit-lines-'));
+    const g = (...args: string[]) =>
+      execFileSync('git', args, {
+        cwd: dir,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 't',
+          GIT_AUTHOR_EMAIL: 't@e.x',
+          GIT_COMMITTER_NAME: 't',
+          GIT_COMMITTER_EMAIL: 't@e.x',
+        },
+      })
+        .toString()
+        .trim();
+    const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`);
+    const write = (l: string[]) =>
+      writeFileSync(join(dir, 'f é.ts'), l.join('\n') + '\n');
+    try {
+      g('init', '-q');
+      write(lines);
+      g('add', '-A');
+      g('commit', '-qm', 'base');
+      const from = g('rev-parse', 'HEAD');
+      write(['line 1 edited', ...lines.slice(1)]);
+      g('commit', '-qam', 'unrelated');
+      write(['line 1 edited', ...lines.slice(1, 4), ...lines.slice(8)]);
+      g('commit', '-qam', 'delete middle');
+      write(['line 1 edited', ...lines.slice(1, 4), ...lines.slice(8, 9)]);
+      g('commit', '-qam', 'delete tail');
+      const to = g('rev-parse', 'HEAD');
+      const subject = (sha: string) => g('log', '-1', '--format=%s', sha);
+      const hunks = repoHunks(dir, from, to).get('f é.ts') ?? [];
+      expect(hunks.length).toBeGreaterThan(0);
+      // Old lines 5-8 (deleted in the middle) and 11-12 (deleted at the end).
+      expect(
+        commitsBehindLines(
+          dir,
+          from,
+          to,
+          'f é.ts',
+          hunks,
+          [5, 8],
+          'line 5',
+        ).map(subject),
+      ).toEqual(['delete middle']);
+      expect(
+        commitsBehindLines(
+          dir,
+          from,
+          to,
+          'f é.ts',
+          hunks,
+          [11, 12],
+          'line 11',
+        ).map(subject),
+      ).toEqual(['delete tail']);
+      // A range past the end of the file never falls back to every commit on the file.
+      expect(
+        commitsTouchingLines(dir, from, to, 'f é.ts', [20, 22]).map(subject),
+      ).not.toContain('unrelated');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('ticket matches', () => {
   const sha = 'a'.repeat(40);
   const changes: Changes = {
@@ -716,6 +832,28 @@ describe('ticket matches', () => {
       ),
     ).toContain(
       'match 0 (EP-0001 -> INV-5): a high match is accepted; decision must be "accepted"',
+    );
+  });
+
+  it('accepts a multi-line code quote from a diff, without the diff prefixes', () => {
+    const raw =
+      'Round credit notes\n\nbody\x00\ndiff --git a/x.ts b/x.ts\nindex 1..2 100644\n--- a/x.ts\n+++ b/x.ts\n@@ -1,3 +1,4 @@\n ctx();\n-old();\n+if (!invoice) {\n+  throw new NotFound();\n }\n';
+    const text = commitQuoteText(raw);
+    expect(text).toContain('if (!invoice) {\n  throw new NotFound();\n}');
+    expect(text).toContain('ctx();\nold();');
+    expect(text).not.toContain('+if');
+  });
+
+  it('does not count a rejected match as accounting for a change', () => {
+    expect(
+      matchProblems(
+        changes,
+        match(['a', 'd'], 'medium', 'rejected' as 'pending'),
+        issues,
+        read,
+      ),
+    ).toContain(
+      'EP-0001: has no ticket key and is neither matched nor listed as untracked',
     );
   });
 
@@ -950,6 +1088,74 @@ describe('delta checks', () => {
       'EP-0001: invoicing.invoices.bbbb from 1.0 is neither kept, changed nor removed',
       'EP-0001: changed item E2 is in no changed, added or removed scenario and not listed as neutral',
     ]);
+  });
+
+  it('rejects delta-verify quotes too short to be evidence', () => {
+    const x = inputs(
+      {
+        scenarios: [
+          {
+            local_key: 's1',
+            relation: 'changed',
+            was: 'invoicing.invoices.aaaa',
+          },
+        ],
+        removed: [
+          { id: 'invoicing.invoices.bbbb', reason: 'branch removed', ev: [] },
+        ],
+      },
+      [scenario('s1', 'Show', 'z is returned')],
+    );
+    x.deltaVerify = {
+      endpoint_id: 'EP-0001',
+      snapshot: '1.1',
+      uncovered_changes: [],
+      rejected_neutral: [],
+      intent_failures: [],
+      bad_removals: [{ id: 'invoicing.invoices.bbbb', quote: '(' }],
+      missed_mismatches: [],
+      verdict: 'fail',
+      model: 'test',
+    };
+    x.evidence[0].evidence[0].snippet = 'if (x)';
+    expect(deltaProblems(x)).toContain(
+      'EP-0001: delta-verify bad removal invoicing.invoices.bbbb: quote is shorter than 4 characters or not an exact substring of a snippet',
+    );
+  });
+
+  it('checks that a removed endpoint removes every scenario it had', () => {
+    const previous = file('1.0', [
+      scenario('s1', 'Show', 'y'),
+      scenario('s2', 'Hide', 'n'),
+    ]);
+    const delta: Delta = {
+      endpoint_id: 'EP-0001',
+      from: '1.0',
+      to: '1.1',
+      change: 'removed',
+      scenarios: [],
+      removed: [
+        {
+          id: 'invoicing.invoices.aaaa',
+          reason: 'endpoint removed in 1.1',
+          ev: [],
+        },
+      ],
+      neutral: [],
+      mismatches: [],
+      model: 'test',
+    };
+    expect(removedDeltaProblems('EP-0001', delta, previous, ids)).toEqual([
+      'EP-0001: removed endpoint, but invoicing.invoices.bbbb from its previous snapshot is not removed',
+    ]);
+    expect(removedDeltaProblems('EP-0001', null, previous, ids)).toEqual([
+      'EP-0001: removed endpoint has no data/deltas/EP-0001.json',
+    ]);
+    expect(
+      removedDeltaProblems('EP-0001', delta, previous, ids.slice(0, 1)),
+    ).toContain(
+      'EP-0001: scenario "Hide" has no permanent id; run register-ids for the previous snapshot',
+    );
   });
 
   it('keeps a retitled scenario on its id as an alias', () => {

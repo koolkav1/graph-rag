@@ -53,6 +53,41 @@ const MIN_QUOTE = 4;
 /** Message and patch of a commit, for checking that a quote came from it. */
 export type CommitReader = (repo: string, sha: string) => string;
 
+/**
+ * The text a quote may come from: the commit message, the new side of its
+ * diff and the old side, each without the diff's +, - and space prefixes, so
+ * a quote of several consecutive lines matches. Sections and hunks are joined
+ * with a NUL line, so no quote spans two of them.
+ */
+export function commitQuoteText(raw: string): string {
+  const cut = raw.indexOf('\0');
+  const message = (cut < 0 ? raw : raw.slice(0, cut)).trim();
+  const diff = cut < 0 ? '' : raw.slice(cut + 1);
+  const newSide: string[] = [];
+  const oldSide: string[] = [];
+  let inHunk = false;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      inHunk = false;
+      continue;
+    }
+    if (line.startsWith('@@')) {
+      inHunk = true;
+      newSide.push('\0');
+      oldSide.push('\0');
+      continue;
+    }
+    if (!inHunk) continue;
+    const body = line.slice(1);
+    if (line.startsWith(' ')) {
+      newSide.push(body);
+      oldSide.push(body);
+    } else if (line.startsWith('+')) newSide.push(body);
+    else if (line.startsWith('-')) oldSide.push(body);
+  }
+  return [message, newSide.join('\n'), oldSide.join('\n')].join('\n\0\n');
+}
+
 export function gitCommitReader(paths: Paths, config: Config): CommitReader {
   const cache = new Map<string, string>();
   return (repo, sha) => {
@@ -60,13 +95,17 @@ export function gitCommitReader(paths: Paths, config: Config): CommitReader {
     if (!cache.has(key))
       cache.set(
         key,
-        git(checkoutPath(paths, repoById(config, repo)), [
-          'show',
-          '--no-color',
-          '--no-ext-diff',
-          '--format=%s%n%n%b',
-          sha,
-        ]),
+        commitQuoteText(
+          git(checkoutPath(paths, repoById(config, repo)), [
+            'show',
+            '--no-color',
+            '--no-ext-diff',
+            // A merge shows its change against the first parent, not a combined diff.
+            '--diff-merges=first-parent',
+            '--format=%s%n%n%b%x00',
+            sha,
+          ]),
+        ),
       );
     return cache.get(key)!;
   };
@@ -103,7 +142,8 @@ export function matchProblems(
 
   for (const [i, m] of matches.matches.entries()) {
     const at = `match ${i} (${m.change_ref} -> ${m.ticket_key})`;
-    mentioned.add(m.change_ref);
+    // A rejected match accounts for nothing: the change must then be untracked.
+    if (m.decision !== 'rejected') mentioned.add(m.change_ref);
     if (!needing.has(m.change_ref)) {
       problems.push(
         `${at}: ${m.change_ref} is not a change without a ticket key`,
@@ -257,9 +297,61 @@ export function checkDeltasStep(
   const ledger = loadLedger(ctx.paths, to);
   if (!ledger.from) return [];
   const shared = deltaContext(ctx.paths, config, to, true);
-  return ledger.rows
-    .filter((r) => r.change !== 'carried' && r.status === 'verified')
-    .flatMap((r) => deltaProblems(loadDeltaInputs(ctx.paths, to, r, shared)));
+  return [
+    ...ledger.rows
+      .filter((r) => r.change !== 'carried' && r.status === 'verified')
+      .flatMap((r) => deltaProblems(loadDeltaInputs(ctx.paths, to, r, shared))),
+    ...removedEndpointProblems(ctx.paths, to, shared),
+  ];
+}
+
+/** A removed endpoint's delta removes every scenario it had, each by its permanent id. */
+export function removedDeltaProblems(
+  id: string,
+  delta: Delta | null,
+  previous: ScenarioFile | null,
+  scenarioIds: ScenarioIdRow[],
+): string[] {
+  if (!delta) return [`${id}: removed endpoint has no data/deltas/${id}.json`];
+  const problems: string[] = [];
+  if (delta.change !== 'removed' || delta.scenarios.length)
+    problems.push(
+      `${id}: a removed endpoint's delta has change "removed" and no scenarios`,
+    );
+  const removed = new Set(delta.removed.map((r) => r.id));
+  for (const s of previous?.scenarios ?? []) {
+    const sid = scenarioIdOf(scenarioIds, id, s.title);
+    if (!sid)
+      problems.push(
+        `${id}: scenario "${s.title}" has no permanent id; run register-ids for the previous snapshot`,
+      );
+    else if (!removed.has(sid))
+      problems.push(
+        `${id}: removed endpoint, but ${sid} from its previous snapshot is not removed`,
+      );
+  }
+  return problems;
+}
+
+function removedEndpointProblems(
+  paths: Paths,
+  to: string,
+  shared: ReturnType<typeof deltaContext>,
+): string[] {
+  const scenarioIds = loadScenarioIds(paths);
+  return shared.changes.endpoints
+    .filter((e) => e.change === 'removed')
+    .flatMap((e) => {
+      const verified =
+        shared.previousLedger.rows.find((r) => r.endpoint_id === e.endpoint_id)
+          ?.status === 'verified';
+      return removedDeltaProblems(
+        e.endpoint_id,
+        loadDelta(paths, to, e.endpoint_id),
+        verified ? loadScenarios(paths, shared.from, e.endpoint_id) : null,
+        scenarioIds,
+      );
+    });
 }
 
 export const checkMatchesCommand: Command = {
@@ -474,6 +566,9 @@ export function deltaProblems(x: DeltaInputs): string[] {
     }
   }
 
+  const isEvidenceQuote = (q: string) =>
+    q.trim().length >= MIN_QUOTE && snippets.some((sn) => sn.includes(q));
+
   // Every changed line is reflected somewhere.
   const evIds = new Set(x.evidence.flatMap((p) => p.evidence.map((e) => e.ev)));
   const snippets = x.evidence.flatMap((p) => p.evidence.map((e) => e.snippet));
@@ -566,9 +661,9 @@ export function deltaProblems(x: DeltaInputs): string[] {
     for (const b of v.bad_removals) {
       if (!delta.removed.some((r) => r.id === b.id))
         problems.push(`${at}: delta-verify bad removal ${b.id} is not removed`);
-      if (!snippets.some((sn) => sn.includes(b.quote)))
+      if (!isEvidenceQuote(b.quote))
         problems.push(
-          `${at}: delta-verify bad removal ${b.id}: quote is not an exact substring of a snippet`,
+          `${at}: delta-verify bad removal ${b.id}: quote is shorter than ${MIN_QUOTE} characters or not an exact substring of a snippet`,
         );
     }
     for (const m of v.missed_mismatches) {
@@ -576,7 +671,7 @@ export function deltaProblems(x: DeltaInputs): string[] {
         problems.push(
           `${at}: delta-verify missed mismatch: ticket_quote is not an exact substring of a ticket of this change`,
         );
-      if (!snippets.some((sn) => sn.includes(m.code_quote)))
+      if (!isEvidenceQuote(m.code_quote))
         problems.push(
           `${at}: delta-verify missed mismatch: code_quote is not an exact substring of a snippet`,
         );
@@ -629,16 +724,22 @@ export const checkDeltasCommand: Command = {
     if (!ledger.from) throw new UserError(`${to} is not a Phase 2 snapshot`);
     const shared = deltaContext(ctx.paths, config, to, true);
     const only = list(ctx, 'ids');
+    // Without --ids: every verified row (a missing delta is then a problem),
+    // every row with a delta, and every removed endpoint.
     const rows = ledger.rows.filter(
       (r) =>
         r.change !== 'carried' &&
         (only.length
           ? only.includes(r.endpoint_id)
-          : loadOptional(ctx.paths.delta(to, r.endpoint_id), 'delta')),
+          : r.status === 'verified' ||
+            loadOptional(ctx.paths.delta(to, r.endpoint_id), 'delta')),
     );
-    const problems = rows.flatMap((r) =>
-      deltaProblems(loadDeltaInputs(ctx.paths, to, r, shared)),
-    );
+    const problems = [
+      ...rows.flatMap((r) =>
+        deltaProblems(loadDeltaInputs(ctx.paths, to, r, shared)),
+      ),
+      ...(only.length ? [] : removedEndpointProblems(ctx.paths, to, shared)),
+    ];
     return report(
       ctx,
       'check-deltas',

@@ -1,6 +1,6 @@
 // Line-level facts about what changed between two commits, from git only.
 
-import { git } from './git.js';
+import { git, showFile } from './git.js';
 
 /** One hunk of `git diff -U0`: old lines [oldStart, oldStart+oldCount-1] became new lines [newStart, ...]. */
 export interface Hunk {
@@ -10,23 +10,61 @@ export interface Hunk {
   newCount: number;
 }
 
+const ESCAPES: Record<string, number> = {
+  a: 7,
+  b: 8,
+  t: 9,
+  n: 10,
+  v: 11,
+  f: 12,
+  r: 13,
+};
+
+/**
+ * A path as git prints it in a diff header: a trailing tab follows a path with
+ * a space, and a path with unusual characters is C-quoted with octal-escaped
+ * UTF-8 bytes ("b/caf\303\251.ts").
+ */
+export function decodeDiffPath(raw: string): string {
+  const p = raw.replace(/\t$/, '');
+  if (!(p.length > 1 && p.startsWith('"') && p.endsWith('"'))) return p;
+  const body = p.slice(1, -1);
+  const bytes: number[] = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '\\') {
+      bytes.push(...Buffer.from(body[i], 'utf8'));
+      continue;
+    }
+    const next = body[++i];
+    if (/[0-7]/.test(next)) {
+      bytes.push(parseInt(body.slice(i, i + 3), 8));
+      i += 2;
+    } else bytes.push(ESCAPES[next] ?? next.charCodeAt(0));
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
 /** Hunks per file path (the new path; files are compared by path, renames are not followed). */
 export function parseHunks(diff: string): Map<string, Hunk[]> {
   const out = new Map<string, Hunk[]>();
   let current: Hunk[] | null = null;
   let oldPath: string | null = null;
+  // ---/+++ are file headers only before a file's first hunk: inside a hunk a
+  // line "+++ x" is an added line "++ x".
+  let header = false;
   for (const line of diff.split('\n')) {
     if (line.startsWith('diff --git ')) {
       current = null;
       oldPath = null;
+      header = true;
       continue;
     }
-    if (line.startsWith('--- ')) {
-      oldPath = line.slice(4).replace(/^a\//, '');
+    if (header && line.startsWith('--- ')) {
+      oldPath = decodeDiffPath(line.slice(4)).replace(/^a\//, '');
       continue;
     }
-    if (line.startsWith('+++ ')) {
-      const newPath = line.slice(4).replace(/^b\//, '');
+    if (header && line.startsWith('+++ ')) {
+      const newPath = decodeDiffPath(line.slice(4)).replace(/^b\//, '');
       // A deleted file has +++ /dev/null: key it by its old path.
       const path = newPath === '/dev/null' ? (oldPath ?? newPath) : newPath;
       current = out.get(path) ?? [];
@@ -35,6 +73,7 @@ export function parseHunks(diff: string): Map<string, Hunk[]> {
     }
     const m = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
     if (m && current) {
+      header = false;
       current.push({
         oldStart: Number(m[1]),
         oldCount: m[2] === undefined ? 1 : Number(m[2]),
@@ -55,11 +94,15 @@ export function repoHunks(
   if (from === to) return new Map();
   return parseHunks(
     git(dir, [
+      '-c',
+      'core.quotePath=false',
       'diff',
       '-U0',
       '--no-color',
       '--no-renames',
       '--no-ext-diff',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
       from,
       to,
     ]),
@@ -106,8 +149,10 @@ export function mapRange(
 }
 
 /**
- * Where old lines [s, e] went in the new file, even when hunks changed them:
- * the range grows or shrinks by the hunks inside it. Never empty.
+ * Where old lines [s, e] went in the new file, even when hunks changed them.
+ * The range covers every hunk that touched them, so `git log -L` on it finds
+ * those commits: a replaced block by its new lines, a deleted block by the
+ * two lines it sat between. Never empty.
  */
 export function mapRangeLoose(
   hunks: Hunk[],
@@ -115,14 +160,23 @@ export function mapRangeLoose(
 ): [number, number] {
   let before = 0;
   let inside = 0;
+  let lo = Infinity;
+  let hi = -Infinity;
   for (const h of hunks) {
     const isBefore =
       h.oldCount > 0 ? h.oldStart + h.oldCount - 1 < s : h.oldStart < s;
     if (isBefore) before += h.newCount - h.oldCount;
-    else if (overlapsOld([h], [s, e])) inside += h.newCount - h.oldCount;
+    else if (overlapsOld([h], [s, e])) {
+      inside += h.newCount - h.oldCount;
+      lo = Math.min(lo, h.newStart);
+      hi = Math.max(
+        hi,
+        h.newCount > 0 ? h.newStart + h.newCount - 1 : h.newStart + 1,
+      );
+    }
   }
-  const start = Math.max(1, s + before);
-  return [start, Math.max(start, e + before + inside)];
+  const start = Math.max(1, Math.min(s + before, lo));
+  return [start, Math.max(start, e + before + inside, hi)];
 }
 
 /** Commits in from..to that changed lines [s, e] of a file as it is at `to`. */
@@ -134,21 +188,58 @@ export function commitsTouchingLines(
   [s, e]: [number, number],
 ): string[] {
   if (from === to) return [];
-  try {
-    return git(dir, [
-      'log',
-      '-s',
-      '--format=%H',
-      `-L${s},${e}:${file}`,
-      `${from}..${to}`,
-    ])
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => /^[0-9a-f]{40}$/.test(l));
-  } catch {
-    // The range is not valid at `to` (file shorter or missing): fall back to the file.
-    return commitsTouchingFile(dir, from, to, file);
-  }
+  const content = showFile(dir, to, file);
+  // A file gone at `to`: the commits that touched it are the ones that removed it.
+  if (content == null) return commitsTouchingFile(dir, from, to, file);
+  const length =
+    content === '' ? 0 : content.replace(/\n$/, '').split('\n').length;
+  if (!length) return [];
+  // Clamp to the file, so git never fails on a range past its end; any other
+  // failure is a real error.
+  const a = Math.min(Math.max(1, s), length);
+  const b = Math.min(Math.max(a, e), length);
+  return git(dir, [
+    'log',
+    '-s',
+    '--format=%H',
+    `-L${a},${b}:${file}`,
+    `${from}..${to}`,
+  ])
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => /^[0-9a-f]{40}$/.test(l));
+}
+
+/**
+ * Commits in from..to that changed old lines [s, e] of a file, given the
+ * step's hunks and the old lines' text. `git log -L` on where the lines went
+ * finds most; a block deleted at the very end of a file leaves no line to
+ * follow, so the commit that removed its longest line is found by pickaxe.
+ */
+export function commitsBehindLines(
+  dir: string,
+  from: string,
+  to: string,
+  file: string,
+  hunks: Hunk[],
+  range: [number, number],
+  snippet: string,
+): string[] {
+  const found = commitsTouchingLines(
+    dir,
+    from,
+    to,
+    file,
+    mapRangeLoose(hunks, range),
+  );
+  if (found.length) return found;
+  const needle = snippet
+    .split('\n')
+    .map((l) => l.trim())
+    .sort((x, y) => y.length - x.length)[0];
+  return needle && needle.length >= 4
+    ? commitsChangingString(dir, from, to, file, needle)
+    : [];
 }
 
 /** Commits in from..to that changed how often a string occurs in a file (git's pickaxe). */

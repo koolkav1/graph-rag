@@ -469,3 +469,14 @@ a model use recorded outputs, so the gates are tested without model calls.
     label is the default.
   - **No pilot pause in Phase 2.** A walked snapshot's `run-config.json`
     starts unpaused; a person can pause it.
+  - **Review fixes.** Lines deleted or shrunk between snapshots are followed
+    to where the change landed (a deleted block by the two lines around it;
+    a block deleted at the end of a file by git's pickaxe on its longest
+    line), and `git log -L` never falls back to every commit on a file.
+    Diff headers are read with git's path quoting and only before a file's
+    first hunk. A rejected match leaves its change to be listed as
+    untracked. Code quotes in matches are compared with the commit's diff
+    without its `+`, `-` and space prefixes, and against a merge's first
+    parent. Delta-verify quotes need at least 4 characters. Removed
+    endpoints' deltas are checked to remove every scenario they had, and
+    `check-deltas` without `--ids` covers every verified row.

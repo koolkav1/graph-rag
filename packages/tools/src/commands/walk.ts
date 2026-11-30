@@ -12,13 +12,13 @@ import {
   required,
 } from '../lib/command.js';
 import {
+  commitsBehindLines,
   commitsChangingString,
   commitsTouchingFile,
   commitsTouchingLines,
   type Hunk,
   introducers,
   mapRange,
-  mapRangeLoose,
   overlapsNew,
   repoHunks,
 } from '../lib/diff.js';
@@ -149,7 +149,12 @@ function endpointReasons(
   steps: Map<string, RepoStep>,
 ): {
   reasons: string[];
-  stale: { repo: string; file: string; lines: [number, number] }[];
+  stale: {
+    repo: string;
+    file: string;
+    lines: [number, number];
+    snippet: string;
+  }[];
 } {
   const a = before.endpoint;
   const b = after.endpoint;
@@ -204,7 +209,12 @@ function endpointReasons(
     )
       reasons.push(`frontend call changed: ${key}`);
   }
-  const stale: { repo: string; file: string; lines: [number, number] }[] = [];
+  const stale: {
+    repo: string;
+    file: string;
+    lines: [number, number];
+    snippet: string;
+  }[] = [];
   for (const pack of fromEvidence) {
     for (const item of pack.evidence) {
       const step = steps.get(item.repo);
@@ -213,10 +223,12 @@ function endpointReasons(
         reasons.push(
           `evidence ${item.ev} changed (${item.file} L${item.lines[0]}-L${item.lines[1]})`,
         );
+        // Old lines; commitsBehindLines maps them to where the change landed.
         stale.push({
           repo: item.repo,
           file: item.file,
-          lines: mapRangeLoose(step.hunks.get(item.file) ?? [], item.lines),
+          lines: item.lines,
+          snippet: item.snippet,
         });
       }
     }
@@ -403,14 +415,16 @@ export function computeChanges(
       );
       reasons = result.reasons;
       change = reasons.length ? 'changed' : 'carried';
-      for (const { repo: r, file, lines } of result.stale) {
+      for (const { repo: r, file, lines, snippet } of result.stale) {
         const step = steps.get(r)!;
-        for (const sha of commitsTouchingLines(
+        for (const sha of commitsBehindLines(
           step.dir,
           step.from,
           step.to,
           file,
+          step.hunks.get(file) ?? [],
           lines,
+          snippet,
         ))
           touched.push({ repo: r, sha });
       }
@@ -835,11 +849,13 @@ export function planDeltas(
       to,
       change: 'removed',
       scenarios: [],
-      removed: (before?.scenarios ?? []).flatMap((s) => {
+      removed: (before?.scenarios ?? []).map((s) => {
         const sid = scenarioIdOf(scenarioIds, e.endpoint_id, s.title);
-        return sid
-          ? [{ id: sid, reason: `endpoint removed in ${to}`, ev: [] }]
-          : [];
+        if (!sid)
+          throw new UserError(
+            `${e.endpoint_id}: scenario "${s.title}" at ${from} has no permanent id; run register-ids --snapshot ${from} first`,
+          );
+        return { id: sid, reason: `endpoint removed in ${to}`, ev: [] };
       }),
       neutral: [],
       mismatches: [],
