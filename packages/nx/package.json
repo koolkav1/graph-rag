@@ -1,6 +1,6 @@
 {
   "name": "@graph-rag-kit/nx",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "The graph-rag kit as an Nx plugin: sets up a private capabilities repo (prompts, skills, checks and the kit-tools and kit-graph commands) in an Nx workspace.",
   "license": "MIT",
   "type": "commonjs",
