@@ -4,17 +4,26 @@ A tiny invented product (an invoicing backend and frontend, a Jira export and
 two snapshots) that the kit's tests run the pipeline against. None of it is
 real code, and none of it comes from any real product.
 
-| Path                       | What it is                                                                                                                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repos/<repo>/<snapshot>/` | The source tree of each repo at the end of each snapshot                                                                                                                                                   |
-| `history.json`             | The commits that build each repo's git history, oldest first. A commit with `edits` changes those lines; the last commit of a snapshot copies its tree                                                     |
-| `example.env`              | The settings, as a user would put them in `.env`                                                                                                                                                           |
-| `jira/export.csv`          | A Jira CSV export                                                                                                                                                                                          |
-| `recorded/<snapshot>/`     | Recorded outputs of the steps a model or a stack extractor would produce: inventories, the taxonomy, evidence, scenarios and verifier verdicts; for 1.1 also the ticket matches, deltas and delta verdicts |
+| Path                       | What it is                                                                                                                                                                                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repos/<repo>/<snapshot>/` | The source tree of each repo at the end of each snapshot                                                                                                                                                                                                  |
+| `history.json`             | The commits that build each repo's git history, oldest first. A commit with `edits` changes those lines; the last commit of a snapshot copies its tree                                                                                                    |
+| `example.env`              | The settings, as a user would put them in `.env`                                                                                                                                                                                                          |
+| `jira/export.csv`          | A Jira CSV export                                                                                                                                                                                                                                         |
+| `recorded/<snapshot>/`     | Recorded outputs of the steps a model or a stack extractor would produce: inventories, the taxonomy, evidence, scenarios and verifier verdicts; for 1.1 also the ticket matches, deltas and delta verdicts; in `triage/` the triage labels and judgements |
 
 `packages/tools/src/e2e.spec.ts` builds git repositories from `repos/` and
-`history.json`, then runs every deterministic step against them. The recorded
+`history.json`, then runs every deterministic step against them;
+`packages/graph/src/e2e.spec.ts` continues through the graph load, the MCP
+tools, the HTTP server and the triage evaluation. The recorded
 outputs stand in for model calls, so the gates are tested without any model.
+
+`recorded/triage/` holds a person's hand labels and the triage judge's
+recorded judgements for the Phase 4 evaluation. Four bug reports in the Jira
+export (INV-11 to INV-14) exist for it: one for each outcome Jira cannot
+express on its own. A judgement names scenario versions by key, which hashes
+the scenario's content and embedding text; if the graph model or a scenario
+changes, regenerate the judgements from the new contexts.
 
 Every evidence snippet in `recorded/` is copied from `repos/`. If you change a
 source file, regenerate the matching snippets, or `check-evidence` will fail,

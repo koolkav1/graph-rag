@@ -446,3 +446,141 @@ export interface DeltaVerify {
   verdict: 'pass' | 'fail';
   model: string;
 }
+
+// ---------------------------------------------------------------------------
+// Phases 3 and 4
+// ---------------------------------------------------------------------------
+
+export interface GraphLoaded {
+  loader: string;
+  store: string;
+  projection: 'internal' | 'client';
+  embedding: { id: string; dimensions: number; text: 'summary' | 'gherkin' };
+  /** Load unit ("global" or a snapshot label) to the hash of its input files. */
+  units: Record<string, string>;
+  counts: Record<string, number>;
+}
+
+export interface ClientProjection {
+  statuses: ('observed' | 'intended')[];
+  capabilities: {
+    capability: string;
+    tenants: 'all' | string[];
+    note?: string;
+  }[];
+}
+
+export type TriageOutcome =
+  'bug' | 'regression' | 'feature_request' | 'works_as_designed' | 'unclear';
+
+export const TRIAGE_OUTCOMES: TriageOutcome[] = [
+  'bug',
+  'regression',
+  'feature_request',
+  'works_as_designed',
+  'unclear',
+];
+
+export interface TriageLabels {
+  labels: {
+    ticket: string;
+    label: TriageOutcome;
+    snapshot?: string;
+    note?: string;
+  }[];
+}
+
+export interface TriageCandidate {
+  version: string;
+  scenario_id: string;
+  capability: string | null;
+  status: 'observed' | 'intended';
+  title: string;
+  steps: string[];
+  snapshots: string[];
+  current: boolean;
+  score: number | null;
+  endpoint: string | null;
+  intent_ticket: string | null;
+  history: {
+    snapshot: string;
+    change: 'introduced' | 'changed' | 'removed';
+    tickets: string[];
+    untracked: string[];
+  }[];
+}
+
+export interface TriageContext {
+  report: string;
+  snapshot: string;
+  audience: 'internal' | 'client';
+  exclude_ticket: string | null;
+  candidates: TriageCandidate[];
+  similar_tickets: {
+    key: string;
+    type: string | null;
+    resolution: string | null;
+    summary: string | null;
+    score: number;
+  }[];
+  weak: boolean;
+}
+
+export type Relation = 'agrees' | 'contradicts' | 'none';
+
+export interface TriageJudgement {
+  report_kind: 'problem' | 'request' | 'question';
+  kind_quote: string;
+  relations: {
+    version: string;
+    observed: Relation;
+    expected: Relation;
+    report_quote: string;
+    scenario_quote: string;
+  }[];
+  question: string | null;
+  model: string;
+}
+
+export interface TriageEvalPlan {
+  cases: {
+    ticket: string;
+    snapshot: string;
+    label: TriageOutcome;
+    label_source: 'jira' | 'hand';
+    why: string;
+    report: string;
+    created: string | null;
+  }[];
+  skipped: { ticket: string; reason: string }[];
+}
+
+export interface TriageEvalReport {
+  cases: number;
+  scored: number;
+  accuracy: number | null;
+  labels: Record<
+    string,
+    {
+      expected: number;
+      predicted: number;
+      correct: number;
+      precision: number | null;
+      recall: number | null;
+    }
+  >;
+  confusion: Record<string, Record<string, number>>;
+  results: {
+    ticket: string;
+    snapshot: string;
+    label: TriageOutcome;
+    label_source: 'jira' | 'hand';
+    outcome: TriageOutcome;
+    agree: boolean;
+    reason: string;
+    dropped: string[];
+    model: string;
+  }[];
+  missing: { ticket: string; reason: string }[];
+  unmeasured: TriageOutcome[];
+}

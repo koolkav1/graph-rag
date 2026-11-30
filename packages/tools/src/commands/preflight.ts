@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import {
   snapshotRefs,
 } from '../lib/config.js';
 import { type Command, type Ctx, report, required } from '../lib/command.js';
+import { graphState, loadableSnapshots } from '../lib/graph-inputs.js';
 import { historyGaps } from '../lib/phase2.js';
 import { git, resolveRef } from '../lib/git.js';
 import { exists, listFiles, readJson } from '../lib/io.js';
@@ -59,6 +61,9 @@ const PHASES = [
   'phase1',
   'phase2-changes',
   'phase2',
+  'graph',
+  'triage-eval',
+  'serve',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -208,6 +213,12 @@ export async function preflight(
     return findings;
   }
 
+  if (phase === 'graph' || phase === 'triage-eval' || phase === 'serve') {
+    graphPreflight(ctx, config, phase, findings);
+    if (phase === 'triage-eval') checkModels(ctx.env, findings);
+    return findings;
+  }
+
   const label = snapshot ?? config.baseline;
   for (const repo of config.repos) {
     const dir = checkoutPath(ctx.paths, repo);
@@ -317,12 +328,124 @@ export async function preflight(
   return findings;
 }
 
+/** Phases 3 and 4 read the capabilities repo and the graph store; the source repos are not needed. */
+function graphPreflight(
+  ctx: Ctx,
+  config: Config,
+  phase: 'graph' | 'triage-eval' | 'serve',
+  findings: Finding[],
+) {
+  const env = ctx.env;
+  const snapshots = loadableSnapshots(ctx.paths, config);
+  findings.push(
+    snapshots.length
+      ? { level: 'ok', check: 'snapshots', detail: snapshots.join(', ') }
+      : {
+          level: 'fail',
+          check: 'snapshots',
+          detail:
+            'no snapshot has a manifest, taxonomy and ledger; finish Phase 1 first',
+        },
+  );
+  const store = env.GRAPH_STORE?.trim() || 'neo4j';
+  if (store !== 'neo4j')
+    findings.push({
+      level: 'fail',
+      check: 'GRAPH_STORE',
+      detail: `"${store}" is not supported; neo4j is the only adapter`,
+    });
+  for (const name of ['NEO4J_URI', 'NEO4J_USER', 'NEO4J_PASSWORD'])
+    if (!env[name])
+      findings.push({ level: 'fail', check: name, detail: 'not set' });
+  if (!env.EMBEDDING_PROVIDER)
+    findings.push({
+      level: 'fail',
+      check: 'EMBEDDING_PROVIDER',
+      detail:
+        'not set, and there is no default: choose bedrock, azure-foundry, vertex, openai-compatible or local, and EMBEDDING_MODEL',
+    });
+  if (phase !== 'graph') {
+    const { loaded, missing, stale } = graphState(ctx.paths, config);
+    findings.push(
+      loaded && !missing.length && !stale.length
+        ? {
+            level: 'ok',
+            check: 'graph',
+            detail: 'graph/loaded.json is current',
+          }
+        : {
+            level: 'fail',
+            check: 'graph',
+            detail: loaded
+              ? `behind the files: ${[...missing, ...stale].join(', ')}; follow prompts/phase3-graph.md`
+              : 'not loaded; follow prompts/phase3-graph.md',
+          },
+    );
+    if (phase === 'triage-eval')
+      findings.push(
+        exists(ctx.paths.issues)
+          ? { level: 'ok', check: 'jira issues', detail: 'jira/issues.json' }
+          : {
+              level: 'fail',
+              check: 'jira issues',
+              detail: 'jira/issues.json missing',
+            },
+      );
+    if (phase === 'serve' && env.CHAT_AUDIENCE === 'client')
+      findings.push(
+        exists(join(ctx.paths.root, 'client-projection.yaml'))
+          ? {
+              level: 'ok',
+              check: 'client projection',
+              detail: 'client-projection.yaml',
+            }
+          : {
+              level: 'fail',
+              check: 'client projection',
+              detail:
+                'CHAT_AUDIENCE is client but client-projection.yaml is missing; run kit-graph propose-projection and have a person decide it',
+            },
+      );
+  }
+  if (findings.some((f) => f.level === 'fail')) return;
+  // Reachability needs the Neo4j driver and the providers: ask kit-graph.
+  const kitGraph = join(ctx.paths.root, 'tools', 'kit', 'kit-graph.mjs');
+  if (!exists(kitGraph)) {
+    findings.push({
+      level: 'fail',
+      check: 'kit-graph',
+      detail:
+        'tools/kit/kit-graph.mjs missing; upgrade the kit (scripts/bootstrap.mjs)',
+    });
+    return;
+  }
+  let output: string;
+  try {
+    output = execFileSync(
+      process.execPath,
+      [kitGraph, 'ping', '--json', '--embed', '--root', ctx.paths.root],
+      { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+  } catch (err) {
+    output = String((err as { stdout?: string }).stdout ?? '');
+  }
+  try {
+    findings.push(...(JSON.parse(output) as Finding[]));
+  } catch {
+    findings.push({
+      level: 'fail',
+      check: 'kit-graph',
+      detail: `ping gave no report: ${output.slice(0, 200)}`,
+    });
+  }
+}
+
 export const preflightCommand: Command = {
   name: 'preflight',
   summary:
     'Check everything a phase needs before it starts; fails with a named reason',
   usage:
-    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2 [--snapshot <label>]',
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve [--snapshot <label>]',
   options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
   async run(ctx) {
     const phase = required(ctx, 'phase') as Phase;

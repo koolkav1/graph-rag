@@ -1,0 +1,71 @@
+{
+  "name": "@graph-rag-kit/graph",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "kit-graph: the Phase 3 graph loader and the Phase 4 MCP server and triage service, over a GraphStore interface (Neo4j adapter).",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "graph-rag-kit": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "kit-graph": "./bundle/kit-graph.mjs"
+  },
+  "nx": {
+    "name": "graph",
+    "targets": {
+      "build": {
+        "executor": "@nx/esbuild:esbuild",
+        "outputs": [
+          "{options.outputPath}"
+        ],
+        "options": {
+          "outputPath": "packages/graph/bundle",
+          "main": "packages/graph/src/cli.ts",
+          "tsConfig": "packages/graph/tsconfig.bundle.json",
+          "format": [
+            "esm"
+          ],
+          "outputFileName": "kit-graph.mjs",
+          "thirdParty": true,
+          "platform": "node",
+          "target": "node24",
+          "assets": [
+            {
+              "input": "skills/triage-judge",
+              "glob": "SKILL.md",
+              "output": "skills/triage-judge"
+            }
+          ],
+          "esbuildOptions": {
+            "conditions": [
+              "graph-rag-kit"
+            ],
+            "banner": {
+              "js": "import { createRequire as __kitCreateRequire } from 'node:module'; const require = __kitCreateRequire(import.meta.url);"
+            },
+            "outExtension": {
+              ".js": ".mjs"
+            }
+          },
+          "skipTypeCheck": true
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "@graph-rag-kit/tools": "*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "jose": "^6.2.18",
+    "neo4j-driver": "^6.3.2",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "report_kind": "problem",
+  "kind_quote": "went through on a paid invoice",
+  "relations": [
+    {
+      "version": "invoicing.credit-notes.1cde#1abf6fd4092a",
+      "observed": "contradicts",
+      "expected": "none",
+      "report_quote": "A credit note larger than the invoice total went through",
+      "scenario_quote": "an amount above the invoice total"
+    }
+  ],
+  "question": null,
+  "model": "recorded-fixture"
+}

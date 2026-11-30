@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/triage-eval-plan.schema.json",
+  "title": "triage/eval/plan.json",
+  "description": "The tickets the triage evaluation judges: for each, the snapshot it is judged against and the outcome expected from its issue type and resolution, or from a hand label. Written by kit-graph eval-plan; never edit it.",
+  "$defs": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "outcome": {
+      "enum": [
+        "bug",
+        "regression",
+        "feature_request",
+        "works_as_designed",
+        "unclear"
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "snapshot": {
+            "$ref": "#/$defs/snapshot"
+          },
+          "label": {
+            "$ref": "#/$defs/outcome"
+          },
+          "label_source": {
+            "enum": ["jira", "hand"]
+          },
+          "why": {
+            "type": "string"
+          },
+          "report": {
+            "type": "string"
+          },
+          "created": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ticket",
+          "snapshot",
+          "label",
+          "label_source",
+          "why",
+          "report",
+          "created"
+        ]
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["ticket", "reason"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["cases", "skipped"]
+}

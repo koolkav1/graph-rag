@@ -35,6 +35,13 @@ function stubBundle() {
   return bundle;
 }
 
+/** A stand-in graph bundle. */
+function stubGraphBundle() {
+  const bundle = join(temp(), 'kit-graph.mjs');
+  writeFileSync(bundle, '// kit-graph stand-in\n');
+  return bundle;
+}
+
 describe('bootstrap', () => {
   it('installs template, prompts, schemas, tools and skills; keeps team-owned files', () => {
     const target = temp();
@@ -43,6 +50,7 @@ describe('bootstrap', () => {
     const { kept } = bootstrap({
       target,
       bundle: stubBundle(),
+      graphBundle: stubGraphBundle(),
       env: { SOURCE_REPO_1_URL: 'https://github.com/example-org/app' },
       log: () => {},
     });
@@ -58,7 +66,12 @@ describe('bootstrap', () => {
       'prompts/phase1-batch.md',
       'schemas/config.schema.json',
       'tools/kit/kit-tools.mjs',
+      'tools/kit/kit-graph.mjs',
+      'prompts/phase3-graph.md',
+      'schemas/config.schema.json',
       '.cursor/skills/decipher/SKILL.md',
+      '.claude/skills/triage-judge/SKILL.md',
+      '.claude/agents/triage-judge.md',
       '.claude/agents/verifier.md',
       '.github/agents/backend-explorer.agent.md',
       'skills-lock.json',
@@ -76,14 +89,24 @@ describe('bootstrap', () => {
     const target = temp();
     writeFileSync(join(target, 'capabilities.config.yaml'), 'mine\n');
     assert.equal(
-      bootstrap({ target, bundle: stubBundle(), env: {}, log: () => {} })
-        .config,
+      bootstrap({
+        target,
+        bundle: stubBundle(),
+        graphBundle: stubGraphBundle(),
+        env: {},
+        log: () => {},
+      }).config,
       'kept existing capabilities.config.yaml',
     );
     const empty = temp();
     assert.match(
-      bootstrap({ target: empty, bundle: stubBundle(), env: {}, log: () => {} })
-        .config,
+      bootstrap({
+        target: empty,
+        bundle: stubBundle(),
+        graphBundle: stubGraphBundle(),
+        env: {},
+        log: () => {},
+      }).config,
       /set SOURCE_REPO_1_URL/,
     );
   });
@@ -96,7 +119,20 @@ describe('bootstrap', () => {
           bundle: '/nope/kit-tools.mjs',
           log: () => {},
         }),
-      /npx nx run tools:build/,
+      /tools bundle not found/,
+    );
+  });
+
+  it('refuses to run without the graph bundle', () => {
+    assert.throws(
+      () =>
+        bootstrap({
+          target: temp(),
+          bundle: stubBundle(),
+          graphBundle: '/nope/kit-graph.mjs',
+          log: () => {},
+        }),
+      /graph bundle not found.*npx nx run-many -t build -p tools graph/,
     );
   });
 });

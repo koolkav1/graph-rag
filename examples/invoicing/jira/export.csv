@@ -5,3 +5,7 @@ A credit note cannot exceed the invoice total.",Client B,"2026-01-20 10:00;Ana D
 Lock invoices after month end,INV-7,Story,Done,Done,Ana Diaz,2026-02-10 09:00,2026-03-01 17:00,1.1,,Admins lock an invoice so it cannot change.,,Client A,,
 Export invoices to CSV,INV-9,Story,Closed,Won't Do,,2026-02-11 09:00,2026-02-20 17:00,,,Export the invoice list as CSV.,,Client C,,
 Show credit note history,INV-10,Story,Done,Done,Sam Lee,2026-02-12 09:00,2026-02-27 17:00,1.1,,Show the credit notes issued against an invoice.,,Client B,,
+Locking an invoice leaves it open,INV-11,Bug,Done,Fixed,Ana Diaz,2026-03-05 09:00,2026-03-09 17:00,,1.1,"As a finance admin I locked invoice 42. Its status stayed Open, but it should be Locked.",,Client A,,
+Invoices can be locked mid-month,INV-12,Bug,Closed,Works as Designed,Sam Lee,2026-03-06 09:00,2026-03-10 17:00,,1.1,I locked an invoice on the 12th and it locked straight away. I expected locking to be possible only after month end.,,Client B,,
+Missing-invoice message changed,INV-13,Bug,Done,Fixed,Sam Lee,2026-03-07 09:00,2026-03-12 17:00,,1.1,"Looking up a missing invoice now says ""No invoice with that id"". It used to say ""Invoice not found"", and our integration matches on that text.",,Client C,,
+Credit note above the invoice total was accepted,INV-14,Bug,Closed,Cannot Reproduce,Ana Diaz,2026-02-03 09:00,2026-02-06 17:00,,1.0,A credit note larger than the invoice total went through on a paid invoice.,,Client B,,

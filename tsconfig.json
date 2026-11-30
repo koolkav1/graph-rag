@@ -5,6 +5,9 @@
   "references": [
     {
       "path": "./packages/tools"
+    },
+    {
+      "path": "./packages/graph"
     }
   ],
   "compilerOptions": {}

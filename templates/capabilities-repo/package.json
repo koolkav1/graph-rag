@@ -9,6 +9,7 @@
     "kit": "node tools/kit/kit-tools.mjs",
     "status": "node tools/kit/kit-tools.mjs status",
     "validate": "node tools/kit/kit-tools.mjs validate",
-    "ci": "node tools/kit/kit-tools.mjs ci"
+    "ci": "node tools/kit/kit-tools.mjs ci",
+    "graph": "node tools/kit/kit-graph.mjs"
   }
 }

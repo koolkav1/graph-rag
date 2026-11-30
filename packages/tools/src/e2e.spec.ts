@@ -1,12 +1,10 @@
 // End to end against the invented invoicing example (examples/invoicing):
 // real git repositories, every deterministic step, recorded model outputs.
 
-import { execFileSync } from 'node:child_process';
 import {
   cpSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -14,108 +12,17 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main } from './cli.js';
+import {
+  buildExampleRepos,
+  EXAMPLE,
+  exampleGit as git,
+  examplePullRequests,
+  exampleRepoDir,
+} from './testing.js';
 
-const EXAMPLE = join(
-  import.meta.dirname,
-  '..',
-  '..',
-  '..',
-  'examples',
-  'invoicing',
-);
 const work = mkdtempSync(join(tmpdir(), 'kit-e2e-'));
 const caps = join(work, 'capabilities');
-const repoDir = (name: string) => join(work, `invoicing-${name}`);
-
-function git(cwd: string, args: string[], env: Record<string, string> = {}) {
-  return execFileSync('git', args, {
-    cwd,
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 'Example Dev',
-      GIT_AUTHOR_EMAIL: 'dev@example.com',
-      GIT_COMMITTER_NAME: 'Example Dev',
-      GIT_COMMITTER_EMAIL: 'dev@example.com',
-      ...env,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-    .toString()
-    .trim();
-}
-
-/** Build each example repo's history: one commit per history entry, the snapshot tree on its last commit. */
-function buildRepos() {
-  const history = JSON.parse(
-    readFileSync(join(EXAMPLE, 'history.json'), 'utf8'),
-  ) as Record<
-    string,
-    Record<
-      string,
-      {
-        message: string;
-        pr_branch?: string;
-        edits?: { file: string; find: string; replace: string }[];
-      }[]
-    >
-  >;
-  let clock = Date.parse('2026-01-01T09:00:00Z');
-  const prs: Record<string, { number: number; branch: string; sha: string }[]> =
-    {};
-  for (const [name, snapshots] of Object.entries(history)) {
-    const dir = repoDir(name);
-    mkdirSync(dir, { recursive: true });
-    git(dir, ['init', '-q', '-b', 'main']);
-    for (const [snap, commits] of Object.entries(snapshots)) {
-      commits.forEach((c, i) => {
-        if (i === commits.length - 1) {
-          for (const entry of readdirSync(dir))
-            if (entry !== '.git' && entry !== 'NOTES.md')
-              rmSync(join(dir, entry), { recursive: true });
-          cpSync(join(EXAMPLE, 'repos', name, snap), dir, { recursive: true });
-        } else if (c.edits) {
-          for (const e of c.edits) {
-            const path = join(dir, e.file);
-            writeFileSync(
-              path,
-              readFileSync(path, 'utf8').replace(e.find, e.replace),
-            );
-          }
-        } else {
-          writeFileSync(
-            join(dir, 'NOTES.md'),
-            `${readFileSafe(join(dir, 'NOTES.md'))}${c.message}\n`,
-          );
-        }
-        clock += 86_400_000;
-        const date = new Date(clock).toISOString();
-        git(dir, ['add', '-A']);
-        git(dir, ['commit', '-q', '--allow-empty', '-m', c.message], {
-          GIT_AUTHOR_DATE: date,
-          GIT_COMMITTER_DATE: date,
-        });
-        if (c.pr_branch) {
-          const number = Number(c.message.match(/\(#(\d+)\)/)?.[1]);
-          (prs[name] ??= []).push({
-            number,
-            branch: c.pr_branch,
-            sha: git(dir, ['rev-parse', 'HEAD']),
-          });
-        }
-      });
-      git(dir, ['branch', `release/${snap}`]);
-    }
-  }
-  return prs;
-}
-
-function readFileSafe(path: string) {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return '';
-  }
-}
+const repoDir = (name: string) => exampleRepoDir(work, name);
 
 async function run(...args: string[]) {
   const out: string[] = [];
@@ -147,10 +54,10 @@ function placeRecorded(rel: string) {
   );
 }
 
-let prs: ReturnType<typeof buildRepos>;
+let prs: ReturnType<typeof buildExampleRepos>;
 
 beforeAll(() => {
-  prs = buildRepos();
+  prs = buildExampleRepos(work);
   mkdirSync(caps);
   git(caps, ['init', '-q', '-b', 'main']);
   git(work, ['init', '-q', '--bare', 'origin.git']);
@@ -241,21 +148,10 @@ describe('Phase 0: inventory', () => {
 describe('Phase 0: history', () => {
   it('mines commits, recovers squash-merge branches from pull request data, links tickets by key', async () => {
     mkdirSync(join(caps, 'history'), { recursive: true });
-    writeJsonFile('history/invoicing-backend.pull-requests.json', {
-      repo: 'invoicing-backend',
-      source: 'github',
-      pull_requests: prs.backend.map((p) => ({
-        number: p.number,
-        title: 'Lock invoices after month end',
-        body: '',
-        branch: p.branch,
-        base: 'main',
-        merge_commit_sha: p.sha,
-        merged_at: '2026-01-20T09:00:00Z',
-        author: 'example-dev',
-        ticket_keys: ['INV-7'],
-      })),
-    });
+    writeJsonFile(
+      'history/invoicing-backend.pull-requests.json',
+      examplePullRequests(prs),
+    );
     await ok('git-history');
     const commits = readJson('history/invoicing-backend.commits.json');
     expect(
@@ -286,6 +182,10 @@ describe('Phase 0: history', () => {
       'INV-7',
       'INV-9',
       'INV-10',
+      'INV-11',
+      'INV-12',
+      'INV-13',
+      'INV-14',
     ]);
     const inv3 = issues.find((i: { key: string }) => i.key === 'INV-3');
     expect(inv3.acceptance_criteria).toContain(

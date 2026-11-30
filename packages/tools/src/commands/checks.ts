@@ -70,6 +70,14 @@ export function schemaFor(
     [/^snapshots\/[^/]+\/data\/evidence\/[^/]+\.json$/, 'evidence'],
     [/^snapshots\/[^/]+\/data\/scenarios\/[^/]+\.json$/, 'scenarios'],
     [/^snapshots\/[^/]+\/data\/verify\/[^/]+\.json$/, 'verify'],
+    [/^snapshots\/[^/]+\/changelog\.json$/, 'changelog'],
+    [/^graph\/loaded(\.client)?\.json$/, 'graph-loaded'],
+    [/^client-projection\.yaml$/, 'client-projection', true],
+    [/^triage\/labels\.json$/, 'triage-labels'],
+    [/^triage\/eval\/plan\.json$/, 'triage-eval-plan'],
+    [/^triage\/eval\/report\.json$/, 'triage-eval-report'],
+    [/^triage\/eval\/context\/[^/]+\.json$/, 'triage-context'],
+    [/^triage\/eval\/judgements\/[^/]+\.json$/, 'triage-judgement'],
   ];
   for (const [re, schema, yaml] of rules)
     if (re.test(path)) return { schema, yaml: !!yaml };

@@ -1,0 +1,14 @@
+{
+  "labels": [
+    {
+      "ticket": "INV-13",
+      "label": "regression",
+      "note": "The message changed in 1.1 with no ticket; the reporter relied on the old one"
+    },
+    {
+      "ticket": "INV-14",
+      "label": "unclear",
+      "note": "Not reproduced; only code-derived scenarios cover credit note limits"
+    }
+  ]
+}

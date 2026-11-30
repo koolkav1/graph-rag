@@ -1,0 +1,22 @@
+{
+  "report_kind": "problem",
+  "kind_quote": "It used to say",
+  "relations": [
+    {
+      "version": "invoicing.invoices.faed#4d954748d2cf",
+      "observed": "agrees",
+      "expected": "contradicts",
+      "report_quote": "now says \"No invoice with that id\"",
+      "scenario_quote": "fails with \"No invoice with that id\""
+    },
+    {
+      "version": "invoicing.invoices.faed#8da94cefb88c",
+      "observed": "contradicts",
+      "expected": "agrees",
+      "report_quote": "It used to say \"Invoice not found\"",
+      "scenario_quote": "fails with \"Invoice not found\""
+    }
+  ],
+  "question": null,
+  "model": "recorded-fixture"
+}
