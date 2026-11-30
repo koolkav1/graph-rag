@@ -59,8 +59,12 @@ tickets closed with no code, and where a ticket and the code disagree.
 - Protect the main branch and make the `checks` workflow a required check.
 - Turn on automatic deletion of merged branches; `next-batch` treats an open
   `batch/*` branch as a batch waiting for review.
-- Optionally, add `roadmap/roadmap.json` to `CODEOWNERS`, so the people who
-  decide the roadmap review every change to it.
+- Before Phase 5: set the repository variable `ROADMAP_DECIDERS` to the
+  logins of the people who decide the roadmap, comma-separated, and add
+  `roadmap/roadmap.json` to `CODEOWNERS` with them, with code-owner review
+  required on the main branch. `check-pr` makes sure a decision is set in a
+  pull request of its own, signed by its author, who must be a decider; only
+  branch protection makes sure a person, not an agent's account, opened it.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
   endpoints in use are never offered for retirement.

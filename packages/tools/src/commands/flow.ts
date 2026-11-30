@@ -6,8 +6,14 @@ import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
 import { graphState } from '../lib/graph-inputs.js';
-import { exists } from '../lib/io.js';
-import { checkProposals, roadmapDrift, roadmapState } from '../lib/roadmap.js';
+import { exists, UserError } from '../lib/io.js';
+import {
+  checkProposals,
+  loadSignals,
+  roadmapDrift,
+  roadmapState,
+  signalsBehind,
+} from '../lib/roadmap.js';
 import {
   dataIds,
   loadEvidence,
@@ -16,18 +22,13 @@ import {
   loadVerify,
 } from '../lib/snapshot.js';
 import { historyGaps, loadMatches } from '../lib/phase2.js';
-import type {
-  Config,
-  GraphLoaded,
-  Ledger,
-  Manifest,
-  RunConfig,
-} from '../lib/types.js';
+import type { Config, Ledger, Manifest, RunConfig } from '../lib/types.js';
 import { checkMatchesStep, checkDeltasStep } from './delta-checks.js';
 import {
   checkEvidenceFiles,
   checkLedger,
   checkPr,
+  deciderRules,
   checkVerdicts,
   gitReader,
   validateRepo,
@@ -245,35 +246,32 @@ function graphStatus(
       who: 'agent',
       pending,
     };
-  pending.push(
-    'Read every disagreement in triage/eval/report.md and set the accuracy target; to use the graph, follow prompts/phase4-serve.md',
-  );
   return roadmapStatus(
     ctx,
-    loaded,
     'Phase 4 complete: graph loaded, triage evaluated',
     pending,
   );
 }
 
 /** Phase 5: gap signals, roadmap proposals, then a person decides every retire and merge item. */
-function roadmapStatus(
-  ctx: Ctx,
-  loaded: GraphLoaded,
-  done: string,
-  pending: string[],
-): Status {
+function roadmapStatus(ctx: Ctx, done: string, pending: string[]): Status {
   const { signals, roadmap, gated, open } = roadmapState(ctx.paths);
-  if (!signals || !roadmap)
+  if (!signals || !roadmap) {
+    // Until Phase 5 starts, the Phase 4 review is the person's next job too.
+    pending.push(
+      'Read every disagreement in triage/eval/report.md and set the accuracy target; to use the graph, follow prompts/phase4-serve.md',
+    );
     return {
       stage: `${done}; Phase 5: gap analysis`,
       next: 'Follow prompts/phase5-roadmap.md',
       who: 'agent',
       pending,
     };
-  if (JSON.stringify(signals.graph) !== JSON.stringify(loaded.units))
+  }
+  const behind = signalsBehind(ctx.paths, signals);
+  if (behind.length)
     return {
-      stage: 'Phase 5: the graph changed since the gap analysis',
+      stage: `Phase 5: the gap analysis is behind its inputs (${behind.map((b) => b.split(' ')[0]).join(', ')})`,
       next: 'Follow prompts/phase5-roadmap.md',
       who: 'agent',
       pending,
@@ -409,19 +407,28 @@ export const ciCommand: Command = {
   summary:
     'Run every pull request gate; clones source repos at manifest commits when needed',
   usage:
-    '[--base <ref>]   env: APP_REPOS_TOKEN (read access to the source repos)',
-  options: { base: { type: 'string' } },
+    '[--base <ref>] [--author <login>]   env: APP_REPOS_TOKEN (read access to the source repos), ROADMAP_DECIDERS',
+  options: { base: { type: 'string' }, author: { type: 'string' } },
   run(ctx) {
     const base = typeof ctx.opts.base === 'string' ? ctx.opts.base : undefined;
     const problems: string[] = [];
-    const step = (name: string, found: string[]) => {
-      ctx.out(`${found.length ? 'FAIL' : 'ok  '}  ${name}`);
-      problems.push(...found.map((p) => `${name}: ${p}`));
+    const step = (name: string, found: string[] | (() => string[])) => {
+      // A gate that cannot read its inputs fails; it never stops the others.
+      let list: string[];
+      try {
+        list = typeof found === 'function' ? found() : found;
+      } catch (err) {
+        if (!(err instanceof UserError)) throw err;
+        list = [(err as Error).message];
+      }
+      ctx.out(`${list.length ? 'FAIL' : 'ok  '}  ${name}`);
+      problems.push(...list.map((p) => `${name}: ${p}`));
     };
     step('validate', validateRepo(ctx.paths.root));
     if (exists(`${ctx.paths.root}/skills-lock.json`))
       step('check-skills', checkSkills(ctx.paths.root));
-    if (base) step('check-pr', checkPr(ctx.paths.root, base));
+    if (base)
+      step('check-pr', () => checkPr(ctx.paths.root, base, deciderRules(ctx)));
     if (!exists(ctx.paths.config)) return report(ctx, 'ci', problems);
 
     const config = loadConfig(ctx.paths);
@@ -475,10 +482,22 @@ export const ciCommand: Command = {
         step(`check-render ${label}`, renderDiff(ctx.paths, label));
     }
     step('check-render CHANGELOG.md', rootChangelogDiff(ctx.paths));
-    if (exists(ctx.paths.roadmapProposals)) {
-      step('check-roadmap', checkProposals(ctx.paths));
-      step('check-render roadmap', roadmapDrift(ctx.paths));
-    }
+    if (exists(ctx.paths.roadmapProposals))
+      step('check-roadmap', () => checkProposals(ctx.paths));
+    if (exists(ctx.paths.roadmapProposals) || exists(ctx.paths.roadmap))
+      step('check-render roadmap', () => roadmapDrift(ctx.paths));
+    // Proposals must come from signals that describe the repo as it is now.
+    if (
+      base &&
+      git(ctx.paths.root, ['diff', '--name-only', `${base}...HEAD`])
+        .split('\n')
+        .some(
+          (f) => f === 'roadmap/proposals.json' || f === 'roadmap/signals.json',
+        )
+    )
+      step('check-roadmap inputs', () =>
+        signalsBehind(ctx.paths, loadSignals(ctx.paths)),
+      );
     return report(ctx, 'ci', problems, 'all gates passed');
   },
 };

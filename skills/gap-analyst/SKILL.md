@@ -28,9 +28,15 @@ never decide whether an item goes ahead; a person does.
 4. Retire and merge are candidates, not verdicts. Say what would make the
    person reject one (for example, another item that needs the same endpoint).
 5. Never retire what is in use. Endpoints in `kept` (live integrations,
-   health checks, jobs, or endpoints the logs show traffic for) are never
-   retire candidates, and neither is a capability whose single-client signal
-   lists `also_reported_by`.
+   health checks, jobs, unclassified entry points, or endpoints the logs show
+   traffic for) are never retire candidates, and neither is a capability
+   whose single-client signal lists `also_reported_by`. A retire item that
+   names no endpoints, or rests on a single-client signal, retires its whole
+   capability, so every endpoint in it must be retirable. The check reads
+   the inventory and traffic itself, not `signals.json`.
+6. Read `notes` in the signals: traffic entries that fit no endpoint, or no
+   frontend joined, limit what the signals can say. Mention them in the
+   rationale of any item they touch.
 
 ## Input
 

@@ -1,26 +1,31 @@
 // Phase 5 roadmap rules on a hand-made capabilities repo: what proposals may
-// cite, which types need which signals, that live integrations are never
-// retired, and how records keep their ids and decisions. The journey over the
-// invented example is in packages/graph/src/e2e.spec.ts.
+// cite, which types need which signals, that nothing in use is retired
+// (judged from the inventory and traffic, not from signals.json), how records
+// keep their ids and decisions, and the pull request rule that keeps
+// decisions a person's. The journey over the invented example is in
+// packages/graph/src/e2e.spec.ts.
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readJson, writeJson } from './lib/io.js';
+import { readJson, writeJson, writeText } from './lib/io.js';
 import { Paths } from './lib/paths.js';
 import {
   applyRoadmap,
   approvedRoadmap,
   checkProposals,
+  checkRoadmapPr,
   evidenceHash,
   roadmapDrift,
 } from './lib/roadmap.js';
+import { attributeTraffic } from './lib/traffic.js';
 import type {
   GapSignal,
   GapSignals,
   Issue,
-  RoadmapProposal,
   Roadmap,
+  RoadmapProposal,
   RoadmapProposals,
 } from './lib/types.js';
 
@@ -64,10 +69,20 @@ const footprint = {
   scenarios: 1,
 };
 
+const sig = (c: string, endpoint: string, entry_class: string) => ({
+  call: `GET ${endpoint}`,
+  entry_class,
+  capability: c,
+  frontend: 'none' as const,
+  screens: [],
+  requests: null,
+});
+
 function signals(extra: GapSignal[] = []): GapSignals {
   return {
     snapshot: '2.0',
     graph: { global: 'sha256:x', '2.0': 'sha256:y' },
+    inputs: { traffic: null, triage: null },
     settings: { match_score: 0.75, duplicate_score: 0.92, traffic: null },
     capabilities: ['billing.export', 'billing.receipts', 'billing.hooks'].map(
       (key) => ({
@@ -85,30 +100,10 @@ function signals(extra: GapSignal[] = []): GapSignals {
     tickets: {},
     scenarios: {},
     endpoints: {
-      'EP-0010': {
-        call: 'POST hooks/paid',
-        entry_class: 'webhook',
-        capability: 'billing.hooks',
-        frontend: 'none',
-        screens: [],
-        requests: null,
-      },
-      'EP-0011': {
-        call: 'GET receipts/{id}',
-        entry_class: 'ui',
-        capability: 'billing.receipts',
-        frontend: 'none',
-        screens: [],
-        requests: 0,
-      },
-      'EP-0012': {
-        call: 'GET export',
-        entry_class: 'ui',
-        capability: 'billing.export',
-        frontend: 'none',
-        screens: [],
-        requests: 0,
-      },
+      'EP-0010': sig('billing.hooks', 'hooks/paid', 'webhook'),
+      'EP-0011': sig('billing.receipts', 'receipts/{id}', 'ui'),
+      'EP-0012': sig('billing.export', 'export', 'ui'),
+      'EP-0013': sig('billing.hooks', 'hooks/page', 'ui'),
     },
     signals: [
       signal({
@@ -126,12 +121,9 @@ function signals(extra: GapSignal[] = []): GapSignals {
       }),
       ...extra,
     ],
-    kept: [
-      {
-        endpoint_id: 'EP-0012',
-        reason: 'no screen calls it, but 9 requests reached it',
-      },
-    ],
+    kept: [],
+    unmatched_traffic: [],
+    notes: [],
   };
 }
 
@@ -181,6 +173,28 @@ const retireReceipts = proposal({
   },
 });
 
+const endpoint = (
+  id: string,
+  verb: string,
+  route: string,
+  entry_class: string,
+) => ({
+  id,
+  verb,
+  route,
+  entry_class,
+  action_symbol: `Api.${id}`,
+  file: 'api.ts',
+  lines: [1, 2],
+  auth: [],
+  request_type: null,
+  response_type: null,
+  calls: [],
+  db_objects: [],
+  flags: [],
+  unresolved_calls: [],
+});
+
 let root: string;
 let paths: Paths;
 function repo(
@@ -207,8 +221,58 @@ beforeEach(() => {
       issue('INV-2', 'Receipt page', 'Client B'),
     ],
   });
+  // The repo's own facts, which retire checks read instead of signals.json.
+  writeJson(paths.inventory('2.0', 'api'), {
+    repo: 'api',
+    snapshot: '2.0',
+    commit: 'a'.repeat(40),
+    extractor: { name: 'test', version: '1' },
+    endpoints: [
+      endpoint('EP-0010', 'POST', 'hooks/paid', 'webhook'),
+      endpoint('EP-0011', 'GET', 'receipts/{id}', 'ui'),
+      endpoint('EP-0012', 'GET', 'export', 'ui'),
+      endpoint('EP-0013', 'GET', 'hooks/page', 'ui'),
+    ],
+  });
+  writeText(
+    paths.taxonomy('2.0'),
+    `areas:
+  - slug: billing
+    name: Billing
+    capabilities:
+      - { slug: receipts, name: Receipts, endpoint_ids: [EP-0011], named_from: [route] }
+      - { slug: export, name: Export, endpoint_ids: [EP-0012], named_from: [route] }
+      - { slug: hooks, name: Hooks, endpoint_ids: [EP-0010, EP-0013], named_from: [route] }
+unassigned: []
+disagreements: []
+`,
+  );
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe('traffic', () => {
+  it('fits concrete log routes to parameters, prefers literals, and reports what fits nothing', () => {
+    const { requests, unmatched } = attributeTraffic(
+      {
+        source: 'logs',
+        from: '2026-01-01',
+        to: '2026-01-31',
+        endpoints: [
+          { verb: 'GET', route: '/api/receipts/42', requests: 900 },
+          { verb: 'get', route: '/api/receipts/export', requests: 5 },
+          { verb: 'GET', route: '/v2/api/receipts/{id}/pdf', requests: 500 },
+          { endpoint_id: 'EP-0999', requests: 7 },
+        ],
+      },
+      [
+        { id: 'EP-1', verb: 'GET', route: 'api/receipts/{id}' },
+        { id: 'EP-2', verb: 'GET', route: 'api/receipts/export' },
+      ],
+    );
+    expect(Object.fromEntries(requests)).toEqual({ 'EP-1': 900, 'EP-2': 5 });
+    expect(unmatched.map((u) => u.requests)).toEqual([500, 7]);
+  });
+});
 
 describe('check-roadmap', () => {
   it('passes items whose evidence and quotes come from their signals', () => {
@@ -216,7 +280,9 @@ describe('check-roadmap', () => {
     expect(checkProposals(paths)).toEqual([]);
   });
 
-  it('never retires a live integration or an endpoint with traffic', () => {
+  it('never retires a live integration, an endpoint with traffic, or a capability holding either', () => {
+    // signals.json is doctored: it calls the webhook a UI orphan. The
+    // inventory says otherwise, and the inventory decides.
     const s = signals([
       signal({
         id: 'orphan:EP-0010',
@@ -230,7 +296,21 @@ describe('check-roadmap', () => {
         endpoints: ['EP-0012'],
         tickets: ['INV-2'],
       }),
+      signal({
+        id: 'single_client:billing.hooks',
+        kind: 'single_client',
+        capability: 'billing.hooks',
+        tickets: ['INV-2'],
+        also_reported_by: [],
+      }),
     ]);
+    s.endpoints['EP-0010'].entry_class = 'ui';
+    writeJson(paths.traffic, {
+      source: 'gateway',
+      from: '2026-01-01',
+      to: '2026-01-31',
+      endpoints: [{ verb: 'GET', route: '/export', requests: 9 }],
+    });
     const retire = (e: string) =>
       proposal({
         key: `r-${e.toLowerCase()}`,
@@ -241,10 +321,26 @@ describe('check-roadmap', () => {
           endpoints: [e],
         },
       });
-    repo(s, [exportItem, retireReceipts, retire('EP-0010'), retire('EP-0012')]);
+    repo(s, [
+      exportItem,
+      retireReceipts,
+      retire('EP-0010'),
+      retire('EP-0012'),
+      proposal({
+        key: 'hooks',
+        type: 'retire',
+        capability: 'billing.hooks',
+        evidence: {
+          ...retireReceipts.evidence,
+          signals: ['single_client:billing.hooks'],
+          endpoints: [],
+        },
+      }),
+    ]);
     expect(checkProposals(paths)).toEqual([
       'retire "r-ep-0010": EP-0010 is a webhook entry point; live integrations are never retire candidates',
-      'retire "r-ep-0012": EP-0012 is never retired here: no screen calls it, but 9 requests reached it',
+      'retire "r-ep-0012": EP-0012 had 9 requests in inputs/traffic.json',
+      'retire "hooks": EP-0010 is a webhook entry point; live integrations are never retire candidates',
     ]);
   });
 
@@ -326,16 +422,34 @@ describe('check-roadmap', () => {
   });
 });
 
+/** Accept an item the way a person does: verdict, login, date, and the hash they read. */
+function accept(roadmap: Roadmap, index: number, by = 'pat') {
+  const i = roadmap.items[index];
+  i.decision = {
+    ...i.decision,
+    verdict: 'accept',
+    by,
+    date: '2026-05-01',
+    evidence_hash: i.evidence_hash,
+  };
+}
+
 describe('roadmap records', () => {
-  it('hashes what is decided, not its wording', () => {
+  it('hashes what is decided, including what its signals say, not its wording', () => {
+    const s = signals();
     const reworded = {
       ...exportItem,
       title: 'Other words',
       rationale: 'Other reasons',
     };
-    expect(evidenceHash(reworded)).toBe(evidenceHash(exportItem));
-    expect(evidenceHash({ ...exportItem, size: 'L' })).not.toBe(
-      evidenceHash(exportItem),
+    expect(evidenceHash(reworded, s)).toBe(evidenceHash(exportItem, s));
+    expect(evidenceHash({ ...exportItem, size: 'L' }, s)).not.toBe(
+      evidenceHash(exportItem, s),
+    );
+    const moved = signals();
+    moved.signals[0].why = 'a different fact';
+    expect(evidenceHash(exportItem, moved)).not.toBe(
+      evidenceHash(exportItem, s),
     );
   });
 
@@ -344,13 +458,9 @@ describe('roadmap records', () => {
     applyRoadmap(paths);
     const first = readJson<Roadmap>(paths.roadmap);
     expect(first.items.map((i) => i.id)).toEqual(['RM-0001', 'RM-0002']);
-    // A person accepts the export.
-    first.items[0].decision = {
-      ...first.items[0].decision,
-      verdict: 'accept',
-      by: 'Pat',
-      date: '2026-05-01',
-    };
+    expect(first.items[0].decision.evidence_hash).toBeNull();
+    // A person accepts the export, naming the evidence they read.
+    accept(first, 0);
     writeJson(paths.roadmap, first);
     expect(approvedRoadmap(paths).map((i) => i.id)).toEqual(['RM-0001']);
     // The next run drops the retire item and proposes another one.
@@ -369,11 +479,183 @@ describe('roadmap records', () => {
       'RM-0003 proposed pending',
     ]);
     expect(roadmapDrift(paths)).toEqual([]);
-    // Hand edits to a record are drift.
-    roadmap.items[0].title = 'Edited by hand';
-    writeJson(paths.roadmap, roadmap);
+  });
+
+  it('counts a decision only on the evidence it names, recomputed every time', () => {
+    repo(signals(), [exportItem, retireReceipts]);
+    applyRoadmap(paths);
+    const r = readJson<Roadmap>(paths.roadmap);
+    // Decided without naming the evidence read: does not count.
+    accept(r, 0);
+    r.items[0].decision.evidence_hash = `sha256:${'0'.repeat(64)}`;
+    writeJson(paths.roadmap, r);
+    expect(approvedRoadmap(paths)).toEqual([]);
+    // Edited by hand after the decision, stored hashes left alone: does not count.
+    accept(r, 0);
+    r.items[0].size = 'XL';
+    writeJson(paths.roadmap, r);
+    expect(approvedRoadmap(paths)).toEqual([]);
     expect(roadmapDrift(paths)).toEqual([
       'RM-0001 differs from its proposal; never edit roadmap.json by hand, run kit-tools roadmap',
+      'RM-0001: evidence_hash does not match its evidence; run kit-tools roadmap',
+    ]);
+    // An id used twice is refused, and nothing is approved from such a file.
+    r.items[0].size = 'S';
+    r.items.push({ ...r.items[1], id: 'RM-0001' });
+    writeJson(paths.roadmap, r);
+    expect(roadmapDrift(paths)).toContain('RM-0001 appears twice');
+    expect(approvedRoadmap(paths)).toEqual([]);
+  });
+
+  it('drops an accepted retire item once the repo shows it is in use', () => {
+    repo(signals(), [exportItem, retireReceipts]);
+    applyRoadmap(paths);
+    const r = readJson<Roadmap>(paths.roadmap);
+    accept(r, 1);
+    writeJson(paths.roadmap, r);
+    expect(approvedRoadmap(paths).map((i) => i.id)).toEqual(['RM-0002']);
+    writeJson(paths.traffic, {
+      source: 'gateway',
+      from: '2026-02-01',
+      to: '2026-02-28',
+      endpoints: [{ endpoint_id: 'EP-0011', requests: 3 }],
+    });
+    expect(approvedRoadmap(paths)).toEqual([]);
+  });
+
+  it('flags proposed items whose proposals or signals are gone', () => {
+    repo(signals(), [exportItem, retireReceipts]);
+    applyRoadmap(paths);
+    rmSync(paths.roadmapProposals);
+    rmSync(paths.gapSignals);
+    expect(roadmapDrift(paths)).toEqual([
+      'roadmap/roadmap.json has proposed items but roadmap/proposals.json is missing',
+      'roadmap/roadmap.json has proposed items but roadmap/signals.json is missing',
+    ]);
+  });
+});
+
+describe("check-pr: decisions are a person's", () => {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, {
+      cwd: root,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 't',
+        GIT_AUTHOR_EMAIL: 't@example.com',
+        GIT_COMMITTER_NAME: 't',
+        GIT_COMMITTER_EMAIL: 't@example.com',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).toString();
+  const commit = () => {
+    git('add', '-A');
+    git('commit', '-q', '-m', 'x');
+  };
+  const changed = () =>
+    git('diff', '--name-only', 'main...HEAD').split('\n').filter(Boolean);
+  const check = (rules = {}) => checkRoadmapPr(root, 'main', changed(), rules);
+  /** Accept RM-0001 on main, then branch for the pull request. */
+  const decidedOnMain = () => {
+    git('checkout', '-q', 'main');
+    const r = readJson<Roadmap>(paths.roadmap);
+    accept(r, 0);
+    writeJson(paths.roadmap, r);
+    commit();
+    git('checkout', '-q', '-B', 'pr');
+  };
+
+  beforeEach(() => {
+    git('init', '-q', '-b', 'main');
+    repo(signals(), [exportItem, retireReceipts]);
+    applyRoadmap(paths);
+    commit();
+    git('checkout', '-q', '-b', 'pr');
+  });
+
+  it('takes a decision that names its evidence, signed by the pull request author', () => {
+    const r = readJson<Roadmap>(paths.roadmap);
+    accept(r, 1, 'pat');
+    writeJson(paths.roadmap, r);
+    commit();
+    expect(check({ author: 'pat', deciders: ['pat', 'sam'] })).toEqual([]);
+    expect(check({ author: 'bot' })).toEqual([
+      'roadmap/roadmap.json: the decision on RM-0002 is signed "pat" but the pull request is by bot; decide in your own pull request, signed with your login',
+    ]);
+    expect(check({ author: 'pat', deciders: ['sam'] })).toEqual([
+      'roadmap/roadmap.json: pat is not one of the roadmap deciders (ROADMAP_DECIDERS); only they set decisions',
+    ]);
+  });
+
+  it('refuses a decision that does not name the evidence it was made on', () => {
+    const r = readJson<Roadmap>(paths.roadmap);
+    accept(r, 0);
+    r.items[0].decision.evidence_hash = `sha256:${'1'.repeat(64)}`;
+    writeJson(paths.roadmap, r);
+    commit();
+    expect(check()).toEqual([
+      expect.stringContaining(
+        'the decision on RM-0001 names evidence sha256:1111',
+      ),
+    ]);
+  });
+
+  it('refuses a decision carried onto changed evidence, and a decision slipped in under a copied id', () => {
+    decidedOnMain();
+    // An agent changes the evidence and rewrites every hash to match,
+    // keeping the verdict, and slips an accepted copy of RM-0002 in front
+    // of the real one.
+    const p = readJson<RoadmapProposals>(paths.roadmapProposals);
+    p.items[0].size = 'XL';
+    writeJson(paths.roadmapProposals, p);
+    const edited = readJson<Roadmap>(paths.roadmap);
+    edited.items[0].size = 'XL';
+    edited.items[0].evidence_hash = evidenceHash(edited.items[0], signals());
+    edited.items[0].decision.evidence_hash = edited.items[0].evidence_hash;
+    edited.items.splice(1, 0, structuredClone(edited.items[1]));
+    accept(edited, 1, 'agent');
+    writeJson(paths.roadmap, edited);
+    commit();
+    expect(check()).toEqual([
+      'roadmap/roadmap.json: RM-0002 appears twice',
+      'roadmap/roadmap.json: retire "receipts" is proposed twice',
+      'roadmap/roadmap.json: RM-0002 was removed, renumbered, retyped or copied; items are permanent',
+      'roadmap/roadmap.json: decisions on RM-0001 are set in a pull request that also changes the roadmap; a person sets decisions in a pull request that changes nothing else under roadmap/',
+    ]);
+  });
+
+  it('lets the tool reset a decision when the evidence changes, and nothing else withdraw one', () => {
+    decidedOnMain();
+    const p = readJson<RoadmapProposals>(paths.roadmapProposals);
+    p.items[0].size = 'M';
+    writeJson(paths.roadmapProposals, p);
+    expect(applyRoadmap(paths).reset).toEqual(['RM-0001']);
+    commit();
+    expect(check()).toEqual([]);
+    // Withdrawing a decision by hand is refused.
+    git('reset', '-q', '--hard', 'main');
+    const w = readJson<Roadmap>(paths.roadmap);
+    w.items[0].decision = {
+      ...w.items[0].decision,
+      verdict: 'pending',
+      by: null,
+      date: null,
+      evidence_hash: null,
+    };
+    writeJson(paths.roadmap, w);
+    commit();
+    expect(check()).toEqual([
+      'roadmap/roadmap.json: the decision on RM-0001 was withdrawn; only kit-tools roadmap resets a decision, when the evidence changes',
+    ]);
+  });
+
+  it('reports a broken file instead of crashing', () => {
+    writeFileSync(paths.roadmap, '{ "snapshot": "2.0", "items": [ ] ,}');
+    commit();
+    expect(check()).toEqual([
+      expect.stringMatching(
+        /^roadmap\/roadmap\.json \(this pull request\) is not valid JSON/,
+      ),
     ]);
   });
 });

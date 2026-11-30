@@ -659,6 +659,8 @@ export interface GapSignals {
   snapshot: string;
   /** graph/loaded.json units when the signals were computed. */
   graph: Record<string, string>;
+  /** Hashes of the other inputs: inputs/traffic.json and triage/. */
+  inputs: { traffic: string | null; triage: string | null };
   settings: {
     match_score: number;
     duplicate_score: number;
@@ -686,6 +688,8 @@ export interface GapSignals {
       ask: AskState | null;
       capabilities: string[];
       via: 'code' | 'triage' | 'nearest' | null;
+      /** via nearest: the vector score of the scenario it was placed by. */
+      score: number | null;
     }
   >;
   scenarios: Record<
@@ -712,6 +716,10 @@ export interface GapSignals {
   signals: GapSignal[];
   /** Endpoints never offered for retirement, and why. */
   kept: { endpoint_id: string; reason: string }[];
+  /** Traffic entries that fit no endpoint of the snapshot. */
+  unmatched_traffic: Traffic['endpoints'];
+  /** What the signals could not judge, for the person reading them. */
+  notes: string[];
 }
 
 export type RoadmapType = 'build' | 'generalise' | 'merge' | 'retire';
@@ -751,8 +759,11 @@ export interface RoadmapDecision {
   by: string | null;
   date: string | null;
   note: string | null;
-  /** The evidence this decision was made on; a decision on other evidence does not count. */
-  evidence_hash: string;
+  /**
+   * The item's evidence_hash, copied by the person who decides: what they
+   * decided on. Null while pending. A decision on other evidence does not count.
+   */
+  evidence_hash: string | null;
   /** A decision reset because the evidence changed after it was made. */
   previous: {
     verdict: Verdict;

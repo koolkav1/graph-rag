@@ -147,18 +147,21 @@ A graph of what exists cannot list what is missing by itself, so
 | Repeated asks              | Unmet feature asks and works-as-designed reports placed in one capability, from two or more clients |
 | Declined or parked tickets | Asks resolved without being done, or still open, that no scenario matches                           |
 | Asymmetry                  | A resource that can be created but never read back or edited                                        |
-| Single-client capabilities | Capabilities whose tickets all come from one client                                                 |
+| Single-client capabilities | Capabilities whose code came in through asks from one client                                        |
 | Orphans                    | UI endpoints no screen calls and no traffic reaches (traffic from an optional export of your logs)  |
 | Duplicates                 | Near-identical scenarios in different capabilities                                                  |
 
 Webhooks, jobs, partner and public APIs and health checks have no screen by
 design: their entry-point class keeps them off the retire list, and so do
-endpoints your logs show traffic for. A `gap-analyst` agent groups the asks,
+endpoints your logs show traffic for; the check reads the inventory and the
+traffic export itself. A `gap-analyst` agent groups the asks,
 names each roadmap item, types it (build, generalise, merge or retire) and
 sizes it from the code the capability touches, quoting the tickets and
 scenarios it relies on; a script checks every citation and quote. A person
 then accepts, rejects or defers each item in a pull request of their own,
-and a decision counts only for the evidence it was made on. Market needs,
+signed with their login and naming the evidence hash they read; a decision
+counts only for that evidence. Set `ROADMAP_DECIDERS` and code-owner review
+on the roadmap file, so only those people can decide. Market needs,
 competitors and strategy stay outside the graph: that is the product owner's
 judgement, with the roadmap as the evidence.
 

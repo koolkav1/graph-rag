@@ -112,7 +112,7 @@
     },
     "decision": {
       "type": "object",
-      "description": "A person decision. Set verdict, by and date in a pull request that changes nothing else under roadmap/. Leave evidence_hash as the tool wrote it.",
+      "description": "A person's decision. Set verdict, by and date, and copy the item's evidence_hash into evidence_hash, in a pull request that changes nothing else under roadmap/. Null while pending.",
       "properties": {
         "verdict": {
           "enum": ["pending", "accept", "reject", "defer"]
@@ -129,7 +129,7 @@
           "type": ["string", "null"]
         },
         "evidence_hash": {
-          "type": "string",
+          "type": ["string", "null"],
           "pattern": "^sha256:[0-9a-f]{64}$"
         },
         "previous": {
@@ -185,8 +185,12 @@
           },
           "date": {
             "type": "string"
+          },
+          "evidence_hash": {
+            "type": "string"
           }
-        }
+        },
+        "required": ["by", "date", "evidence_hash"]
       }
     },
     "item": {

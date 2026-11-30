@@ -7,7 +7,10 @@
 // of any pull request that changes the proposals.
 
 import { createHash } from 'node:crypto';
-import { exists, readJson, UserError, writeJson } from './io.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { graphLoadedPath, hashFiles } from './graph-inputs.js';
+import { exists, listFiles, UserError, writeJson } from './io.js';
 import type { Paths } from './paths.js';
 import { loadIssues, ticketText } from './phase2.js';
 import {
@@ -15,12 +18,15 @@ import {
   loadOptional,
   loadScenarioIds,
   loadScenarios,
+  loadTaxonomy,
 } from './snapshot.js';
+import { attributeTraffic, loadTraffic, snapshotEndpoints } from './traffic.js';
 import { scenarioIdOf } from '../commands/ledger.js';
 import { showFile } from './git.js';
 import type {
   GapSignal,
   GapSignals,
+  GraphLoaded,
   Roadmap,
   RoadmapDecision,
   RoadmapItem,
@@ -90,7 +96,94 @@ function scenarioTexts(
   };
 }
 
-/** Every problem with roadmap/proposals.json, judged against the signals, Jira and the scenarios. */
+/** Hashes of the inputs the signals read besides the graph; a change means the signals are behind. */
+export function gapInputs(paths: Paths): GapSignals['inputs'] {
+  const triage = listFiles(join(paths.root, 'triage'))
+    .filter((f) => f === 'labels.json' || f.startsWith('eval/'))
+    .map((f) => `triage/${f}`);
+  return {
+    traffic: exists(paths.traffic)
+      ? hashFiles(paths.root, ['inputs/traffic.json'])
+      : null,
+    triage: triage.length ? hashFiles(paths.root, triage) : null,
+  };
+}
+
+/** Why roadmap/signals.json no longer describes the repo, if it does not. */
+export function signalsBehind(paths: Paths, signals: GapSignals): string[] {
+  const out: string[] = [];
+  const loaded = loadOptional<GraphLoaded>(
+    graphLoadedPath(paths),
+    'graph-loaded',
+  );
+  if (!loaded || JSON.stringify(loaded.units) !== JSON.stringify(signals.graph))
+    out.push(
+      'roadmap/signals.json was computed from another graph load; run kit-graph gaps again',
+    );
+  const now = gapInputs(paths);
+  if (now.traffic !== signals.inputs.traffic)
+    out.push(
+      'inputs/traffic.json changed since roadmap/signals.json was computed; run kit-graph gaps again',
+    );
+  if (now.triage !== signals.inputs.triage)
+    out.push(
+      'triage/ changed since roadmap/signals.json was computed; run kit-graph gaps again',
+    );
+  return out;
+}
+
+/**
+ * Why an endpoint can never be retired, judged from the repo itself (the
+ * snapshot's inventory and inputs/traffic.json), never from signals.json: a
+ * live integration, plumbing, an unclassified entry point, or traffic.
+ */
+export function retireBlockers(
+  paths: Paths,
+  snapshot: string,
+  item: Pick<RoadmapProposal, 'capability' | 'evidence'>,
+  signals: GapSignals | null,
+): string[] {
+  const endpoints = snapshotEndpoints(paths, snapshot);
+  // An item naming no endpoint, or resting on a single-client signal,
+  // retires the whole capability: every endpoint in it counts.
+  const whole =
+    !item.evidence.endpoints.length ||
+    item.evidence.signals.some((id) => id.startsWith('single_client:'));
+  const ids = new Set(item.evidence.endpoints);
+  if (whole && item.capability) {
+    if (!exists(paths.taxonomy(snapshot)))
+      return [
+        `no taxonomy for ${snapshot}, so the endpoints of ${item.capability} are unknown`,
+      ];
+    for (const area of loadTaxonomy(paths, snapshot).areas)
+      for (const c of area.capabilities)
+        if (`${area.slug}.${c.slug}` === item.capability)
+          for (const e of c.endpoint_ids) ids.add(e);
+  }
+  const traffic = loadTraffic(paths);
+  const requests = traffic
+    ? attributeTraffic(traffic, [...endpoints.values()]).requests
+    : new Map<string, number>();
+  const kept = new Map(
+    (signals?.kept ?? []).map((k) => [k.endpoint_id, k.reason]),
+  );
+  const out: string[] = [];
+  for (const id of [...ids].sort()) {
+    const ep = endpoints.get(id);
+    if (!ep) out.push(`${id} is not in the ${snapshot} inventory`);
+    else if (PROTECTED_ENTRY_CLASSES.includes(ep.entry_class))
+      out.push(
+        `${id} is a ${ep.entry_class} entry point; live integrations are never retire candidates`,
+      );
+    else if (requests.get(id))
+      out.push(`${id} had ${requests.get(id)} requests in inputs/traffic.json`);
+    else if (kept.has(id))
+      out.push(`${id} is never retired here: ${kept.get(id)}`);
+  }
+  return out;
+}
+
+/** Every problem with roadmap/proposals.json, judged against the signals, Jira, the scenarios and the inventory. */
 export function checkProposals(paths: Paths): string[] {
   const problems: string[] = [];
   const signals = loadSignals(paths);
@@ -99,7 +192,6 @@ export function checkProposals(paths: Paths): string[] {
   const scenarioText = scenarioTexts(paths, signals);
   const byId = new Map(signals.signals.map((s) => [s.id, s]));
   const capabilities = new Set(signals.capabilities.map((c) => c.key));
-  const kept = new Map(signals.kept.map((k) => [k.endpoint_id, k.reason]));
 
   if (proposals.snapshot !== signals.snapshot)
     problems.push(
@@ -198,15 +290,8 @@ export function checkProposals(paths: Paths): string[] {
         problems.push(
           `${at}: a retire item names the endpoints or the capability it retires`,
         );
-      for (const e of item.evidence.endpoints) {
-        const ep = signals.endpoints[e];
-        if (kept.has(e))
-          problems.push(`${at}: ${e} is never retired here: ${kept.get(e)}`);
-        else if (!ep || PROTECTED_ENTRY_CLASSES.includes(ep.entry_class))
-          problems.push(
-            `${at}: ${e} is a ${ep?.entry_class ?? 'unknown'} entry point; live integrations are never retire candidates`,
-          );
-      }
+      for (const b of retireBlockers(paths, signals.snapshot, item, signals))
+        problems.push(`${at}: ${b}`);
     }
     if (item.type === 'merge' && item.evidence.scenarios.length < 2)
       problems.push(`${at}: a merge item names at least two scenarios`);
@@ -230,17 +315,28 @@ export function checkProposals(paths: Paths): string[] {
   return problems;
 }
 
-/** The evidence a decision is made on: what is proposed and on which facts, not its wording. */
-export function evidenceHash(p: RoadmapProposal): string {
+/**
+ * The evidence a decision is made on: what is proposed, on which facts (the
+ * cited ids and the full content of the cited signals), not its wording.
+ */
+export function evidenceHash(
+  p: RoadmapProposal,
+  signals: GapSignals | null,
+): string {
   const sorted = (xs: string[]) => [...xs].sort();
   const e = p.evidence;
+  const byId = new Map((signals?.signals ?? []).map((s) => [s.id, s]));
   return `sha256:${createHash('sha256')
     .update(
       JSON.stringify({
+        snapshot: signals?.snapshot ?? null,
         type: p.type,
         capability: p.capability,
         size: p.size,
-        signals: sorted(e.signals),
+        signals: sorted(e.signals).map((id) => ({
+          id,
+          at: byId.get(id) ?? null,
+        })),
         tickets: sorted(e.tickets),
         clients: sorted(e.clients),
         scenarios: sorted(e.scenarios),
@@ -250,14 +346,14 @@ export function evidenceHash(p: RoadmapProposal): string {
     .digest('hex')}`;
 }
 
-const pending = (hash: string): RoadmapDecision => ({
+const PENDING: RoadmapDecision = {
   verdict: 'pending',
   by: null,
   date: null,
   note: null,
-  evidence_hash: hash,
+  evidence_hash: null,
   previous: null,
-});
+};
 
 const PROPOSAL_FIELDS = [
   'key',
@@ -270,10 +366,8 @@ const PROPOSAL_FIELDS = [
   'size_reason',
 ] as const;
 
-const proposalOf = (item: RoadmapItem): RoadmapProposal =>
-  Object.fromEntries(
-    PROPOSAL_FIELDS.map((f) => [f, item[f]]),
-  ) as unknown as RoadmapProposal;
+const proposalOf = (item: RoadmapProposal) =>
+  JSON.stringify(Object.fromEntries(PROPOSAL_FIELDS.map((f) => [f, item[f]])));
 
 /**
  * roadmap/roadmap.json from the checked proposals: an item keeps its id while
@@ -295,6 +389,11 @@ export function applyRoadmap(paths: Paths): {
   const signals = loadSignals(paths);
   const proposals = loadProposals(paths);
   const before = loadRoadmap(paths)?.items ?? [];
+  const dupes = duplicates(before);
+  if (dupes.length)
+    throw new UserError(
+      `roadmap/roadmap.json: ${dupes.join('; ')}; restore it from the main branch`,
+    );
   const footprint = new Map(
     signals.capabilities.map((c) => [c.key, c.footprint]),
   );
@@ -305,15 +404,14 @@ export function applyRoadmap(paths: Paths): {
   const items: RoadmapItem[] = [];
   for (const p of proposals.items) {
     const old = before.find((i) => i.key === p.key && i.type === p.type);
-    const hash = evidenceHash(p);
+    const hash = evidenceHash(p, signals);
     let decision: RoadmapDecision;
-    if (!old) decision = pending(hash);
-    else if (old.decision.verdict === 'pending')
-      decision = { ...old.decision, evidence_hash: hash };
+    if (!old) decision = { ...PENDING };
+    else if (old.decision.verdict === 'pending') decision = old.decision;
     else if (old.decision.evidence_hash === hash) decision = old.decision;
     else {
       decision = {
-        ...pending(hash),
+        ...PENDING,
         previous: {
           verdict: old.decision.verdict,
           by: old.decision.by,
@@ -354,56 +452,97 @@ export function applyRoadmap(paths: Paths): {
   return { roadmap, added, reset, withdrawn };
 }
 
-/** roadmap/roadmap.json against the proposals it was written from. */
+/** Ids used twice, and key and type proposed twice. */
+function duplicates(items: RoadmapItem[]): string[] {
+  const out: string[] = [];
+  const ids = new Set<string>();
+  const keys = new Set<string>();
+  for (const i of items) {
+    if (ids.has(i.id)) out.push(`${i.id} appears twice`);
+    ids.add(i.id);
+    const k = `${i.type} "${i.key}"`;
+    if (i.status === 'proposed' && keys.has(k))
+      out.push(`${k} is proposed twice`);
+    keys.add(k);
+  }
+  return out;
+}
+
+/** Problems with roadmap/roadmap.json itself: duplicates, hand edits, hashes that do not match the evidence. */
 export function roadmapDrift(paths: Paths): string[] {
-  if (!exists(paths.roadmapProposals)) return [];
   const roadmap = loadRoadmap(paths);
+  const hasProposals = exists(paths.roadmapProposals);
   if (!roadmap)
-    return [
-      'roadmap/proposals.json has no roadmap/roadmap.json; run kit-tools roadmap',
-    ];
-  const proposals = loadProposals(paths);
-  const problems: string[] = [];
+    return hasProposals
+      ? [
+          'roadmap/proposals.json has no roadmap/roadmap.json; run kit-tools roadmap',
+        ]
+      : [];
+  const problems = duplicates(roadmap.items);
   const current = roadmap.items.filter((i) => i.status === 'proposed');
-  for (const p of proposals.items) {
-    const item = current.find((i) => i.key === p.key && i.type === p.type);
-    if (!item)
-      problems.push(
-        `${p.type} "${p.key}" is proposed but not in roadmap.json; run kit-tools roadmap`,
-      );
-    else if (
-      JSON.stringify(proposalOf(item)) !==
-        JSON.stringify(
-          Object.fromEntries(PROPOSAL_FIELDS.map((f) => [f, p[f]])),
-        ) ||
-      item.evidence_hash !== evidenceHash(p)
-    )
-      problems.push(
-        `${item.id} differs from its proposal; never edit roadmap.json by hand, run kit-tools roadmap`,
-      );
+  const signals = loadOptional<GapSignals>(paths.gapSignals, 'gap-signals');
+  if (current.length && !hasProposals)
+    problems.push(
+      'roadmap/roadmap.json has proposed items but roadmap/proposals.json is missing',
+    );
+  if (current.length && !signals)
+    problems.push(
+      'roadmap/roadmap.json has proposed items but roadmap/signals.json is missing',
+    );
+  if (hasProposals) {
+    const proposals = loadProposals(paths);
+    for (const p of proposals.items) {
+      const item = current.find((i) => i.key === p.key && i.type === p.type);
+      if (!item)
+        problems.push(
+          `${p.type} "${p.key}" is proposed but not in roadmap.json; run kit-tools roadmap`,
+        );
+      else if (proposalOf(item) !== proposalOf(p))
+        problems.push(
+          `${item.id} differs from its proposal; never edit roadmap.json by hand, run kit-tools roadmap`,
+        );
+    }
+    for (const i of current)
+      if (!proposals.items.some((p) => p.key === i.key && p.type === i.type))
+        problems.push(
+          `${i.id} is marked proposed but no proposal has its key; run kit-tools roadmap`,
+        );
   }
   for (const i of current)
-    if (!proposals.items.some((p) => p.key === i.key && p.type === i.type))
+    if (signals && i.evidence_hash !== evidenceHash(i, signals))
       problems.push(
-        `${i.id} is marked proposed but no proposal has its key; run kit-tools roadmap`,
+        `${i.id}: evidence_hash does not match its evidence; run kit-tools roadmap`,
       );
   return problems;
 }
 
-/** A decision that counts: made by a person on the item's current evidence. */
-export const decided = (i: RoadmapItem) =>
-  i.decision.verdict !== 'pending' &&
-  i.decision.evidence_hash === i.evidence_hash;
+/**
+ * A decision that counts: made by a person on the item's current evidence.
+ * The hash is recomputed from the item and the signals, never trusted.
+ */
+export function decided(i: RoadmapItem, signals: GapSignals | null): boolean {
+  if (i.decision.verdict === 'pending' || !signals) return false;
+  const hash = evidenceHash(i, signals);
+  return i.evidence_hash === hash && i.decision.evidence_hash === hash;
+}
 
 /**
  * The items anything downstream may act on: proposed, and accepted by a
- * person on their current evidence. Retire and merge candidates reach
- * nothing downstream any other way.
+ * person on their current evidence. A retire item is left out while the
+ * repo shows what it would remove is in use. Retire and merge candidates
+ * reach nothing downstream any other way.
  */
 export function approvedRoadmap(paths: Paths): RoadmapItem[] {
-  return (loadRoadmap(paths)?.items ?? []).filter(
+  const roadmap = loadRoadmap(paths);
+  const signals = loadOptional<GapSignals>(paths.gapSignals, 'gap-signals');
+  if (!roadmap || duplicates(roadmap.items).length) return [];
+  return roadmap.items.filter(
     (i) =>
-      i.status === 'proposed' && decided(i) && i.decision.verdict === 'accept',
+      i.status === 'proposed' &&
+      decided(i, signals) &&
+      i.decision.verdict === 'accept' &&
+      (i.type !== 'retire' ||
+        !retireBlockers(paths, roadmap.snapshot, i, signals).length),
   );
 }
 
@@ -420,7 +559,7 @@ export function roadmapState(paths: Paths): RoadmapState {
   const signals = loadOptional<GapSignals>(paths.gapSignals, 'gap-signals');
   const roadmap = loadRoadmap(paths);
   const undecided = (roadmap?.items ?? []).filter(
-    (i) => i.status === 'proposed' && !decided(i),
+    (i) => i.status === 'proposed' && !decided(i, signals),
   );
   return {
     signals,
@@ -434,68 +573,102 @@ export function roadmapState(paths: Paths): RoadmapState {
 // Pull request rule
 // ---------------------------------------------------------------------------
 
-const decisionOf = (i: RoadmapItem | undefined) =>
-  i
-    ? JSON.stringify({
-        verdict: i.decision.verdict,
-        by: i.decision.by,
-        date: i.decision.date,
-        note: i.decision.note,
-      })
-    : null;
-const contentOf = (i: RoadmapItem | undefined) =>
-  i
-    ? JSON.stringify({
-        ...i,
-        decision: { evidence_hash: i.decision.evidence_hash },
-      })
-    : null;
+const decisionOf = (i: RoadmapItem) =>
+  JSON.stringify({
+    verdict: i.decision.verdict,
+    by: i.decision.by,
+    date: i.decision.date,
+    note: i.decision.note,
+    evidence_hash: i.decision.evidence_hash,
+  });
+const contentOf = (i: RoadmapItem) => JSON.stringify({ ...i, decision: null });
+
+function readRoadmapAt(
+  text: string | null,
+  where: string,
+  problems: string[],
+): RoadmapItem[] | null {
+  if (text == null) return [];
+  try {
+    const data = JSON.parse(text) as Roadmap;
+    const invalid = validate('roadmap', data);
+    if (invalid.length) {
+      problems.push(
+        `roadmap/roadmap.json (${where}) does not match its schema: ${invalid.join('; ')}`,
+      );
+      return null;
+    }
+    return data.items;
+  } catch (err) {
+    problems.push(
+      `roadmap/roadmap.json (${where}) is not valid JSON: ${(err as Error).message}`,
+    );
+    return null;
+  }
+}
+
+export interface DeciderRules {
+  /** The pull request's author (a login); every decision it sets must be signed by them. */
+  author?: string;
+  /** Logins allowed to set decisions; anyone when empty. */
+  deciders?: string[];
+}
 
 /**
  * Decisions belong to people: a pull request that sets a decision changes
- * nothing else under roadmap/, and one that changes the proposals cannot set
- * one. Items are never removed, renumbered or retyped. A decision may go back
- * to pending only when the tool reset it because the evidence changed.
+ * nothing else under roadmap/, every decision it sets names the evidence it
+ * was made on, and (in CI) is signed by the pull request's author, who must
+ * be one of the deciders when they are configured. A pull request that changes
+ * the roadmap cannot set one. Items are never removed, renumbered or retyped,
+ * and ids are never used twice. A decision goes back to pending only when the
+ * tool reset it because the evidence changed.
  */
 export function checkRoadmapPr(
   root: string,
   base: string,
   changed: string[],
+  rules: DeciderRules = {},
 ): string[] {
   const file = 'roadmap/roadmap.json';
   if (!changed.includes(file)) return [];
   const problems: string[] = [];
-  const was = showFile(root, base, file);
-  const before: RoadmapItem[] = was ? (JSON.parse(was) as Roadmap).items : [];
-  const now: RoadmapItem[] = exists(`${root}/${file}`)
-    ? (readJson<Roadmap>(`${root}/${file}`).items ?? [])
-    : [];
-  const nowById = new Map(now.map((i) => [i.id, i]));
-  const signed: string[] = [];
+  const before = readRoadmapAt(showFile(root, base, file), base, problems);
+  const now = readRoadmapAt(
+    exists(`${root}/${file}`) ? readFileSync(`${root}/${file}`, 'utf8') : null,
+    'this pull request',
+    problems,
+  );
+  if (!before || !now) return problems;
+  for (const d of duplicates(now)) problems.push(`${file}: ${d}`);
+  const signed: RoadmapItem[] = [];
   let contentChanged = changed.some(
     (f) => f === 'roadmap/proposals.json' || f === 'roadmap/signals.json',
   );
   for (const old of before) {
-    const cur = nowById.get(old.id);
-    if (!cur || cur.key !== old.key || cur.type !== old.type) {
+    const matches = now.filter((i) => i.id === old.id);
+    const cur = matches[0];
+    if (
+      !cur ||
+      matches.length > 1 ||
+      cur.key !== old.key ||
+      cur.type !== old.type
+    ) {
       problems.push(
-        `${file}: ${old.id} was removed, renumbered or retyped; items are permanent`,
+        `${file}: ${old.id} was removed, renumbered, retyped or copied; items are permanent`,
       );
       continue;
     }
     if (contentOf(cur) !== contentOf(old)) contentChanged = true;
     if (decisionOf(cur) === decisionOf(old)) continue;
-    if (cur.decision.verdict !== 'pending') signed.push(cur.id);
+    if (cur.decision.verdict !== 'pending') signed.push(cur);
     else if (old.decision.verdict !== 'pending') {
       const kept = cur.decision.previous;
       const same =
         kept &&
-        JSON.stringify({
-          verdict: kept.verdict,
-          by: kept.by,
-          date: kept.date,
-          note: kept.note,
-        }) === decisionOf(old);
+        kept.verdict === old.decision.verdict &&
+        kept.by === old.decision.by &&
+        kept.date === old.decision.date &&
+        kept.note === old.decision.note;
       if (!same || cur.evidence_hash === old.evidence_hash)
         problems.push(
           `${file}: the decision on ${cur.id} was withdrawn; only kit-tools roadmap resets a decision, when the evidence changes`,
@@ -510,10 +683,27 @@ export function checkRoadmapPr(
           `${file}: new item ${cur.id} must start pending; a person decides it in a later pull request`,
         );
     }
-  if (signed.length && contentChanged)
+  if (!signed.length) return problems;
+  if (contentChanged)
     problems.push(
-      `${file}: decisions on ${signed.join(', ')} are set in a pull request that also changes the roadmap; a person sets decisions in a pull request that changes nothing else under roadmap/`,
+      `${file}: decisions on ${signed.map((i) => i.id).join(', ')} are set in a pull request that also changes the roadmap; a person sets decisions in a pull request that changes nothing else under roadmap/`,
     );
+  for (const i of signed)
+    if (i.decision.evidence_hash !== i.evidence_hash)
+      problems.push(
+        `${file}: the decision on ${i.id} names evidence ${i.decision.evidence_hash ?? 'none'}, not the item's ${i.evidence_hash}; copy the item's evidence_hash after reading its evidence`,
+      );
+  if (rules.author) {
+    for (const i of signed)
+      if (i.decision.by !== rules.author)
+        problems.push(
+          `${file}: the decision on ${i.id} is signed "${i.decision.by}" but the pull request is by ${rules.author}; decide in your own pull request, signed with your login`,
+        );
+    if (rules.deciders?.length && !rules.deciders.includes(rules.author))
+      problems.push(
+        `${file}: ${rules.author} is not one of the roadmap deciders (ROADMAP_DECIDERS); only they set decisions`,
+      );
+  }
   return problems;
 }
 
@@ -537,7 +727,7 @@ export function roadmapMarkdown(paths: Paths): string {
   );
   const current = roadmap.items.filter((i) => i.status === 'proposed');
   const verdict = (i: RoadmapItem) =>
-    decided(i)
+    decided(i, signals)
       ? `${i.decision.verdict} (${i.decision.by}, ${i.decision.date})`
       : i.decision.previous
         ? `pending (was ${i.decision.previous.verdict}; evidence changed)`
@@ -559,6 +749,7 @@ export function roadmapMarkdown(paths: Paths): string {
   for (const i of current) {
     lines.push(`## ${i.id}: ${i.title}`, '', i.rationale, '');
     lines.push(`- Type: ${i.type}; size ${i.size}: ${i.size_reason}`);
+    lines.push(`- Evidence hash: \`${i.evidence_hash}\``);
     if (i.footprint)
       lines.push(
         `- Footprint of ${i.capability}: ${Object.entries(i.footprint)
@@ -593,11 +784,24 @@ export function roadmapMarkdown(paths: Paths): string {
     for (const k of signals.kept) lines.push(`- ${k.endpoint_id}: ${k.reason}`);
     lines.push('');
   }
+  if (signals?.unmatched_traffic.length) {
+    lines.push('## Traffic that fits no endpoint', '');
+    for (const t of signals.unmatched_traffic)
+      lines.push(
+        `- ${t.endpoint_id ?? `${t.verb} ${t.route}`}: ${t.requests} requests`,
+      );
+    lines.push('');
+  }
+  if (signals?.notes.length) {
+    lines.push('## Notes', '');
+    for (const n of signals.notes) lines.push(`- ${n}`);
+    lines.push('');
+  }
   lines.push(
     '## Deciding',
     '',
-    "In a pull request that changes nothing else under `roadmap/`, set each item's `decision.verdict` in `roadmap/roadmap.json` to `accept`, `reject` or `defer`, with `by` (your name) and `date`; leave `evidence_hash` as it is. " +
-      "A decision counts only for the evidence it was made on: if a later run changes an item's evidence, the decision goes back to pending.",
+    "Open your own pull request that changes nothing else under `roadmap/`. For each item in `roadmap/roadmap.json`, read its evidence above, then set `decision.verdict` to `accept`, `reject` or `defer`, `by` to your login, `date`, and copy the item's `evidence_hash` into `decision.evidence_hash`. " +
+      "A decision counts only for the evidence it names: if a later run changes an item's evidence, the decision no longer counts and goes back to pending.",
     '',
   );
   return lines.join('\n');

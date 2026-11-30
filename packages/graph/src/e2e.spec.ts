@@ -738,7 +738,7 @@ describe('Phase 5: gap analysis and roadmap', () => {
   it('keeps endpoints with traffic, and live integrations, off the retire list', async () => {
     cpSync(join(EXAMPLE, 'traffic.json'), join(caps, 'inputs', 'traffic.json'));
     expect(await ok(runGraph(['gaps', ...MATCH]))).toContain(
-      'gaps: 6 signals at 1.1 (1 repeated ask, 1 declined, 1 parked, 1 asymmetry, 1 single client, 1 orphan); 2 endpoints kept off the retire list',
+      'gaps: 6 signals at 1.1 (1 repeated ask, 1 declined, 1 parked, 1 asymmetry, 1 single client, 1 orphan); 3 endpoints kept off the retire list',
     );
     expect(signalIds()).toEqual([
       'repeated_ask:invoicing.locking',
@@ -756,6 +756,11 @@ describe('Phase 5: gap analysis and roadmap', () => {
       {
         endpoint_id: 'EP-0001',
         reason: expect.stringContaining('412 requests reached it'),
+      },
+      {
+        // It has a screen too; its traffic alone keeps it.
+        endpoint_id: 'EP-0002',
+        reason: expect.stringContaining('57 requests reached it'),
       },
       {
         endpoint_id: 'EP-0003',
@@ -889,16 +894,19 @@ describe('Phase 5: gap analysis and roadmap', () => {
   it('takes decisions only from a pull request that changes nothing else', async () => {
     commit('Phase 5: roadmap proposals');
     git('checkout', '-q', '-b', 'decide');
+    // A person reads each item's evidence, then signs with their login and
+    // copies the evidence_hash they read.
     const decide = (
-      rm: { decision: Record<string, unknown> },
+      rm: { evidence_hash: string; decision: Record<string, unknown> },
       verdict: string,
       note: string | null = null,
     ) =>
       Object.assign(rm.decision, {
         verdict,
-        by: 'Pat Doe',
+        by: 'pat-doe',
         date: '2026-04-02',
         note,
+        evidence_hash: rm.evidence_hash,
       });
     const roadmap = roadmapFile();
     decide(roadmap.items[0], 'accept');
@@ -912,8 +920,20 @@ describe('Phase 5: gap analysis and roadmap', () => {
     decide(roadmap.items[4], 'accept');
     writeCaps('roadmap/roadmap.json', roadmap);
     commit('Decide the roadmap');
-    expect(await ok(runTools('check-pr', '--base', 'main'))).toContain(
-      'check-pr: ok',
+    expect(
+      await ok(runTools('check-pr', '--base', 'main', '--author', 'pat-doe')),
+    ).toContain('check-pr: ok');
+    // In CI the pull request's author must be the one who signed.
+    const other = await runTools(
+      'check-pr',
+      '--base',
+      'main',
+      '--author',
+      'agent-bot',
+    );
+    expect(other.code).toBe(1);
+    expect(other.err).toContain(
+      'the decision on RM-0001 is signed "pat-doe" but the pull request is by agent-bot',
     );
 
     // The same decisions alongside a changed proposal are refused.
@@ -958,7 +978,7 @@ describe('Phase 5: gap analysis and roadmap', () => {
     expect(rm1.decision).toMatchObject({
       verdict: 'pending',
       by: null,
-      previous: { verdict: 'accept', by: 'Pat Doe', date: '2026-04-02' },
+      previous: { verdict: 'accept', by: 'pat-doe', date: '2026-04-02' },
     });
     expect(approved()).toEqual(['RM-0002', 'RM-0005']);
     commit('Rerun the roadmap');
@@ -972,6 +992,7 @@ describe('Phase 5: gap analysis and roadmap', () => {
       verdict: 'accept',
       by: 'agent',
       date: '2026-04-03',
+      evidence_hash: r.items[0].evidence_hash,
     });
     writeCaps('roadmap/roadmap.json', r);
     commit('Accept my own proposal');

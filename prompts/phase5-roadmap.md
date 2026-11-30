@@ -48,14 +48,18 @@ Below, `kit` means `node tools/kit/kit-tools.mjs` and `graph` means
 8. **Pull request.** Commit everything under `roadmap/`. Title: "Phase 5:
    roadmap for <snapshot>". Description: the output of `kit roadmap-report`,
    then the model `gap-analyst` ran on, then any role you replaced. End with:
-   "Every item waits for a person. Decide in a separate pull request that
-   changes nothing else under `roadmap/`: set each item's `decision.verdict`
-   to accept, reject or defer, with `by` and `date`."
+   "Every item waits for a person. Decide in your own pull request that
+   changes nothing else under `roadmap/`: for each item, read its evidence,
+   then set `decision.verdict` to accept, reject or defer, `by` to your login,
+   `date`, and copy the item's `evidence_hash` into `decision.evidence_hash`."
+   If `kit-graph gaps` printed notes (traffic that fits no endpoint, no
+   frontend joined), copy them into the description too.
 
 ## Rules
 
-- Never set, change or remove a decision in `roadmap/roadmap.json`. `check-pr`
-  fails a pull request that changes the roadmap and sets a decision.
+- Never set, change or remove a decision in `roadmap/roadmap.json`, even in a
+  pull request of its own. `check-pr` fails a pull request that changes the
+  roadmap and sets a decision, or whose author did not sign it.
 - Never edit `roadmap/signals.json` or `roadmap/roadmap.json` by hand; rerun
   the tool. CI fails when the roadmap differs from the proposals.
 - Never write `inputs/traffic.json`. A person exports it from the logs.

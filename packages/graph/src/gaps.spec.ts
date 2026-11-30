@@ -64,12 +64,19 @@ describe('gap helpers', () => {
       askState({ type: 'Bug', resolution: 'Fixed' }, 'feature_request'),
     ).toBe('done');
     expect(
-      askState(
-        { type: 'Bug', resolution: null },
-        undefined,
-        'works_as_designed',
-      ),
+      askState({ type: 'Bug', resolution: null }, 'works_as_designed'),
     ).toBe('works_as_designed');
+    // Shipped work is never an unmet ask, whatever a label says.
+    expect(
+      askState({ type: 'Story', resolution: 'Done' }, 'works_as_designed'),
+    ).toBe('done');
+    expect(askState({ type: 'Story', resolution: 'Released' })).toBe('done');
+    expect(askState({ type: 'Story', resolution: 'Duplicate' })).toBeNull();
+  });
+
+  it('creates nothing with a POST to an action word', () => {
+    expect(operationOf('POST', 'api/auth/login', true)).toBeNull();
+    expect(operationOf('POST', 'api/invoices/search', true)).toBeNull();
   });
 });
 
@@ -310,5 +317,234 @@ describe('computeGaps', () => {
     await expect(
       computeGaps(store, paths, { snapshot: '9.9' }),
     ).rejects.toThrow('snapshot "9.9" is not loaded; loaded: 2.0');
+  });
+});
+
+describe('computeGaps over several snapshots', () => {
+  let root: string;
+  let paths: Paths;
+  let store: MemoryStore;
+  const hash = (c: string) => `sha256:${c.repeat(64)}`;
+
+  /** Two snapshots; scenario X has many near-identical older versions in 1.0. */
+  async function build(o: { internalTicket: boolean; frontend: boolean }) {
+    store = new MemoryStore();
+    await store.ensureSchema({ dimensions: 3 });
+    const units = { global: hash('a'), '1.0': hash('b'), '2.0': hash('c') };
+    writeJson(join(root, 'graph', 'loaded.json'), {
+      loader: '1',
+      store: 'memory',
+      projection: 'internal',
+      embedding: { id: 'test', dimensions: 3, text: 'summary' },
+      units,
+      counts: {},
+    });
+    const g = new BatchBuilder();
+    const ticket = (
+      key: string,
+      client: string | null,
+      resolution: string | null,
+    ) => {
+      g.node('Ticket', key, {
+        key,
+        type: 'Story',
+        status: 'Done',
+        resolution,
+        summary: key,
+        text: key,
+        text_hash: key,
+      });
+      if (client)
+        g.edge(
+          'REQUESTED_BY',
+          { label: 'Ticket', key },
+          g.node('Client', client, { name: client }),
+        );
+    };
+    ticket('T-A', 'Client A', 'Done');
+    if (o.internalTicket) ticket('T-I', null, 'Done');
+    ticket('T-ASK', 'Client B', null);
+    await store.replaceUnit('global', g.build(), units.global);
+
+    const versions: { key: string; vector: number[] }[] = [];
+    for (const [label, ord] of [
+      ['1.0', 0],
+      ['2.0', 1],
+    ] as const) {
+      const b = new BatchBuilder({ snapshot: label });
+      const snap = b.node('Snapshot', label, { label, ord });
+      const caps = ['one', 'two'].map((c) => {
+        const cap = b.node('Capability', `area.${c}`, {
+          key: `area.${c}`,
+          name: c,
+          area: 'area',
+        });
+        b.edge('IN', cap, snap);
+        return cap;
+      });
+      const ep = (id: string, cap: NodeRef) => {
+        const e = b.node('Endpoint', id, {
+          id,
+          repo: 'api',
+          verb: 'GET',
+          route: `api/${id}`,
+        });
+        b.edge('IN', e, snap, {
+          verb: 'GET',
+          route: `api/${id}`,
+          entry_class: 'ui',
+          capability: cap.key,
+          file: 'a.ts',
+          auth: [],
+        });
+        b.edge('BELONGS_TO', e, cap);
+        return e;
+      };
+      const e1 = ep('EP-0001', caps[0]);
+      ep('EP-0002', caps[1]);
+      if (o.frontend)
+        b.edge('CALLS', b.node('Component', 'web:Page', { name: 'Page' }), e1);
+      const scenario = (
+        id: string,
+        cap: NodeRef,
+        endpoint: string,
+        version: string,
+        vector: number[],
+      ) => {
+        const sc = b.node('Scenario', id, {
+          id,
+          endpoint_id: endpoint,
+          title: id,
+        });
+        const v = b.node('ScenarioVersion', version, {
+          scenario_id: id,
+          endpoint_id: endpoint,
+          capability: cap.key,
+          title: id,
+          status: 'observed',
+          steps: [],
+          ui_routes: [],
+          text: version,
+          text_hash: version,
+        });
+        b.edge('HAS', sc, v);
+        b.edge('BELONGS_TO', sc, cap);
+        versions.push({ key: version, vector });
+      };
+      if (label === '1.0')
+        // Twenty-five earlier versions of X, all closer to X than Y is: more than
+        // any fixed top k the search used to take.
+        for (let i = 0; i < 25; i++)
+          scenario(
+            'area.one.aaaa',
+            caps[0],
+            'EP-0001',
+            `area.one.aaaa#old${i}`,
+            [1, 0.001 * i, 0],
+          );
+      else {
+        scenario(
+          'area.one.aaaa',
+          caps[0],
+          'EP-0001',
+          'area.one.aaaa#now',
+          [1, 0, 0],
+        );
+        scenario(
+          'area.two.bbbb',
+          caps[1],
+          'EP-0002',
+          'area.two.bbbb#now',
+          [0.97, 0.24, 0],
+        );
+        // The changelog of 2.0: T-A added EP-0001, T-I changed it.
+        b.edge('TOUCHED', { label: 'Ticket', key: 'T-A' }, e1, {
+          change: 'added',
+        });
+        if (o.internalTicket)
+          b.edge('TOUCHED', { label: 'Ticket', key: 'T-I' }, e1, {
+            change: 'changed',
+          });
+      }
+      await store.replaceUnit(label, b.build(), units[label]);
+    }
+    await store.setEmbeddings('ScenarioVersion', 'test', versions);
+    await store.setEmbeddings('Ticket', 'test', [
+      { key: 'T-ASK', vector: [1, 0.0005, 0] },
+    ]);
+  }
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'kit-gaps-snap-'));
+    paths = new Paths(root);
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('finds matches and duplicates past older versions that crowd the index', async () => {
+    await build({ internalTicket: false, frontend: true });
+    const s = await computeGaps(store, paths, {
+      matchScore: 0.99,
+      duplicateScore: 0.98,
+    });
+    expect(s.tickets['T-ASK']).toMatchObject({
+      capabilities: ['area.one'],
+      via: 'nearest',
+      score: 1,
+    });
+    expect(s.signals.map((x) => x.id)).toContain(
+      'duplicate:area.one.aaaa+area.two.bbbb',
+    );
+  });
+
+  it('calls a capability single-client only when its asks are attributed and brought it in', async () => {
+    await build({ internalTicket: false, frontend: true });
+    let s = await computeGaps(store, paths, { matchScore: 0.99 });
+    expect(s.signals.map((x) => x.id)).toContain('single_client:area.one');
+    // An internal ticket with no client also changed it: who asked is unknown.
+    await build({ internalTicket: true, frontend: true });
+    s = await computeGaps(store, paths, { matchScore: 0.99 });
+    expect(s.signals.map((x) => x.id)).not.toContain('single_client:area.one');
+  });
+
+  it('reads an older snapshot without what came after it', async () => {
+    await build({ internalTicket: false, frontend: true });
+    const s = await computeGaps(store, paths, {
+      snapshot: '1.0',
+      matchScore: 0.99,
+    });
+    // T-A is listed as a done ask, but its 2.0 change places it nowhere in 1.0.
+    expect(s.tickets['T-A']).toMatchObject({ capabilities: [], via: null });
+    expect(s.signals.map((x) => x.id)).not.toContain('single_client:area.one');
+  });
+
+  it('keeps an endpoint with traffic even with a screen, and lists traffic that fits nothing', async () => {
+    await build({ internalTicket: false, frontend: true });
+    writeJson(paths.traffic, {
+      source: 'gateway',
+      from: '2026-01-01',
+      to: '2026-01-31',
+      endpoints: [
+        { verb: 'GET', route: '/api/EP-0001', requests: 40 },
+        { verb: 'GET', route: '/api/nothing/here', requests: 2 },
+      ],
+    });
+    const s = await computeGaps(store, paths);
+    expect(s.kept.map((k) => k.endpoint_id)).toEqual(['EP-0001']);
+    expect(s.unmatched_traffic).toEqual([
+      { verb: 'GET', route: '/api/nothing/here', requests: 2 },
+    ]);
+    expect(s.notes[0]).toContain(
+      '1 entries in inputs/traffic.json fit no endpoint',
+    );
+    expect(s.inputs.traffic).toMatch(/^sha256:/);
+  });
+
+  it('reports no orphans when no frontend is joined', async () => {
+    await build({ internalTicket: false, frontend: false });
+    const s = await computeGaps(store, paths);
+    expect(s.signals.filter((x) => x.kind === 'orphan')).toEqual([]);
+    expect(s.notes).toContain(
+      'no endpoint of 2.0 has a frontend caller or a screen, so no frontend is joined: orphans are not reported',
+    );
   });
 });

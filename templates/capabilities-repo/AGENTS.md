@@ -42,7 +42,8 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
     `decision` of every item in `roadmap/roadmap.json`. Never write or change
     them, except that `kit-graph propose-projection` creates the projection
     for a person to decide. A person sets roadmap decisions in a pull request
-    that changes nothing else under `roadmap/`; `check-pr` enforces it.
+    of their own that changes nothing else under `roadmap/`, signed with
+    their login; `check-pr` enforces it.
 
 ## Layout
 
