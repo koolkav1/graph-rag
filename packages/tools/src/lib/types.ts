@@ -36,6 +36,8 @@ export interface Config {
     fields: { acceptanceCriteria: string | null; client: string | null };
   };
   batchSize: number;
+  /** Phase 6: where the chat panel's draft pull request goes. */
+  chat?: ChatConfig;
 }
 
 export interface Manifest {
@@ -786,4 +788,198 @@ export interface RoadmapItem extends RoadmapProposal {
 export interface Roadmap {
   snapshot: string;
   items: RoadmapItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Phases 5.5 and 6
+// ---------------------------------------------------------------------------
+
+/** Where the Phase 6 chat panel goes (D28): one draft pull request against this branch. */
+export interface ChatConfig {
+  /** The frontend repo id. */
+  repo: string;
+  targetBranch: string;
+}
+
+export type ChatState =
+  'closed' | 'open' | 'loading' | 'answer' | 'result' | 'report-sent' | 'error';
+
+export type DesignDevice = 'DESKTOP' | 'MOBILE' | 'TABLET' | 'AGNOSTIC';
+
+/** One quote a brief or a job cites: source is a scenario id, a ticket key or a screen route. */
+export interface Quote {
+  source: string;
+  quote: string;
+}
+
+export interface DesignBriefScreen {
+  key: string;
+  title: string;
+  state: ChatState;
+  audience: 'internal' | 'client' | 'both';
+  /** For a result state: the triage outcome it shows. */
+  outcome: TriageOutcome | null;
+  device: DesignDevice;
+  /** The words sent to the design tool. */
+  prompt: string;
+  /** Fields of the triage or screen answer the state shows. */
+  shows: string[];
+  examples: Quote[];
+}
+
+/** The design brief for the chat panel (Phase 5.5), written by the design-brief role. */
+export interface DesignBrief {
+  subject: 'chat';
+  snapshot: string;
+  repo: string;
+  audiences: ('internal' | 'client')[];
+  screens: DesignBriefScreen[];
+  model: string;
+}
+
+/** What the kit's Stitch runner did, so a rerun resumes instead of starting over (D35). */
+export interface StitchProject {
+  project_id: string;
+  title: string;
+  design_system: { id: string; design_md_hash: string } | null;
+  screens: Record<
+    string,
+    {
+      screen_id: string | null;
+      prompt_hash: string;
+      status: 'pending' | 'done' | 'failed';
+      attempts: number;
+      started: string | null;
+      finished: string | null;
+      error: string | null;
+    }
+  >;
+}
+
+/** normalize-design's record of one screen (D34). */
+export interface DesignNormalize {
+  screen: string;
+  source: 'stitch' | 'claude-design';
+  /** Repo-relative path of the HTML that was normalized. */
+  source_path: string;
+  source_hash: string;
+  tokens: { path: string; hash: string; provisional: boolean };
+  classes: { from: string; to: string; count: number }[];
+  dropped: string[];
+  removed: string[];
+  unmapped: { what: string; value: string }[];
+  arbitrary: string[];
+  scripts_kept: number;
+}
+
+export type ConventionValue = 'yes' | 'no' | 'mixed' | 'unknown';
+
+export interface ConventionEvidence {
+  file: string;
+  line: number;
+  snippet: string;
+}
+
+export interface ConventionRule {
+  rule: string;
+  value: ConventionValue;
+  yes: number;
+  no: number;
+  evidence: ConventionEvidence[];
+}
+
+/** The existing frontend's own conventions, detected from its source (D28). */
+export interface Conventions {
+  repo: string;
+  snapshot: string;
+  commit: string;
+  framework: {
+    name: 'angular' | 'react' | 'next' | 'vue' | 'svelte' | 'astro' | 'unknown';
+    version: string | null;
+    evidence: ConventionEvidence[];
+  };
+  language: 'typescript' | 'javascript';
+  packages: Record<
+    'state' | 'styling' | 'ui' | 'tests' | 'lint' | 'http',
+    string[]
+  >;
+  dependencies: string[];
+  styling: {
+    language: 'css' | 'scss' | 'sass' | 'less' | null;
+    tailwind: string | null;
+  };
+  rules: ConventionRule[];
+  layout: {
+    app_dir: string | null;
+    chat_dir: string;
+    mount: string | null;
+    config: string | null;
+    environments: string[];
+  };
+  notes: string[];
+}
+
+/** The Phase 6 draft pull request in the frontend repo. */
+export interface ChatPullRequest {
+  repo: string;
+  base: string;
+  base_commit: string;
+  branch: string;
+  commit: string;
+  url: string | null;
+  draft: true;
+  conventions_hash: string;
+  files: string[];
+  model: string;
+  created: string;
+}
+
+export interface JobInputs {
+  snapshot: string;
+  /** Accepted roadmap items that shape the jobs; nothing else from the roadmap counts. */
+  roadmap: {
+    retired_capabilities: string[];
+    retired_endpoints: string[];
+    merges: { item: string; capabilities: string[]; scenarios: string[] }[];
+  };
+  capabilities: {
+    key: string;
+    name: string | null;
+    area: string | null;
+    roles: string[];
+    /** True when an endpoint of the capability needs no role. */
+    open: boolean;
+    endpoints: {
+      id: string;
+      call: string;
+      entry_class: string;
+      screens: string[];
+    }[];
+    screens: string[];
+    scenarios: { id: string; title: string; status: string | null }[];
+    tickets: string[];
+    clients: string[];
+  }[];
+  excluded: { capability: string; why: string }[];
+}
+
+/** Use cases and user jobs (Phase 6), written by the job-analyst role. */
+export interface Jobs {
+  snapshot: string;
+  jobs: {
+    key: string;
+    title: string;
+    role: string;
+    goal: string;
+    capabilities: string[];
+    use_cases: {
+      key: string;
+      title: string;
+      scenarios: string[];
+      quotes: Quote[];
+    }[];
+    quotes: Quote[];
+  }[];
+  set_aside: { capability: string; why: string }[];
+  model: string;
 }

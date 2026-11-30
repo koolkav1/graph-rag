@@ -57,6 +57,23 @@ function fuse(vector: Hit[], text: Hit[]): Fused[] {
   );
 }
 
+const routeSegments = (p: string) =>
+  p
+    .replace(/^\/+|\/+$/g, '')
+    .split('/')
+    .filter(Boolean);
+
+/** A concrete path fits a route when every literal segment agrees; ":x" takes any one segment, "**" the rest. */
+export function routeFits(route: string[], path: string[]): boolean {
+  for (let i = 0; i < route.length; i++) {
+    if (route[i] === '**') return true;
+    if (i >= path.length) return false;
+    if (route[i].startsWith(':') || route[i] === path[i]) continue;
+    return false;
+  }
+  return route.length === path.length;
+}
+
 export class Retriever {
   readonly audience: Audience;
   private readonly store: GraphStore;
@@ -644,6 +661,51 @@ export class Retriever {
           }))
         : [],
       weak: !hits.length || best < this.minScore,
+    };
+  }
+
+  /**
+   * What the product does on one screen: the scenarios shown on every route
+   * the path fits. The path may be concrete ("/invoices/42/credit") or a
+   * route pattern ("invoices/:id/credit"). The chat panel's "what does this
+   * screen do?"; in client mode the projection decides what is visible.
+   */
+  async screen(path: string, snapshot?: string) {
+    const s = await this.snapshot(snapshot);
+    const want = routeSegments(path.split(/[?#]/)[0]);
+    const routes = (await this.store.find('Route'))
+      .filter((r) => routeFits(routeSegments(String(r.props.path)), want))
+      .sort((a, b) => (a.key < b.key ? -1 : 1));
+    const scenarios = new Map<
+      string,
+      {
+        scenario_id: string;
+        title: string;
+        status: 'observed' | 'intended';
+        capability: string | null;
+        steps: string[];
+      }
+    >();
+    for (const r of routes)
+      for (const v of await this.in('Route', r.key, 'ON_SCREEN')) {
+        if (!v.node.units.includes(s)) continue;
+        const id = String(v.node.props.scenario_id);
+        if (!scenarios.has(id))
+          scenarios.set(id, {
+            scenario_id: id,
+            title: String(v.node.props.title),
+            status: str(v.node.props.status) as 'observed' | 'intended',
+            capability: str(v.node.props.capability),
+            steps: strs(v.node.props.steps),
+          });
+      }
+    return {
+      snapshot: s,
+      route: want.join('/'),
+      routes: [...new Set(routes.map((r) => String(r.props.path)))],
+      scenarios: [...scenarios.values()].sort((a, b) =>
+        a.scenario_id < b.scenario_id ? -1 : 1,
+      ),
     };
   }
 

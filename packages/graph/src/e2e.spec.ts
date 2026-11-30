@@ -1,13 +1,18 @@
-// End to end, Phases 3 and 4, over the invented invoicing example: the
+// End to end, Phases 3 to 6, over the invented invoicing example: the
 // kit-tools pipeline up to the end of Phase 2, then the graph load, MCP tools
-// (internal and client), triage, the HTTP server with OIDC, and the triage
-// evaluation against Jira history. Recorded judgements stand in for the model
+// (internal and client), triage, the HTTP server with OIDC, the triage
+// evaluation against Jira history, the gap analysis and roadmap, the chat
+// design (Stitch stood in by recorded screens), the chat panel's draft pull
+// request and the user jobs. Recorded judgements stand in for the model
 // and a hashing embedder for the embedding model (D38); the store is the
 // in-memory one. neo4j.spec.ts runs the store contract against a real Neo4j.
 
 import {
   cpSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -42,6 +47,7 @@ import { loadProjection } from './projection.js';
 import { approvedRoadmap, Paths } from '@graph-rag-kit/tools/lib';
 import type { ChatModel } from './providers.js';
 import { createHttpServer, retrieverFor, type ServeDeps } from './server.js';
+import type { StitchApi } from './stitch.js';
 
 const work = mkdtempSync(join(tmpdir(), 'kit-graph-e2e-'));
 const caps = join(work, 'capabilities');
@@ -1002,5 +1008,691 @@ describe('Phase 5: gap analysis and roadmap', () => {
       'decisions on RM-0001 are set in a pull request that also changes the roadmap',
     );
     git('reset', '-q', '--hard', 'HEAD~1');
+  });
+});
+
+describe('Phase 5.5: the chat design', () => {
+  const RECORDED55 = join(EXAMPLE, 'recorded', 'redesign', 'chat');
+  const git = (...args: string[]) => exampleGit(caps, args);
+  const brief = () => readJson('redesign/chat/brief.json');
+  const writeCaps = (rel: string, data: unknown) =>
+    writeFileSync(join(caps, rel), JSON.stringify(data, null, 2) + '\n');
+
+  /** Stitch, stood in by the recorded screens; the first call drops and one is rate limited. */
+  function fakeStitch() {
+    const calls: { prompt: string; device: string }[] = [];
+    const ids: string[] = [];
+    const byId = new Map<string, string>();
+    let dropped = false;
+    let limited = false;
+    const keyOf = (prompt: string) =>
+      brief().screens.find((s: { prompt: string }) =>
+        prompt.startsWith(s.prompt),
+      ).key as string;
+    const api: StitchApi & { calls: typeof calls; systems: string[] } = {
+      calls,
+      systems: [],
+      createProject: async () => 'project-1',
+      createDesignSystem: async (_p, input) => {
+        api.systems.push(input.styleGuidelines);
+        return 'ds-1';
+      },
+      async generate(_p, prompt, o) {
+        calls.push({ prompt, device: o.device });
+        const key = keyOf(prompt);
+        const id = `screen-${key}`;
+        if (!dropped) {
+          // The connection drops, but Stitch finishes the screen anyway.
+          dropped = true;
+          ids.push(id);
+          byId.set(id, key);
+          throw Object.assign(new Error('Connection closed'), {
+            code: 'NETWORK_ERROR',
+          });
+        }
+        if (key === 'chat-error' && !limited) {
+          limited = true;
+          throw Object.assign(new Error('Quota'), { code: 'RATE_LIMITED' });
+        }
+        ids.push(id);
+        byId.set(id, key);
+        return { screenId: id, htmlUrl: `html:${key}`, imageUrl: `png:${key}` };
+      },
+      screenIds: async () => [...ids],
+      screen: async (_p, id) => ({
+        screenId: id,
+        htmlUrl: `html:${byId.get(id)}`,
+        imageUrl: `png:${byId.get(id)}`,
+      }),
+      download: async (url) => {
+        const [kind, key] = url.split(':');
+        return readFileSync(
+          join(
+            RECORDED55,
+            'stitch',
+            key,
+            kind === 'html' ? 'source.html' : 'screenshot.png',
+          ),
+        );
+      },
+      close: async () => undefined,
+    };
+    return api;
+  }
+  const stitchDeps = (api: StitchApi) => ({
+    store,
+    embedder,
+    chat: null,
+    stitch: api,
+    sleep: async () => undefined,
+  });
+  async function runStitch(api: StitchApi, ...args: string[]) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await graph(
+      ['stitch', ...args, '--root', caps],
+      graphEnv,
+      { out: (l: string) => out.push(l), err: (l: string) => err.push(l) },
+      stitchDeps(api),
+    );
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  }
+
+  it('is named by status once every retire and merge item is decided', async () => {
+    const out = await ok(runTools('status'));
+    expect(out).toContain('Phase 5 complete');
+    expect(out).toContain('next (agent): Follow prompts/phase55-design.md');
+  });
+
+  it('needs a design tool before it starts', async () => {
+    const r = await runTools('preflight', '--phase', 'design');
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      'FAIL  stitch: set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT)',
+    );
+    expect(r.out).toContain(
+      'ok    roadmap: every retire and merge item decided',
+    );
+    expect(r.out).toContain('warn  tokens: no inputs/design/tokens.json');
+  });
+
+  it('turns the company tokens into the theme and DESIGN.md', async () => {
+    mkdirSync(join(caps, 'inputs', 'design'), { recursive: true });
+    cpSync(
+      join(EXAMPLE, 'design', 'tokens.json'),
+      join(caps, 'inputs', 'design', 'tokens.json'),
+    );
+    expect(await ok(runTools('design-theme'))).toContain(
+      'wrote redesign/theme.css and redesign/DESIGN.md from inputs/design/tokens.json: 15 tokens',
+    );
+    expect(readFileSync(join(caps, 'redesign', 'theme.css'), 'utf8')).toContain(
+      '--color-status-bug: #b91c1c;',
+    );
+    expect(await ok(runTools('design-theme', '--check'))).toContain('ok');
+    writeFileSync(join(caps, 'redesign', 'DESIGN.md'), 'edited\n');
+    const r = await runTools('design-theme', '--check');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      'redesign/DESIGN.md differs from inputs/design/tokens.json',
+    );
+    await ok(runTools('design-theme'));
+  });
+
+  it('checks the brief: every state and outcome, real fields, quotes found, nothing internal for clients', async () => {
+    mkdirSync(join(caps, 'redesign', 'chat'), { recursive: true });
+    cpSync(
+      join(RECORDED55, 'brief.json'),
+      join(caps, 'redesign', 'chat', 'brief.json'),
+    );
+    expect(await ok(runTools('check-brief'))).toContain('check-brief: ok');
+
+    const b = brief();
+    const good = JSON.stringify(b);
+    b.screens = b.screens.filter(
+      (s: { key: string }) => s.key !== 'chat-result-regression',
+    );
+    const open = b.screens.find((s: { key: string }) => s.key === 'chat-open');
+    open.examples[0].quote = 'Issue a refund against a paid invoice';
+    const answer = b.screens.find(
+      (s: { key: string }) => s.key === 'chat-screen-answer',
+    );
+    answer.shows.push('similar_tickets', 'price');
+    answer.examples.push({
+      source: 'INV-3',
+      quote: 'Credit notes for paid invoices',
+    });
+    writeCaps('redesign/chat/brief.json', b);
+    const r = await runTools('check-brief');
+    expect(r.code).toBe(1);
+    for (const p of [
+      'screen "chat-open": "Issue a refund against a paid invoice" is not in scenario invoicing.credit-notes.b7cc',
+      'screen "chat-screen-answer": a client sees this state, but "similar_tickets" is internal only',
+      'screen "chat-screen-answer": shows "price", which no answer of the triage service has',
+      'screen "chat-screen-answer": a client sees this state, so its examples quote scenarios, not ticket INV-3',
+      'no result state for "regression" for the internal audience',
+      'no result state for "regression" for the client audience',
+    ])
+      expect(r.err).toContain(p);
+    writeFileSync(
+      join(caps, 'redesign', 'chat', 'brief.json'),
+      JSON.stringify(JSON.parse(good), null, 2) + '\n',
+    );
+  });
+
+  it('runs Stitch with polling and retries, then resumes without generating anything twice', async () => {
+    const api = fakeStitch();
+    const r = await runStitch(api, '--max-wait', '60', '--poll', '1');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('stitch: 12 generated, 0 already done, 0 failed');
+    expect(r.err).toContain(
+      'chat-closed: attempt 1: dropped: Connection closed',
+    );
+    expect(r.err).toContain('chat-error: attempt 1: rate: Quota');
+    // The design system and every prompt carry DESIGN.md.
+    expect(api.systems[0]).toContain('## 2. Color Palette & Roles');
+    expect(api.calls[0].prompt).toContain('Follow this design system exactly');
+    const record = readJson('redesign/chat/stitch.json');
+    expect(record.project_id).toBe('project-1');
+    expect(record.design_system.id).toBe('ds-1');
+    expect(record.screens['chat-closed']).toMatchObject({
+      status: 'done',
+      screen_id: 'screen-chat-closed',
+      attempts: 1,
+    });
+    expect(record.screens['chat-error'].attempts).toBe(2);
+    expect(
+      existsSync(
+        join(
+          caps,
+          'redesign',
+          'chat',
+          'designs',
+          'chat-open',
+          'screenshot.png',
+        ),
+      ),
+    ).toBe(true);
+
+    const again = fakeStitch();
+    const r2 = await runStitch(again);
+    expect(r2.out).toContain('stitch: 0 generated, 12 already done, 0 failed');
+    expect(again.calls).toEqual([]);
+  });
+
+  it('stops at once on a sign-in error and records the failure', async () => {
+    const api = fakeStitch();
+    api.generate = async () => {
+      throw Object.assign(new Error('bad key'), { code: 'AUTH_FAILED' });
+    };
+    const b = brief();
+    b.screens[0].prompt += ' Slightly larger.';
+    writeCaps('redesign/chat/brief.json', b);
+    const kept = readFileSync(join(caps, 'redesign', 'chat', 'brief.json'));
+    const r = await runStitch(api, '--screens', 'chat-closed');
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('1 failed (chat-closed)');
+    expect(
+      readJson('redesign/chat/stitch.json').screens['chat-closed'],
+    ).toMatchObject({
+      status: 'failed',
+      attempts: 1,
+      error: 'bad key',
+    });
+    writeFileSync(join(caps, 'redesign', 'chat', 'brief.json'), kept);
+    // A rerun with the brief as it was generates that one screen again.
+    expect(
+      (await runStitch(fakeStitch(), '--screens', 'chat-closed')).out,
+    ).toContain('stitch: 1 generated, 0 already done, 0 failed');
+  });
+
+  it('normalizes every design onto the tokens; a Claude Design export takes the place of Stitch', async () => {
+    // A person exported one state from Claude Design by hand (D35).
+    const exported = join(
+      caps,
+      'redesign',
+      'inputs',
+      'claude-design',
+      'chat-error',
+    );
+    mkdirSync(exported, { recursive: true });
+    writeFileSync(
+      join(exported, 'index.html'),
+      '<!doctype html><html><head><title>Error</title></head><body class="bg-surface-page font-body"><p class="text-status-bug" style="border-color: #e2e8f0">The assistant could not be reached right now.</p></body></html>\n',
+    );
+    const out = await ok(runTools('normalize-design'));
+    expect(out).toContain('chat-error (claude-design): 0 classes renamed');
+    expect(out).toContain('normalize-design: 12 screens normalized');
+    const record = readJson(
+      'redesign/chat/designs/chat-result-bug/normalize.json',
+    );
+    expect(record).toMatchObject({
+      source: 'stitch',
+      tokens: { path: 'inputs/design/tokens.json', provisional: false },
+      unmapped: [],
+      arbitrary: ['max-w-[420px]'],
+    });
+    const error = readFileSync(
+      join(
+        caps,
+        'redesign',
+        'chat',
+        'designs',
+        'chat-error',
+        'normalized.html',
+      ),
+      'utf8',
+    );
+    expect(error).toContain('style="border-color: var(--color-border-subtle)"');
+    expect(await ok(runTools('normalize-design', '--check'))).toContain('ok');
+
+    const path = join(
+      caps,
+      'redesign',
+      'chat',
+      'designs',
+      'chat-open',
+      'normalized.html',
+    );
+    const kept = readFileSync(path, 'utf8');
+    writeFileSync(path, kept.replace('bg-brand-primary', 'bg-[#1d4ed8]'));
+    const r = await runTools('normalize-design', '--check');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      'redesign/chat/designs/chat-open/normalized.html differs',
+    );
+    writeFileSync(path, kept);
+  });
+
+  it('passes ci, and status moves on to the chat panel', async () => {
+    expect(await ok(runTools('validate'))).toContain('ok');
+    expect(await ok(runTools('ci'))).toContain('ci: all gates passed');
+    const out = await ok(runTools('status'));
+    expect(out).toContain(
+      'Phase 5.5 complete: chat designs normalized; Phase 6: chat panel',
+    );
+    expect(out).toContain('next (agent): Follow prompts/phase6-chat.md');
+    expect(out).toContain(
+      'prompts/phase6-jobs.md (use cases and user jobs) can run alongside',
+    );
+    git('add', '-A');
+    git('commit', '-q', '-m', 'Phase 5.5: chat designs');
+  });
+});
+
+describe('Phase 6: the chat panel in the existing frontend', () => {
+  const PANEL = join(EXAMPLE, 'recorded', 'redesign', 'chat', 'panel');
+  const frontend = join(work, 'invoicing-frontend');
+  const origin = join(work, 'frontend-origin.git');
+  const ghLog = join(work, 'gh-args.json');
+  const fakeGh = join(work, 'fake-gh.mjs');
+  const env = () => ({
+    ...graphEnv,
+    KIT_GH: fakeGh,
+    GIT_AUTHOR_NAME: 'Kit Agent',
+    GIT_AUTHOR_EMAIL: 'agent@example.com',
+    GIT_COMMITTER_NAME: 'Kit Agent',
+    GIT_COMMITTER_EMAIL: 'agent@example.com',
+  });
+  async function tools6(...args: string[]) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await tools([...args, '--root', caps], env(), {
+      out: (l: string) => out.push(l),
+      err: (l: string) => err.push(l),
+    });
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  }
+  const copyPanel = (dir: string) => cpSync(PANEL, dir, { recursive: true });
+
+  beforeAll(() => {
+    // The frontend's remote, where the one branch goes; and a stand-in for gh.
+    exampleGit(work, ['init', '-q', '--bare', origin]);
+    exampleGit(frontend, ['remote', 'add', 'origin', origin]);
+    writeFileSync(
+      fakeGh,
+      `#!/usr/bin/env node\nimport { readFileSync, writeFileSync } from 'node:fs';\nconst args = process.argv.slice(2);\nif (args[0] === 'auth') process.exit(0);\nconst body = readFileSync(args[args.indexOf('--body-file') + 1], 'utf8');\nwriteFileSync(${JSON.stringify(ghLog)}, JSON.stringify({ args, body }));\nconsole.log('https://github.com/example-org/invoicing-frontend/pull/12');\n`,
+      { mode: 0o755 },
+    );
+  });
+
+  it("records the existing app's conventions from its source before any code is written", async () => {
+    const out = await ok(tools6('detect-conventions'));
+    expect(out).toContain('invoicing-frontend at');
+    const c = readJson('redesign/conventions/invoicing-frontend.json');
+    expect(c.framework).toMatchObject({ name: 'angular', version: '21' });
+    expect(c.framework.evidence[0]).toMatchObject({
+      file: 'package.json',
+      snippet: '    "@angular/core": "^21.0.0",',
+    });
+    expect(c.styling).toEqual({ language: 'css', tailwind: null });
+    expect(c.packages.state).toEqual([]);
+    expect(
+      Object.fromEntries(
+        c.rules.map((r: { rule: string; value: string }) => [r.rule, r.value]),
+      ),
+    ).toEqual({
+      'standalone-components': 'yes',
+      'signal-inputs': 'yes',
+      'control-flow-blocks': 'unknown',
+      'inject-function': 'yes',
+      'on-push': 'mixed',
+      'component-file-suffix': 'yes',
+    });
+    expect(c.layout).toEqual({
+      app_dir: 'src/app',
+      chat_dir: 'src/app/chat',
+      mount: 'src/app/app.component.ts',
+      config: 'src/app/app.config.ts',
+      environments: ['src/environments/environment.ts'],
+    });
+    expect(await ok(tools6('detect-conventions', '--check'))).toContain('ok');
+  });
+
+  it('passes preflight with the target branch, the designs and gh', async () => {
+    const r = await tools6('preflight', '--phase', 'chat');
+    expect(r.out).toContain('ok    target branch: main at');
+    expect(r.out).toContain('ok    chat designs: 12 normalized');
+    expect(r.out).toContain('ok    gh: signed in');
+    // Every check passes but the Node version on runtimes older than 24.
+    expect(
+      r.out
+        .split('\n')
+        .filter((l) => l.startsWith('FAIL') && !l.startsWith('FAIL  node')),
+    ).toEqual([]);
+  });
+
+  it("checks the panel: only allowed files, the client untouched, the app's conventions followed", async () => {
+    const dir = (await ok(tools6('chat-scaffold'))).trim();
+    expect(
+      readFileSync(join(dir, 'src/app/chat/chat-client.ts'), 'utf8'),
+    ).toContain("The graph-rag kit's chat client");
+    const empty = await tools6('check-chat', '--work', dir);
+    expect(empty.code).toBe(1);
+    expect(empty.err).toContain('no panel under src/app/chat/');
+    expect(empty.err).toContain('the panel is not wired in');
+
+    copyPanel(dir);
+    const ts = join(dir, 'src/app/chat/chat-panel.component.ts');
+    const good = readFileSync(ts, 'utf8');
+    writeFileSync(
+      ts,
+      good
+        .replace(
+          "import { Router } from '@angular/router';",
+          "import { Router } from '@angular/router';\nimport { marked } from 'marked';",
+        )
+        .replace(
+          'readonly open = signal(false);',
+          '@Input() title = "";\n  readonly open = signal(false);\n  private x: any;',
+        ),
+    );
+    writeFileSync(join(dir, 'src/app/chat/chat-client.ts'), '// mine\n');
+    writeFileSync(join(dir, 'package.json'), '{}\n');
+    writeFileSync(join(dir, 'src/main.ts'), '// changed\n');
+    const bad = await tools6('check-chat', '--work', dir);
+    expect(bad.code).toBe(1);
+    for (const p of [
+      'package.json: changed; the panel adds no dependencies',
+      'src/main.ts: changed; only src/app/app.component.ts, src/app/app.config.ts, src/environments/environment.ts may change',
+      "src/app/chat/chat-client.ts differs from the kit's; never edit it",
+      'src/app/chat/chat-panel.component.ts: uses `any`',
+      'src/app/chat/chat-panel.component.ts: uses @Input/@Output; the app uses signal inputs',
+      'src/app/chat/chat-panel.component.ts: imports marked, which is not a dependency of the app',
+    ])
+      expect(bad.err).toContain(p);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('opens one draft pull request against the configured branch, with the disclaimer', async () => {
+    const dir = (await ok(tools6('chat-scaffold'))).trim();
+    copyPanel(dir);
+    expect(await ok(tools6('check-chat', '--work', dir))).toContain(
+      'check-chat: ok',
+    );
+    expect(
+      await ok(
+        tools6(
+          'chat-pr',
+          '--work',
+          dir,
+          '--model',
+          'recorded-chat-panel-builder',
+        ),
+      ),
+    ).toContain(
+      'draft pull request: https://github.com/example-org/invoicing-frontend/pull/12',
+    );
+    const pr = readJson('redesign/chat/pull-request.json');
+    expect(pr).toMatchObject({
+      repo: 'invoicing-frontend',
+      base: 'main',
+      branch: 'kit/chat-panel-1.1',
+      draft: true,
+      url: 'https://github.com/example-org/invoicing-frontend/pull/12',
+      files: [
+        'src/app/app.component.ts',
+        'src/app/chat/chat-client.ts',
+        'src/app/chat/chat-panel.component.css',
+        'src/app/chat/chat-panel.component.html',
+        'src/app/chat/chat-panel.component.ts',
+        'src/environments/environment.ts',
+      ],
+    });
+    // One branch on the remote, holding the panel; nothing else changed there.
+    expect(exampleGit(origin, ['branch', '--list'])).toBe('kit/chat-panel-1.1');
+    expect(
+      exampleGit(origin, ['log', '-1', '--format=%s', 'kit/chat-panel-1.1']),
+    ).toBe('Add the chat panel (graph-rag kit, Phase 6)');
+    const gh = JSON.parse(readFileSync(ghLog, 'utf8'));
+    expect(gh.args).toEqual(
+      expect.arrayContaining([
+        'pr',
+        'create',
+        '--draft',
+        '--base',
+        'main',
+        '--repo',
+        'example-org/invoicing-frontend',
+      ]),
+    );
+    expect(gh.body).toContain(
+      'Stitch can hallucinate, and these designs will not be perfect',
+    );
+    expect(gh.body).toContain('signal-inputs: yes');
+    // The source checkout itself is untouched.
+    expect(exampleGit(frontend, ['status', '--porcelain'])).toBe('');
+    rmSync(dir, { recursive: true, force: true });
+    const out = await ok(runTools('status'));
+    expect(out).toContain('Phase 6: use cases and user jobs');
+    expect(out).toContain('next (agent): Follow prompts/phase6-jobs.md');
+  });
+
+  it('serves "what does this screen do?" to allowed browser origins, through the projection for clients', async () => {
+    const principal = { subject: 'u', tenant: 'tenant-b', roles: ['staff'] };
+    const listen = async (deps: ServeDeps) => {
+      const server = createHttpServer(
+        deps,
+        async () => principal,
+        () => undefined,
+      );
+      await new Promise<void>((r) => server.listen(0, r));
+      return {
+        server,
+        base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      };
+    };
+    const { server, base } = await listen(
+      serveDeps({ allowedOrigins: ['https://app.example.com'] }),
+    );
+    try {
+      const res = await fetch(`${base}/screen?route=/invoices/42/credit`, {
+        headers: {
+          origin: 'https://app.example.com',
+          authorization: 'Bearer x',
+        },
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('access-control-allow-origin')).toBe(
+        'https://app.example.com',
+      );
+      const body = (await res.json()) as {
+        route: string;
+        routes: string[];
+        scenarios: { title: string }[];
+      };
+      expect(body.route).toBe('invoices/42/credit');
+      expect(body.routes).toEqual(['invoices/:id/credit']);
+      expect(body.scenarios.map((s: { title: string }) => s.title)).toEqual([
+        'Reject a credit note larger than the invoice total',
+        'Reject a credit note for an unpaid invoice',
+        'Issue a credit note against a paid invoice',
+      ]);
+      const pre = await fetch(`${base}/triage`, {
+        method: 'OPTIONS',
+        headers: { origin: 'https://evil.example.com' },
+      });
+      expect(pre.status).toBe(403);
+      expect(pre.headers.get('access-control-allow-origin')).toBeNull();
+      const ok204 = await fetch(`${base}/triage`, {
+        method: 'OPTIONS',
+        headers: { origin: 'https://app.example.com' },
+      });
+      expect(ok204.status).toBe(204);
+      expect(ok204.headers.get('access-control-allow-headers')).toContain(
+        'authorization',
+      );
+    } finally {
+      server.close();
+    }
+    // A client sees the screen through the projection: no ids beyond its own.
+    const client = await listen(
+      serveDeps({
+        audience: 'client',
+        projection: loadProjection(new Paths(caps)),
+      }),
+    );
+    try {
+      const body = (await (
+        await fetch(`${client.base}/screen?route=invoices/:id/credit`, {
+          headers: { authorization: 'Bearer x' },
+        })
+      ).json()) as { scenarios: unknown[] };
+      expect(body.scenarios).toHaveLength(3);
+      expect(JSON.stringify(body)).not.toMatch(/INV-|EP-0|Client [ABC]/);
+    } finally {
+      client.server.close();
+    }
+  });
+});
+
+describe('Phase 6: use cases and user jobs', () => {
+  const RECORDED6 = join(EXAMPLE, 'recorded', 'redesign', 'jobs');
+  const git = (...args: string[]) => exampleGit(caps, args);
+  const writeCaps = (rel: string, data: unknown) =>
+    writeFileSync(join(caps, rel), JSON.stringify(data, null, 2) + '\n');
+
+  it("gathers each capability's facts by script, shaped only by accepted roadmap items", async () => {
+    expect(await ok(runTools('job-inputs'))).toContain(
+      '3 capabilities for the job-analyst; 0 left out by accepted retire items; 0 accepted merges',
+    );
+    const inputs = readJson('redesign/jobs/inputs.json');
+    expect(
+      inputs.capabilities.map(
+        (c: { key: string; roles: string[]; open: boolean }) => [
+          c.key,
+          c.roles,
+          c.open,
+        ],
+      ),
+    ).toEqual([
+      ['invoicing.credit-notes', ['Finance.Write'], false],
+      ['invoicing.invoices', [], true],
+      ['invoicing.locking', ['Finance.Admin'], false],
+    ]);
+    expect(inputs.capabilities[0].screens).toEqual(['invoices/:id/credit']);
+    expect(inputs.capabilities[2].tickets).toEqual([
+      'INV-11',
+      'INV-12',
+      'INV-16',
+      'INV-7',
+    ]);
+  });
+
+  it("checks the job-analyst's jobs: real roles and scenarios, quotes found, every capability placed", async () => {
+    cpSync(
+      join(RECORDED6, 'jobs.json'),
+      join(caps, 'redesign', 'jobs', 'jobs.json'),
+    );
+    expect(await ok(runTools('check-jobs'))).toContain('check-jobs: ok');
+    const jobs = readJson('redesign/jobs/jobs.json');
+    const good = JSON.stringify(jobs);
+    jobs.jobs[0].role = 'Finance.Admin';
+    jobs.jobs[0].use_cases[1].quotes[0].quote = 'Issue a refund';
+    jobs.jobs[0].use_cases[1].scenarios.push('invoicing.locking.c23d');
+    jobs.jobs.pop();
+    writeCaps('redesign/jobs/jobs.json', jobs);
+    const r = await runTools('check-jobs');
+    expect(r.code).toBe(1);
+    for (const p of [
+      'job "resolve-a-billing-query": role "Finance.Admin" is not a role of its capabilities\' endpoints (Finance.Write',
+      'use case "credit-a-paid-invoice": "Issue a refund" is not in scenario invoicing.credit-notes.b7cc',
+      'use case "credit-a-paid-invoice": scenario invoicing.locking.c23d is not in the job\'s capabilities',
+      'invoicing.locking is neither in a job nor set aside with a reason',
+    ])
+      expect(r.err).toContain(p);
+    writeFileSync(
+      join(caps, 'redesign', 'jobs', 'jobs.json'),
+      JSON.stringify(JSON.parse(good), null, 2) + '\n',
+    );
+  });
+
+  it('drops what a person accepted to retire, and nothing a person did not accept', async () => {
+    git('add', '-A');
+    git('commit', '-q', '-m', 'Phase 6: chat panel and user jobs');
+    // RM-0004 (retire the lock endpoint) was rejected, so locking stays in.
+    const before = readJson('redesign/jobs/inputs.json');
+    expect(before.excluded).toEqual([]);
+    // A person accepts it in a pull request of their own.
+    const roadmap = readJson('roadmap/roadmap.json');
+    const rm4 = roadmap.items.find((i: { id: string }) => i.id === 'RM-0004');
+    Object.assign(rm4.decision, {
+      verdict: 'accept',
+      by: 'pat-doe',
+      date: '2026-04-05',
+      note: null,
+      evidence_hash: rm4.evidence_hash,
+    });
+    writeCaps('roadmap/roadmap.json', roadmap);
+    const r = await runTools('check-jobs');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      'redesign/jobs/inputs.json differs from what job-inputs gives now',
+    );
+    expect(r.err).toContain(
+      'job "close-the-month": invoicing.locking is left out: every endpoint is retired by RM-0004, accepted on the roadmap',
+    );
+    expect(await ok(runTools('status'))).toContain(
+      'Phase 6: the user jobs are behind the roadmap or the signals',
+    );
+    git('checkout', '-q', '--', 'roadmap/roadmap.json');
+  });
+
+  it('passes ci, and then a person reviews the draft pull request and the jobs', async () => {
+    expect(await ok(runTools('ci'))).toContain('ci: all gates passed');
+    const out = await ok(runTools('status'));
+    expect(out).toContain(
+      'Phase 6 complete: chat panel draft pull request opened, use cases and user jobs proposed',
+    );
+    expect(out).toContain(
+      'next (person): Review the chat panel draft pull request https://github.com/example-org/invoicing-frontend/pull/12',
+    );
+    expect(readdirSync(join(caps, 'redesign')).sort()).toEqual([
+      'DESIGN.md',
+      'chat',
+      'conventions',
+      'inputs',
+      'jobs',
+      'theme.css',
+    ]);
   });
 });

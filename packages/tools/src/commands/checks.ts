@@ -83,6 +83,13 @@ export function schemaFor(
     [/^roadmap\/proposals\.json$/, 'roadmap-proposals'],
     [/^roadmap\/roadmap\.json$/, 'roadmap'],
     [/^inputs\/traffic\.json$/, 'traffic'],
+    [/^redesign\/[^/]+\/brief\.json$/, 'design-brief'],
+    [/^redesign\/[^/]+\/stitch\.json$/, 'stitch-project'],
+    [/^redesign\/[^/]+\/designs\/[^/]+\/normalize\.json$/, 'design-normalize'],
+    [/^redesign\/conventions\/[^/]+\.json$/, 'conventions'],
+    [/^redesign\/chat\/pull-request\.json$/, 'chat-pull-request'],
+    [/^redesign\/jobs\/inputs\.json$/, 'job-inputs'],
+    [/^redesign\/jobs\/jobs\.json$/, 'jobs'],
   ];
   for (const [re, schema, yaml] of rules)
     if (re.test(path)) return { schema, yaml: !!yaml };

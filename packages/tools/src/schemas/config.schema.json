@@ -146,6 +146,23 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 50
+    },
+    "chat": {
+      "type": "object",
+      "description": "Phase 6: the frontend repo the chat panel goes into, and the branch its draft pull request targets (D28).",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Repo id of the frontend."
+        },
+        "targetBranch": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": ["repo", "targetBranch"]
     }
   },
   "additionalProperties": false,

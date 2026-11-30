@@ -45,6 +45,19 @@ tickets closed with no code, and where a ticket and the code disagree.
    every quote, and `roadmap/roadmap.json` holds each item with a person's
    decision. Nothing downstream retires or merges anything a person has not
    accepted.
+8. Google Stitch (or a person with Claude Design) draws a chat panel for the
+   existing app from a brief whose examples are quoted from the scenarios;
+   `kit-tools normalize-design` maps every design onto the company theme
+   tokens and fails any value it cannot map.
+9. The panel is built into a clone of the frontend in that app's own
+   conventions, checked by `kit-tools check-chat`, and offered as one draft
+   pull request that a person merges. It asks the triage service what a
+   screen does and sends problem reports to it. Separately, an agent groups
+   the capabilities into user jobs per role, with quoted evidence a script
+   re-checks.
+
+AI design tools can hallucinate: the chat designs are a starting point for
+how the panel could look, not a specification.
 
 ## Run it
 
@@ -68,3 +81,13 @@ tickets closed with no code, and where a ticket and the code disagree.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
   endpoints in use are never offered for retirement.
+- Before Phase 5.5: put the company theme in `inputs/design/tokens.json`
+  (W3C Design Tokens JSON; a token's dark value goes in
+  `$extensions.mode.dark`), or accept a provisional theme taken from the
+  design tool. Set `STITCH_API_KEY` for the agent, or export each screen
+  from Claude Design into `redesign/inputs/claude-design/<state>/` yourself.
+- Before Phase 6: set `chat.targetBranch` in `capabilities.config.yaml` (the
+  frontend branch the draft pull request targets), and give the agent `gh`
+  signed in with a token that may push one branch to the frontend repo. To
+  use the panel, the triage service needs `CHAT_ALLOWED_ORIGINS` (the app's
+  origin) and must accept the app's sign-in.

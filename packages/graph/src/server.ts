@@ -4,7 +4,11 @@
 //
 //   POST /mcp      MCP over streamable HTTP (stateless)
 //   POST /triage   {"report": "...", "snapshot": "1.1"?} -> triage result
+//   GET  /screen   ?route=/invoices/42/credit[&snapshot=1.1] -> what the screen does
 //   GET  /healthz  liveness, no sign-in
+//
+// Browsers (the Phase 6 chat panel) may call /triage and /screen from the
+// origins in CHAT_ALLOWED_ORIGINS; every other origin gets no CORS headers.
 
 import { randomUUID } from 'node:crypto';
 import {
@@ -35,7 +39,15 @@ export interface ServeDeps {
   reportSink: ReportSink;
   version: string;
   minScore?: number;
+  /** Origins a browser may call /triage and /screen from (CHAT_ALLOWED_ORIGINS). */
+  allowedOrigins?: string[];
 }
+
+export const originsFromEnv = (env: NodeJS.ProcessEnv): string[] =>
+  (env.CHAT_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 
 /** The retriever one caller gets: the client audience only ever sees its tenant's projection. */
 export function retrieverFor(
@@ -125,16 +137,49 @@ export function createHttpServer(
   verify: Verifier,
   log: (line: string) => void = (l) => process.stderr.write(`${l}\n`),
 ): Server {
+  const origins = new Set(deps.allowedOrigins ?? []);
   return createServer(async (req, res) => {
-    const path = new URL(req.url ?? '/', 'http://local').pathname;
+    const url = new URL(req.url ?? '/', 'http://local');
+    const path = url.pathname;
+    const origin = req.headers.origin;
+    const browser = path === '/triage' || path === '/screen';
+    if (browser && origin && origins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
     try {
       if (path === '/healthz' && req.method === 'GET')
         return send(res, 200, { ok: true, audience: deps.audience });
-      if (path !== '/mcp' && path !== '/triage')
+      if (path !== '/mcp' && path !== '/triage' && path !== '/screen')
         return send(res, 404, { error: 'not found' });
+      if (req.method === 'OPTIONS') {
+        if (!browser || !origin || !origins.has(origin))
+          return send(res, 403, { error: 'origin not allowed' });
+        res.writeHead(204, {
+          'Access-Control-Allow-Methods': 'GET, POST',
+          'Access-Control-Allow-Headers': 'authorization, content-type',
+          'Access-Control-Max-Age': '600',
+        });
+        return res.end();
+      }
 
       const principal = await verify(req.headers.authorization);
       const retriever = retrieverFor(deps, principal);
+
+      if (path === '/screen') {
+        if (req.method !== 'GET') return send(res, 405, { error: 'use GET' });
+        const route = url.searchParams.get('route');
+        if (!route?.trim())
+          throw new UserError('"route" must name the path the user is on');
+        return send(
+          res,
+          200,
+          await retriever.screen(
+            route,
+            url.searchParams.get('snapshot') ?? undefined,
+          ),
+        );
+      }
 
       if (path === '/triage') {
         if (req.method !== 'POST') return send(res, 405, { error: 'use POST' });

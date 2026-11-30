@@ -18,7 +18,7 @@
       "default": true
     },
     "design": {
-      "description": "Google Stitch DESIGN.md skills (Phases 5.5 to 7).",
+      "description": "Phases 5.5 and 6: the design brief, chat panel builder and job analyst roles, Tailwind v4 tokens, and Google Stitch's DESIGN.md skills.",
       "default": false
     },
     "framework-angular": {
@@ -297,6 +297,38 @@
         "license": "Apache-2.0",
         "licenseFile": "LICENSE"
       }
+    },
+    {
+      "name": "design-brief",
+      "set": "design",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Writes the Phase 5.5 design brief for the chat panel: one design-tool prompt per panel state, with examples quoted from scenarios and tickets that a script re-checks. Used only by the Phase 5.5 design run."
+      }
+    },
+    {
+      "name": "chat-panel-builder",
+      "set": "design",
+      "mode": "local",
+      "agent": {
+        "tier": "builder",
+        "description": "Builds the chat panel into a clone of the existing frontend in that app's own conventions, from the normalized designs and the kit's chat client; check-chat checks every file. Used only by the Phase 6 chat run."
+      }
+    },
+    {
+      "name": "job-analyst",
+      "set": "design",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Groups capabilities into user jobs per role and writes their use cases, citing scenarios with quotes a script re-checks. Used only by the Phase 6 jobs run."
+      }
+    },
+    {
+      "name": "tailwind-v4-tokens",
+      "set": "design",
+      "mode": "local"
     },
     {
       "name": "design-md",

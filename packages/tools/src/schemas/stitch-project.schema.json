@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/stitch-project.schema.json",
+  "title": "redesign/<subject>/stitch.json",
+  "description": "What kit-graph stitch did: the Stitch project, the design system made from DESIGN.md, and each screen's status, so a rerun resumes. Written by the tool only.",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "design_system": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "design_md_hash": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": ["id", "design_md_hash"]
+        }
+      ]
+    },
+    "screens": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "screen_id": {
+            "type": ["string", "null"]
+          },
+          "prompt_hash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": ["pending", "done", "failed"]
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "started": {
+            "type": ["string", "null"]
+          },
+          "finished": {
+            "type": ["string", "null"]
+          },
+          "error": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "screen_id",
+          "prompt_hash",
+          "status",
+          "attempts",
+          "started",
+          "finished",
+          "error"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["project_id", "title", "design_system", "screens"]
+}

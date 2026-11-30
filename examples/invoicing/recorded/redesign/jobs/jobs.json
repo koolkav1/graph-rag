@@ -1,0 +1,72 @@
+{
+  "snapshot": "1.1",
+  "jobs": [
+    {
+      "key": "resolve-a-billing-query",
+      "title": "Resolve a billing query",
+      "role": "Finance.Write",
+      "goal": "Find the invoice a customer asks about and credit what was charged in error.",
+      "capabilities": ["invoicing.invoices", "invoicing.credit-notes"],
+      "use_cases": [
+        {
+          "key": "find-the-invoice",
+          "title": "Find the invoice the customer means",
+          "scenarios": ["invoicing.invoices.2d9d", "invoicing.invoices.faed"],
+          "quotes": [
+            {
+              "source": "invoicing.invoices.2d9d",
+              "quote": "Look up an existing invoice"
+            }
+          ]
+        },
+        {
+          "key": "credit-a-paid-invoice",
+          "title": "Credit part or all of a paid invoice",
+          "scenarios": [
+            "invoicing.credit-notes.b7cc",
+            "invoicing.credit-notes.394d",
+            "invoicing.credit-notes.1cde"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.credit-notes.b7cc",
+              "quote": "Issue a credit note against a paid invoice"
+            },
+            {
+              "source": "invoicing.credit-notes.1cde",
+              "quote": "Credit note exceeds invoice total"
+            }
+          ]
+        }
+      ],
+      "quotes": [
+        {
+          "source": "INV-14",
+          "quote": "Credit note above the invoice total was accepted"
+        }
+      ]
+    },
+    {
+      "key": "close-the-month",
+      "title": "Close the month",
+      "role": "Finance.Admin",
+      "goal": "Stop invoices of a finished month from changing.",
+      "capabilities": ["invoicing.locking"],
+      "use_cases": [
+        {
+          "key": "lock-invoices",
+          "title": "Lock the month's invoices",
+          "scenarios": ["invoicing.locking.c23d"],
+          "quotes": [
+            { "source": "invoicing.locking.c23d", "quote": "Lock an invoice" }
+          ]
+        }
+      ],
+      "quotes": [
+        { "source": "INV-16", "quote": "Lock invoices only after month end" }
+      ]
+    }
+  ],
+  "set_aside": [],
+  "model": "recorded-job-analyst"
+}

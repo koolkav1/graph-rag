@@ -51,6 +51,11 @@
               "input": "packages/tools/src/schemas",
               "glob": "*.schema.json",
               "output": "schemas"
+            },
+            {
+              "input": "packages/tools/src/chat",
+              "glob": "chat-client.ts",
+              "output": "chat"
             }
           ],
           "esbuildOptions": {

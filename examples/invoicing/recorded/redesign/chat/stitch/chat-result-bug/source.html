@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Answer: bug</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "primary": "#1d4ed8",
+              "background-light": "#f8fafc",
+              "background-dark": "#0f172a",
+            },
+            fontFamily: {
+              "display": ["Inter", "sans-serif"]
+            },
+            borderRadius: {"DEFAULT": "0.375rem", "lg": "0.75rem", "full": "9999px"},
+          },
+        },
+      }
+    </script>
+<style>
+      body { font-family: 'Inter', sans-serif; }
+      .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400; }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100">
+<div class="relative min-h-screen">
+<main class="p-8">
+<h1 class="text-xl font-semibold">Issue a credit note</h1>
+<p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Invoice 2026-0042 · Paid</p>
+</main>
+<aside class="fixed bottom-6 right-6 w-full max-w-[420px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg">
+<header class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-4 py-3">
+<h2 class="text-sm font-semibold">Ask about this screen</h2>
+<button class="rounded p-1 text-slate-500 dark:text-slate-400 hover:bg-primary/10 outline-none" aria-label="Close"><span class="material-symbols-outlined">close</span></button>
+</header>
+<section class="space-y-3 p-4 text-sm">
+<p class="ml-auto w-fit rounded-lg bg-primary/10 px-3 py-2">The credit note was accepted for more than the invoice total</p>
+<p class="font-semibold text-red-700 dark:text-red-400">Bug</p>
+<p class="text-slate-500 dark:text-slate-400">What happened contradicts what the product is specified to do.</p>
+<div class="rounded border border-slate-200 dark:border-slate-700 p-3">
+<p class="font-medium">Issue a credit note against a paid invoice</p>
+<p class="text-xs text-slate-500 dark:text-slate-400">intended · you saw: accepted · expected: rejected</p>
+</div>
+</section>
+<footer class="flex gap-2 border-t border-slate-200 dark:border-slate-700 p-3">
+<input class="flex-1 rounded border border-slate-200 dark:border-slate-700 bg-background-light dark:bg-background-dark px-3 py-2 text-sm" placeholder="Describe a problem or ask a question"/>
+<button class="rounded bg-primary px-3 py-2 text-sm font-medium text-white shadow">Send</button>
+</footer>
+</aside>
+</div>
+</body></html>
