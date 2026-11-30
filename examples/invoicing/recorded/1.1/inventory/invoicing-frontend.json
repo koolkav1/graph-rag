@@ -1,0 +1,52 @@
+{
+  "repo": "invoicing-frontend",
+  "snapshot": "1.1",
+  "commit": "__COMMIT__",
+  "extractor": {
+    "name": "recorded-fixture",
+    "version": "1"
+  },
+  "detected": {
+    "angular": "21"
+  },
+  "routes": [
+    {
+      "path": "invoices/:id/credit",
+      "component": "CreditNoteComponent",
+      "module": null,
+      "guards": [],
+      "file": "src/app/app.routes.ts"
+    }
+  ],
+  "http_calls": [
+    {
+      "id": "HC-1",
+      "verb": "GET",
+      "url_pattern": "{apiUrl}/api/invoices/{id}",
+      "resolved": true,
+      "service_symbol": "InvoiceApiService.getInvoice",
+      "file": "src/app/invoices/invoice-api.service.ts",
+      "lines": [
+        10,
+        12
+      ],
+      "callers": []
+    },
+    {
+      "id": "HC-2",
+      "verb": "POST",
+      "url_pattern": "{apiUrl}/api/invoices/{id}/credit-notes",
+      "resolved": true,
+      "service_symbol": "InvoiceApiService.issueCreditNote",
+      "file": "src/app/invoices/invoice-api.service.ts",
+      "lines": [
+        14,
+        16
+      ],
+      "callers": [
+        "CreditNoteComponent"
+      ]
+    }
+  ],
+  "reason_if_empty": null
+}

@@ -9,10 +9,9 @@ against your own repositories; it writes everything to a private
 **capabilities repo** through pull requests that you review. Nothing about your
 product ever comes back to this repo.
 
-> **Status:** early. The foundation is in place: configuration, the skill
-> installer and the repo hygiene checks. Phase prompts and tools land next, in
-> the order below. See [docs/DECISIONS.md](docs/DECISIONS.md) for the full
-> design.
+> **Status:** Phases 0 and 1 are ready: bootstrap, extractors, git and Jira
+> history, the capability taxonomy and evidence-backed scenarios. Later phases
+> land in order. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design.
 
 ## How it works
 
@@ -50,22 +49,51 @@ walks forward by diff.
 
 ## Quick start
 
-Today you can install the kit's skills into a repository:
+1. Create an empty repository for the capability catalogue (the
+   capabilities repo).
+2. Give an agent this prompt, in the capabilities repo:
+
+   > Follow `prompts/0.1-bootstrap.md` from the graph-rag kit at
+   > `<kit repo URL>`, ref `<tag>`.
+
+   Put the settings from [.env.example](.env.example) in Cursor secrets, or in
+   a `.env` file in the capabilities repo for other harnesses.
+
+3. After that, one instruction covers every step: **"Follow
+   prompts/continue-flow.md"**. It runs `kit-tools status`, which names the
+   next prompt, or the next decision a person has to make.
+
+To do step 2 by hand:
 
 ```sh
-git clone https://github.com/<owner>/graph-rag && cd graph-rag
-cp .env.example .env    # fill in what you have; every value is explained inline
-./scripts/install-skills.sh --target ../my-capabilities-repo
-./scripts/install-skills.sh --target ../my-capabilities-repo --frameworks angular --design
-./scripts/install-skills.sh --target ../my-capabilities-repo --check
+git clone <kit repo URL> graph-rag-kit && cd graph-rag-kit
+npm ci && npx nx run tools:build
+node scripts/bootstrap.mjs --target ../my-capabilities --env-file ../my-capabilities/.env
+cd ../my-capabilities && node tools/kit/kit-tools.mjs status
 ```
 
-The installer copies skills into `.agents/skills`, `.claude/skills`,
-`.cursor/skills` and `.github/skills`, so every harness finds them, and writes
-`skills-lock.json` and `kit.lock` so you can see exactly what was installed
-and from where. Run it with no arguments for all options.
+Bootstrap copies the skills into `.agents/skills`, `.claude/skills`,
+`.cursor/skills` and `.github/skills`, writes subagent files for the roles
+(`.cursor/agents`, `.claude/agents`, `.github/agents`) with the models you
+configured, and installs `kit-tools`, the schemas, the prompts, `AGENTS.md`
+and two workflows: `checks` (the gates) and `agent-continue` (optional
+unattended runs). `skills-lock.json` and `kit.lock` record exactly what was
+installed and from where.
 
-Prompt 0.1 will do this for you once the phase prompts land.
+### The flow
+
+| Prompt                | What it produces                                                            |
+| --------------------- | --------------------------------------------------------------------------- |
+| `0.1-bootstrap`       | The capabilities repo, configured                                           |
+| `0.2-build-extractor` | One compiler-based extractor per source repo, with tests                    |
+| `phase0-extract`      | The inventory of a snapshot: entry points, screens, calls, database objects |
+| `phase0-history`      | Git history, Jira issues and ticket links                                   |
+| `phase1-taxonomy`     | The capability taxonomy, for a person to approve                            |
+| `phase1-batch`        | Evidence, scenarios and verdicts for one batch of entry points              |
+| `continue-flow`       | Whichever of the above comes next                                           |
+
+Every prompt ends in a pull request. A person merges taxonomy and batch pull
+requests after reading the sample each one lists.
 
 ## Harness support
 
@@ -125,10 +153,21 @@ This is an [Nx](https://nx.dev) workspace. Run tasks through Nx:
 
 ```sh
 npm ci
-npx nx run kit:test:scripts     # installer, vendoring and deny-list tests
+npx nx run-many -t build typecheck test -p tools  # kit-tools, incl. the end-to-end example
+npx nx run kit:test:scripts     # bootstrap, installer, vendoring and deny-list tests
 npx nx run kit:check:vendor     # vendored skills match their pinned upstream
 npx nx run kit:check:deny-list  # no private terms (needs .private/deny-list.txt)
 ```
+
+| Path                           | Holds                                                               |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `packages/tools/`              | `kit-tools`: the deterministic commands and the JSON schemas        |
+| `prompts/`                     | The phase prompts installed into capabilities repos                 |
+| `skills/`                      | The kit's own skills, the manifest, and vendored third-party skills |
+| `templates/capabilities-repo/` | `AGENTS.md`, workflows and starter files                            |
+| `examples/invoicing/`          | An invented product the end-to-end test runs against                |
+| `scripts/`                     | Bootstrap, skill installer and vendoring, hygiene checks            |
+| `docs/`                        | Decisions                                                           |
 
 To refresh a vendored skill, change its `sha` in `skills/manifest.json`, run
 `npx nx run kit:vendor-skills`, read the diff and commit.

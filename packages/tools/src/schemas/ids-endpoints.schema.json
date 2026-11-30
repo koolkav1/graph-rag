@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/ids-endpoints.schema.json",
+  "title": "ids/endpoints.json",
+  "description": "Permanent endpoint ids. Append-only: never change or remove a row.",
+  "type": "object",
+  "properties": {
+    "endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "action_symbol": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verb": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route": {
+            "type": "string"
+          },
+          "first_seen": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action_symbol": {
+                  "type": "string"
+                },
+                "verb": {
+                  "type": "string"
+                },
+                "route": {
+                  "type": "string"
+                },
+                "snapshot": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["action_symbol", "verb", "route", "snapshot"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "repo",
+          "action_symbol",
+          "verb",
+          "route",
+          "first_seen",
+          "aliases"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["endpoints"]
+}

@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/scenarios.schema.json",
+  "title": "snapshots/<label>/data/scenarios/<endpoint-id>.json",
+  "description": "Behaviour scenarios for one endpoint, written by the decipher role from evidence only.",
+  "type": "object",
+  "properties": {
+    "endpoint_id": {
+      "type": "string",
+      "pattern": "^EP-[0-9]{4,}$"
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "<area>.<capability>"
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "local_key": {
+            "type": "string",
+            "pattern": "^s[0-9]+$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": ["success", "validation", "permission", "error", "branch"]
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kw": {
+                  "enum": ["Given", "And", "When", "Then", "But"]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ev": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^E[0-9]+$"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": ["kw", "text", "ev"]
+            }
+          },
+          "ui_routes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "enum": ["code", "jira"]
+          },
+          "status": {
+            "enum": ["observed", "intended"]
+          },
+          "confidence": {
+            "enum": ["high", "medium", "low"]
+          },
+          "confidence_reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "local_key",
+          "title",
+          "kind",
+          "steps",
+          "ui_routes",
+          "source",
+          "status",
+          "confidence",
+          "confidence_reason"
+        ]
+      }
+    },
+    "uncovered": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ev": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["ev", "why"]
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "blocking_ev": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["question", "blocking_ev"]
+      }
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "endpoint_id",
+    "snapshot",
+    "capability",
+    "scenarios",
+    "uncovered",
+    "unknowns",
+    "model"
+  ]
+}

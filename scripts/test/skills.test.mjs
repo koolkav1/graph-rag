@@ -62,6 +62,7 @@ function makeKit(upstream) {
   const kit = tempDir();
   writeSkill(join(kit, 'skills', 'local-core'), 'local-core');
   writeSkill(join(kit, 'skills', 'local-angular'), 'local-angular');
+  writeSkill(join(kit, 'skills', 'local-role'), 'local-role');
   const source = (path, extra = {}) => ({
     repo: upstream.path,
     sha: upstream.sha,
@@ -92,6 +93,12 @@ function makeKit(upstream) {
         source: source('skills/up-one'),
       },
       { name: 'local-angular', set: 'framework-angular', mode: 'local' },
+      {
+        name: 'local-role',
+        set: 'core',
+        mode: 'local',
+        agent: { tier: 'reader', description: 'A test role.' },
+      },
     ],
   };
   mkdirSync(join(kit, 'skills', 'vendor'), { recursive: true });
@@ -155,7 +162,11 @@ describe('install-skills', () => {
     const target = tempDir();
     const plan = install({ kitRoot: kit, target });
     assert.deepEqual(plan.sets, ['core']);
-    assert.deepEqual(plan.install.sort(), ['local-core', 'vendored-odd']);
+    assert.deepEqual(plan.install.sort(), [
+      'local-core',
+      'local-role',
+      'vendored-odd',
+    ]);
     for (const h of ['.agents', '.claude', '.cursor', '.github']) {
       assert.ok(
         existsSync(join(target, h, 'skills', 'local-core', 'SKILL.md')),
@@ -228,6 +239,45 @@ describe('install-skills', () => {
     );
     install({ kitRoot: kit, target, force: true });
     assert.deepEqual(check({ target }), []);
+  });
+
+  it('writes agent wrappers with the model for the role tier, per harness', () => {
+    const target = tempDir();
+    install({
+      kitRoot: kit,
+      target,
+      env: {
+        MODEL_READER: 'strong-model',
+        CURSOR_MODEL_READER: 'cursor-model',
+      },
+    });
+    const cursor = readFileSync(
+      join(target, '.cursor/agents/local-role.md'),
+      'utf8',
+    );
+    const claude = readFileSync(
+      join(target, '.claude/agents/local-role.md'),
+      'utf8',
+    );
+    const copilot = readFileSync(
+      join(target, '.github/agents/local-role.agent.md'),
+      'utf8',
+    );
+    assert.match(
+      cursor,
+      /^---\nname: local-role\ndescription: "A test role."\nmodel: "cursor-model"\n---/,
+    );
+    assert.match(claude, /model: "strong-model"/);
+    assert.match(copilot, /\.github\/skills\/local-role\/SKILL\.md/);
+    install({ kitRoot: kit, target, env: {}, harnesses: ['agents', 'claude'] });
+    assert.ok(
+      !existsSync(join(target, '.cursor/agents/local-role.md')),
+      'dropped harness loses its wrapper',
+    );
+    assert.doesNotMatch(
+      readFileSync(join(target, '.claude/agents/local-role.md'), 'utf8'),
+      /model:/,
+    );
   });
 
   it('dry run changes nothing', () => {

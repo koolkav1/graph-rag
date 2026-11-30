@@ -355,3 +355,63 @@ a model use recorded outputs, so the gates are tested without model calls.
   - Stitch's `stitch::extract-design-md` is vendored as
     `stitch-extract-design-md`, because the original name breaks the
     agentskills.io naming rule. Only the frontmatter `name` changed.
+- 2026-11-30, Phases 0 and 1 (build step 2):
+  - **Data contract.** Every file agents and tools exchange has a strict JSON
+    Schema in `packages/tools/src/schemas/`, installed into each capabilities
+    repo as `schemas/`. Version 2's shapes became multi-repo: one inventory
+    per repo (`inventory/<repo-id>.json`), evidence items carry their `repo`,
+    the manifest pins a commit per repo, and `versions/` became `snapshots/`.
+    Capabilities are qualified as `<area>.<capability>`.
+  - **kit-tools.** One TypeScript CLI, bundled by esbuild into a single
+    dependency-free `kit-tools.mjs` that bootstrap copies to
+    `tools/kit/`. Beyond Version 2's checks it adds commands so an
+    orchestrator decides nothing a script can decide: `status` (names the next
+    prompt), `next-batch`, `update-ledger` (marks verified only when the
+    files prove it, and pauses the snapshot when the pilot capability is
+    finished), `compare-second`, `batch-report` (the pull request
+    description), `run-extractors`, `clone-sources`, `pin-sources`,
+    `assign-endpoint-ids`, `join`, `apply-taxonomy`, `ci` and `check-pr`.
+  - **Endpoint ids are assigned by the kit, not by extractors**, so no stack's
+    extractor implements id or rename logic (D14). Rename candidates are
+    reported, never applied.
+  - **The join scores matches**: a shared literal segment beats a parameter,
+    and a parameter matched against a parameter beats one matched against a
+    literal. Ties stay ambiguous. A base URL prefix on the frontend is matched
+    by suffix and needs a shared literal.
+  - **Only the baseline snapshot gets a ledger.** Later snapshots get an
+    inventory only; Phase 2 walks them by diff.
+  - **Evidence ids**: backend `E1` to `E99`, frontend from `E101`, so the
+    two explorers never clash.
+  - **D20 changes.** The commit-to-ticket linker is the `link-tickets`
+    command, used by the `git-history-mine` skill, rather than a skill of its
+    own. `continue-flow` is a prompt backed by the `status` command. The
+    stack profiles (D14) ship inside the `build-extractor` skill as
+    `references/`, so cloud agents have them without the kit checked out.
+  - **D38 change.** The kit ships no reference extractor. The end-to-end test
+    runs `run-extractors` with a stand-in that replays recorded inventories;
+    every later step runs for real against git repositories built from
+    `examples/invoicing`.
+  - **D6 detail.** The `agent-continue` workflow runs Claude Code through
+    `anthropics/claude-code-action@v1` and is off until the variable
+    `AGENT_RUNS_ENABLED` is `true`. It needs `AGENT_GITHUB_TOKEN`, because
+    pull requests opened with the default `GITHUB_TOKEN` do not trigger the
+    `checks` workflow and would never be gated.
+  - **`.env` quoting.** In `.env` files an unquoted `#` starts a comment, which
+    silently cut permalink templates short. Templates are quoted in
+    `.env.example`, and `config-from-env` rejects a template missing its
+    placeholders.
+  - **Extractor conventions** (set in `skills/build-extractor/references/README.md`,
+    the contract every stack profile follows): routes without a leading slash
+    and with `{name}` parameters; frontend route paths with `:name`; non-HTTP
+    entry points as verbs `JOB`, `MESSAGE`, `HUB`, `GRPC` and `ACTION` with
+    fixed route forms; flags as `feature:<key>` and `config:<key>`;
+    `symbols[].hash` as `sha256:` plus the digest of the symbol's lines; HTTP
+    call ids `HC-<n>` in file and line order.
+  - **Tool changes found while writing the profiles.** One handler serving
+    several routes keeps one `action_symbol`; `assign-endpoint-ids` tells the
+    endpoints apart by verb and route. `join` reads endpoints and calls from
+    every repo whatever its role, so full-stack repos (Next.js, Nuxt,
+    SvelteKit) lose neither half. Handlers with verb `ANY` link when no
+    handler for the call's own verb matches; catch-all routes match the rest
+    of the path but must share a literal segment; SvelteKit `?/name` form
+    actions match as a final segment.

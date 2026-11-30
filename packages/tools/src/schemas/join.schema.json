@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/join.schema.json",
+  "title": "snapshots/<label>/inventory/join.json",
+  "description": "Which frontend HTTP calls reach which backend endpoints. Written by the join tool.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "http_call_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "match": {
+            "enum": ["exact", "pattern"]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["endpoint_id", "repo", "http_call_id", "match"]
+      }
+    },
+    "ambiguous": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "http_call_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^EP-[0-9]{4,}$"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["repo", "http_call_id", "candidates"]
+      }
+    },
+    "frontend_unmatched": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "http_call_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "enum": ["unresolved_url", "no_endpoint"]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["repo", "http_call_id", "reason"]
+      }
+    },
+    "backend_unmatched": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^EP-[0-9]{4,}$"
+      },
+      "description": "UI endpoints no frontend call reaches."
+    },
+    "join_rate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Share of UI endpoints with at least one linked call."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "snapshot",
+    "links",
+    "ambiguous",
+    "frontend_unmatched",
+    "backend_unmatched",
+    "join_rate"
+  ]
+}

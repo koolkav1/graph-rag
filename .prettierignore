@@ -6,3 +6,7 @@
 .nx/self-healing
 # Third-party skills must stay byte-identical to their pinned upstream copies
 skills/vendor
+
+# Fixture sources and recorded outputs: evidence snippets depend on exact lines
+examples/invoicing/repos
+examples/invoicing/recorded

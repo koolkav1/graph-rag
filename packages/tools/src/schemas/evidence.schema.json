@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/evidence.schema.json",
+  "title": "snapshots/<label>/data/evidence/<endpoint-id>.<side>.json",
+  "description": "Verbatim source snippets for one endpoint, collected by an explorer. A check re-reads every snippet from git.",
+  "type": "object",
+  "properties": {
+    "endpoint_id": {
+      "type": "string",
+      "pattern": "^EP-[0-9]{4,}$"
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "side": {
+      "enum": ["backend", "frontend"]
+    },
+    "ui": {
+      "enum": ["found", "none", "not_applicable"]
+    },
+    "call_chain": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "callers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "service_symbol": {
+            "type": ["string", "null"]
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ui_routes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["repo", "service_symbol", "components", "ui_routes"]
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ev": {
+            "type": "string",
+            "pattern": "^E[0-9]+$"
+          },
+          "kind": {
+            "enum": [
+              "auth",
+              "validation",
+              "branch",
+              "state_change",
+              "side_effect",
+              "error",
+              "response",
+              "config",
+              "http_call",
+              "service",
+              "component_action",
+              "route",
+              "guard",
+              "form_validation",
+              "ui_condition",
+              "response_handling"
+            ]
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lines": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snippet": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ev",
+          "kind",
+          "repo",
+          "file",
+          "lines",
+          "symbol",
+          "snippet",
+          "note"
+        ]
+      }
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "searched": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["call", "repo", "file", "line", "searched"]
+      }
+    },
+    "searches": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "model": {
+      "type": "string",
+      "description": "The model the explorer reports it ran on."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "endpoint_id",
+    "snapshot",
+    "side",
+    "ui",
+    "evidence",
+    "unresolved",
+    "truncated",
+    "model"
+  ]
+}

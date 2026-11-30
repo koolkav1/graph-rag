@@ -1,0 +1,79 @@
+{
+  "repo": "invoicing-backend",
+  "snapshot": "1.0",
+  "commit": "__COMMIT__",
+  "extractor": {
+    "name": "recorded-fixture",
+    "version": "1"
+  },
+  "detected": {
+    "language": "typescript"
+  },
+  "endpoints": [
+    {
+      "verb": "GET",
+      "route": "api/invoices/{id}",
+      "entry_class": "ui",
+      "action_symbol": "InvoicesController.getInvoice",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        9,
+        16
+      ],
+      "auth": [],
+      "request_type": null,
+      "response_type": "Invoice",
+      "calls": [
+        "InvoiceService.find",
+        "InvoiceRepository.findById"
+      ],
+      "db_objects": [],
+      "flags": [],
+      "unresolved_calls": []
+    },
+    {
+      "verb": "POST",
+      "route": "api/invoices/{id}/credit-notes",
+      "entry_class": "ui",
+      "action_symbol": "InvoicesController.issueCreditNote",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        18,
+        22
+      ],
+      "auth": [
+        "Finance.Write"
+      ],
+      "request_type": "CreditNoteRequest",
+      "response_type": null,
+      "calls": [
+        "InvoiceService.issueCreditNote",
+        "InvoiceRepository.findById",
+        "InvoiceRepository.addCreditNote"
+      ],
+      "db_objects": [],
+      "flags": [],
+      "unresolved_calls": []
+    },
+    {
+      "verb": "GET",
+      "route": "health",
+      "entry_class": "health",
+      "action_symbol": "HealthController.check",
+      "file": "src/health/health.controller.ts",
+      "lines": [
+        5,
+        8
+      ],
+      "auth": [],
+      "request_type": null,
+      "response_type": null,
+      "calls": [],
+      "db_objects": [],
+      "flags": [],
+      "unresolved_calls": []
+    }
+  ],
+  "symbols": [],
+  "reason_if_empty": null
+}

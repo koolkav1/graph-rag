@@ -1,8 +1,8 @@
 name: Hygiene
 
-# Checks that keep this public kit safe to publish and its skills trustworthy:
-# script tests on every supported Node version, vendored skills unchanged from
-# their pinned upstream copies, no secrets in history, no private terms.
+# Checks that keep this public kit safe to publish and working: script and
+# kit-tools tests on every supported Node version, vendored skills unchanged
+# from their pinned upstream copies, no secrets in history, no private terms.
 
 on:
   push:
@@ -31,6 +31,8 @@ jobs:
       - run: npm ci
       - run: npx nx run kit:test:scripts
       - run: npx nx run kit:check:vendor
+      # kit-tools: unit tests and the end-to-end run over examples/invoicing
+      - run: npx nx run-many -t build typecheck test -p tools
 
   public-repo:
     name: Public repo safety

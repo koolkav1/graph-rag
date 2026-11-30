@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/ledger.schema.json",
+  "title": "snapshots/<label>/ledger.json",
+  "description": "One row per endpoint. Says what Phase 1 has done and what runs next.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "capability": {
+            "type": ["string", "null"],
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "<area>.<capability>, set by apply-taxonomy"
+          },
+          "status": {
+            "enum": ["queued", "verified", "needs_human"]
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pull_request": {
+            "type": ["string", "null"]
+          },
+          "last_error": {
+            "type": ["string", "null"]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "endpoint_id",
+          "capability",
+          "status",
+          "attempts",
+          "pull_request",
+          "last_error"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "rows"]
+}

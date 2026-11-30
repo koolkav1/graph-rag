@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/ids-scenarios.schema.json",
+  "title": "ids/scenarios.json",
+  "description": "Permanent scenario ids. Append-only: never change or remove a row.",
+  "type": "object",
+  "properties": {
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+\\.[0-9a-f]{4,6}$"
+          },
+          "endpoint_id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "first_seen": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["id", "endpoint_id", "title", "first_seen"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["scenarios"]
+}

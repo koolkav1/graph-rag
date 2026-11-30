@@ -1,0 +1,91 @@
+{
+  "endpoint_id": "EP-0002",
+  "snapshot": "1.0",
+  "scenario_verdicts": [
+    {
+      "local_key": "s1",
+      "verdict": "pass",
+      "steps": [
+        {
+          "index": 0,
+          "result": "supported",
+          "quote": "invoice.status !== 'Paid'",
+          "extra_claim": ""
+        },
+        {
+          "index": 1,
+          "result": "supported",
+          "quote": "@Roles('Finance.Write')",
+          "extra_claim": ""
+        },
+        {
+          "index": 2,
+          "result": "supported",
+          "quote": "submit(amount: number) {",
+          "extra_claim": ""
+        },
+        {
+          "index": 3,
+          "result": "supported",
+          "quote": "return this.repo.addCreditNote(id, amount);",
+          "extra_claim": ""
+        }
+      ]
+    },
+    {
+      "local_key": "s2",
+      "verdict": "pass",
+      "steps": [
+        {
+          "index": 0,
+          "result": "supported",
+          "quote": "if (invoice.status !== 'Paid') {",
+          "extra_claim": ""
+        },
+        {
+          "index": 1,
+          "result": "supported",
+          "quote": "submit(amount: number) {",
+          "extra_claim": ""
+        },
+        {
+          "index": 2,
+          "result": "supported",
+          "quote": "throw new BadRequest('Only paid invoices can be credited');",
+          "extra_claim": ""
+        }
+      ]
+    },
+    {
+      "local_key": "s3",
+      "verdict": "pass",
+      "steps": [
+        {
+          "index": 0,
+          "result": "supported",
+          "quote": "invoice.status !== 'Paid'",
+          "extra_claim": ""
+        },
+        {
+          "index": 1,
+          "result": "supported",
+          "quote": "if (amount > invoice.total) {",
+          "extra_claim": ""
+        },
+        {
+          "index": 2,
+          "result": "supported",
+          "quote": "throw new BadRequest('Credit note exceeds invoice total');",
+          "extra_claim": ""
+        }
+      ]
+    }
+  ],
+  "coverage_gaps": [],
+  "evidence_requests": [],
+  "summary": {
+    "pass": 3,
+    "fail": 0
+  },
+  "model": "recorded-fixture"
+}

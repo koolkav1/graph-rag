@@ -1,0 +1,136 @@
+# Profile: TypeScript / Node backends (Express, NestJS, Fastify, Hono)
+
+Read the shared contract in [README.md](README.md) first.
+
+## 1. When this profile applies
+
+- `package.json` with `express`, `@nestjs/core`, `fastify` or `hono`, and no
+  frontend framework owning the repo. Also the server half of SSR apps.
+- `detected`: `language` (`typescript` or `javascript`), framework and major
+  version from `package.json`, `orm` (`prisma`, `typeorm`, `drizzle`,
+  `sequelize`, `knex`, `mikro-orm`, raw driver), `global_prefix`.
+
+## 2. Parser and runtime
+
+| Package (npm)     | Licence | Use                                                        |
+| ----------------- | ------- | ---------------------------------------------------------- |
+| `ts-morph` 28.0.0 | MIT     | Project, type checker, decorators (bundles TypeScript 6.0) |
+
+Runtime: Node 24. Do not use the `typescript@7` package API (only `unstable/*`
+exports). Do not run `npm install`: match framework APIs by import specifier
+and exported name. Plain JS: `allowJs: true`; CommonJS `require` bindings
+resolve through ts-morph like imports.
+
+## 3. Entry points
+
+NestJS (decorators):
+
+- Classes with `@Controller('prefix')` (or `@Controller({ path, version })`).
+  Methods with `@Get/@Post/@Put/@Patch/@Delete/@Options/@Head/@All(path)`.
+  `@All` gives `ANY`.
+- Route = `setGlobalPrefix('api')` in `main.ts` + version segment + controller
+  path + method path. `RouterModule.register([{ path, module }])` adds a
+  module prefix. URI versioning (`enableVersioning({ type: VersioningType.URI })`)
+  adds `v<version>`; one endpoint per version (`~v2`).
+- `auth`: `@UseGuards(X)` names, `@Roles('...')` or custom role decorators'
+  literal arguments, `@Public()`-style markers as `anonymous`. Global guards
+  (`APP_GUARD` providers, `useGlobalGuards`) apply to all.
+- `request_type`: the `@Body()` parameter type. `response_type`: declared or
+  inferred return type with `Promise<>`/`Observable<>` unwrapped.
+- Non-HTTP: `@Cron`, `@Interval`, `@Timeout` (`JOB`); `@MessagePattern`,
+  `@EventPattern` (`MESSAGE`, route `<transport>/<pattern>`); `@Process` /
+  `@Processor('queue')` for Bull/BullMQ (`MESSAGE bull/<queue>`);
+  `@WebSocketGateway` + `@SubscribeMessage('e')` (`HUB <namespace>/e`);
+  `@GrpcMethod('Service', 'Method')` (`GRPC`).
+
+Express, Fastify, Hono (router calls):
+
+- `app.get|post|...(path, ...handlers)`, `router.route(path).get(...)`,
+  `app.all` (`ANY`). Fastify `fastify.route({ method, url, handler })` and
+  shorthand methods; plugins registered with `register(plugin, { prefix })`.
+  Hono `app.get(...)`, `app.route('/prefix', subApp)`, `basePath()`.
+- Prefixes: follow `app.use('/api', router)` to the router variable (also
+  across modules via imports and exported factory functions), and
+  `express.Router()` nesting. Keep a stack of prefixes per router object.
+- Handler: the last function argument. Named function or method: its symbol.
+  Inline arrow: `<enclosing>[VERB route]`.
+- Express 5 path syntax: `/*splat` and `/{*splat}` give `{*splat}`; optional
+  `{/:id}` gives two endpoints. Express 4 `/:id?` gives two endpoints.
+- `auth`: middleware arguments before the handler, plus `router.use(mw)` /
+  `app.use(mw)` registered earlier on the same router or a parent. Record the
+  literal role arguments (`requireRole('Finance.Write')` gives
+  `Finance.Write`) or else the middleware name. Fastify `preHandler`/`onRequest`
+  hooks and Hono middleware the same way.
+- Non-HTTP: `node-cron` `schedule(expr, fn)` (`JOB`), BullMQ `new Worker('queue', fn)`
+  (`MESSAGE bull/queue`), `amqplib` `consume(queue, fn)`, KafkaJS
+  `consumer.run({ eachMessage })` with `subscribe({ topic })`.
+
+## 4. Call chain resolution
+
+- NestJS DI: constructor parameters typed with a class resolve to that class.
+  Interface or token injection (`@Inject(TOKEN)`): resolve `providers` entries
+  `{ provide: TOKEN, useClass | useExisting | useFactory }` in modules. Several
+  candidates: unresolved.
+- CQRS (`@nestjs/cqrs`): `commandBus.execute(new X())` resolves to the
+  `@CommandHandler(X)` class's `execute`; `queryBus` and `eventBus` likewise
+  (events: all handlers).
+- Plain Node: follow imports and calls with the type checker. Object literals
+  of functions (`services.invoice.find`) resolve when the object is a `const`.
+- Dynamic `require(variable)`, `obj[name]()`, event emitters with variable
+  event names: unresolved.
+
+## 5. Data access and flags
+
+- Prisma: `prisma.invoice.findMany` reads, `create/update/upsert/delete*`
+  writes. Table name from `schema.prisma` (`@@map("invoices")`, else the model
+  name). `$queryRaw`/`$executeRaw` tagged templates: parse literal parts with
+  the SQL profile; interpolations are parameters, not dynamic SQL;
+  `$queryRawUnsafe(str)` with non-constant text is dynamic SQL.
+- TypeORM: `@Entity('invoices')`; repository methods (`find*`, `save`,
+  `delete`), `createQueryBuilder` (`from`, `insert().into`).
+- Drizzle: `pgTable('invoices', ...)` declarations; `db.select().from(invoices)`,
+  `db.insert(invoices)`.
+- Sequelize `define`/`Model.init` with `tableName`; Knex `knex('invoices')`.
+- Raw drivers (`pg`, `mysql2`, `mssql`): fold the SQL text; parse with
+  [sql-postgres.md](sql-postgres.md) or [sql-tsql.md](sql-tsql.md).
+- Flags: `process.env.X` gives `config:X`; NestJS `configService.get('a.b')`
+  gives `config:a.b`; feature-flag SDK calls with literal keys give
+  `feature:<key>`.
+
+## 6. Frontend
+
+Not applicable.
+
+## 7. Known traps
+
+- Routes registered in loops over arrays (`for (const r of routes) app[r.method](r.path, ...)`):
+  expand when the array is a `const` literal; else unresolved and listed in
+  `detected.dynamic_routes`.
+- Express `app.use('/api', router)` order matters for middleware, not routes.
+- NestJS `@Controller()` with no path and `@Get()` with no path give the bare
+  prefix.
+- Decorator factories wrapping `@Get` (custom `@ApiGet('x')`): follow the
+  factory to the Nest decorator call inside it.
+- Barrel files (`index.ts` re-exports) must be followed to the declaration.
+
+## 8. Test fixtures
+
+| Fixture                                                                                           | Expected fragment                                               |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| NestJS `@Controller('invoices')`, `@Get(':id')`, `setGlobalPrefix('api')`                         | `GET api/invoices/{id}`, symbol `InvoicesController.getInvoice` |
+| `@Post(':id/credit-notes') @Roles('Finance.Write')`                                               | `auth: ["Finance.Write"]`, `request_type` from `@Body()`        |
+| Express `app.use('/api', invoicesRouter)`; router `get('/invoices/:id', requireAuth, getInvoice)` | `GET api/invoices/{id}`, `auth: ["requireAuth"]`                |
+| Express 5 `get('/files/*splat')`                                                                  | `GET files/{*splat}`                                            |
+| Fastify plugin registered with `{ prefix: '/api' }`                                               | prefix applied                                                  |
+| Hono `app.route('/api/invoices', invoices)`                                                       | prefix applied                                                  |
+| NestJS service injected via token with two providers                                              | `unresolved_calls` entry                                        |
+| Prisma `prisma.invoice.update` with `@@map("invoices")`                                           | `db_objects: ["invoices"]`                                      |
+| `@Cron('0 6 * * *') sendReminders()`                                                              | `JOB job/ReminderService.sendReminders`, entry_class `job`      |
+| `@EventPattern('invoice.created')`                                                                | `MESSAGE`, entry_class `message`                                |
+
+## 9. Done when
+
+- [ ] Every fixture passes and the output validates against the schema.
+- [ ] All prefixes (global, module, router, plugin) are applied.
+- [ ] Jobs, consumers and gateways are present.
+- [ ] No endpoint shares an `action_symbol` with another.

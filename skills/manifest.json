@@ -1,6 +1,10 @@
 {
   "$comment": "Skill sets the kit installs. mode: local = written in this kit (skills/<name>); vendored = copied into skills/vendor/<owner>/<name> by scripts/vendor-skills.mjs (only sources with a LICENSE file); upstream = fetched at install time from the pinned commit into the target repo only, never redistributed by the kit.",
   "sets": {
+    "pipeline": {
+      "description": "The kit's own skills: preflight, extractor building, history and Jira, and the Phase 1 roles.",
+      "default": true
+    },
     "core": {
       "description": "Always installed: domain modelling, research, handoffs and writing for agents.",
       "default": true
@@ -47,6 +51,71 @@
     }
   },
   "skills": [
+    {
+      "name": "preflight",
+      "set": "pipeline",
+      "mode": "local"
+    },
+    {
+      "name": "build-extractor",
+      "set": "pipeline",
+      "mode": "local"
+    },
+    {
+      "name": "git-history-mine",
+      "set": "pipeline",
+      "mode": "local"
+    },
+    {
+      "name": "jira-fetch",
+      "set": "pipeline",
+      "mode": "local"
+    },
+    {
+      "name": "backend-explorer",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "builder",
+        "description": "Collects verbatim backend evidence for a list of endpoint ids in one snapshot. Used only by the Phase 1 batch run."
+      }
+    },
+    {
+      "name": "frontend-explorer",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "builder",
+        "description": "Collects verbatim frontend evidence of where and how each endpoint is used, for a list of endpoint ids. Used only by the Phase 1 batch run."
+      }
+    },
+    {
+      "name": "capability-taxonomy",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Proposes the capability taxonomy for one snapshot from inventory metadata only. Used only by the taxonomy run."
+      }
+    },
+    {
+      "name": "decipher",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Turns one endpoint's evidence pack into cited behaviour scenarios. One endpoint per call. Used only by the Phase 1 batch run."
+      }
+    },
+    {
+      "name": "verifier",
+      "set": "pipeline",
+      "mode": "local",
+      "agent": {
+        "tier": "verifier",
+        "description": "Audits one endpoint's scenarios against its evidence and reports only. One endpoint per call, always in a fresh session. Used only by the Phase 1 batch run."
+      }
+    },
     {
       "name": "domain-modeling",
       "set": "core",

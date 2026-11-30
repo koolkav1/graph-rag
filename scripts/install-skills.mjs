@@ -15,7 +15,13 @@
 //   kit.lock          the kit repo and commit the skills came from
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +50,41 @@ export const FRAMEWORKS = [
   'astro',
 ];
 const LOCK_FILE = 'skills-lock.json';
+
+// Harnesses with subagents get a thin wrapper per role that points at the
+// role's skill and carries the model for the role's tier.
+const AGENT_TARGETS = {
+  cursor: { dir: '.cursor/agents', ext: '.md', envPrefix: 'CURSOR' },
+  claude: { dir: '.claude/agents', ext: '.md', envPrefix: 'CLAUDE' },
+  github: { dir: '.github/agents', ext: '.agent.md', envPrefix: 'COPILOT' },
+};
+
+/** <HARNESS>_MODEL_<TIER>, then MODEL_<TIER>; null lets the harness choose. */
+export function modelFor(env, envPrefix, tier) {
+  const t = tier.toUpperCase();
+  return (
+    env[`${envPrefix}_MODEL_${t}`]?.trim() || env[`MODEL_${t}`]?.trim() || null
+  );
+}
+
+export function agentWrapper(skill, harness, model) {
+  const skillPath = `${HARNESS_DIRS[harness]}/${skill.name}/SKILL.md`;
+  const front = [
+    '---',
+    `name: ${skill.name}`,
+    `description: ${JSON.stringify(skill.agent.description)}`,
+    ...(model ? [`model: ${JSON.stringify(model)}`] : []),
+    '---',
+  ];
+  return (
+    front.join('\n') +
+    `\n\nYou are the ${skill.name} role (model tier: ${skill.agent.tier}).\n\n` +
+    `Read \`${skillPath}\` and follow it exactly. The caller gives you file paths and ids only; ` +
+    'read the files yourself and never ask for a summary. Your final message is the one the skill defines, ' +
+    'and it names the model you ran on.\n\n' +
+    'Installed by the graph-rag kit; regenerated on every install.\n'
+  );
+}
 const KIT_LOCK_FILE = 'kit.lock';
 
 function splitList(value) {
@@ -115,6 +156,7 @@ export function install({
   harnesses = Object.keys(HARNESS_DIRS),
   force = false,
   dryRun = false,
+  env = process.env,
 }) {
   target = resolve(target);
   if (!isDir(target)) throw new Error(`target ${target} is not a directory`);
@@ -217,10 +259,39 @@ export function install({
       }
     }
 
+    // Agent wrappers for the roles, in harnesses that support subagents.
+    const previousAgents = new Set(previous?.agents ?? []);
+    const agents = [];
+    for (const s of skills.filter((s) => s.agent)) {
+      for (const h of harnesses.filter((h) => AGENT_TARGETS[h])) {
+        const { dir, ext, envPrefix } = AGENT_TARGETS[h];
+        const rel = `${dir}/${s.name}${ext}`;
+        if (
+          !force &&
+          !previousAgents.has(rel) &&
+          existsSync(join(target, rel))
+        ) {
+          throw new Error(
+            `${rel} exists and was not installed by the kit; rename it or pass --force`,
+          );
+        }
+        mkdirSync(join(target, dir), { recursive: true });
+        writeFileSync(
+          join(target, rel),
+          agentWrapper(s, h, modelFor(env, envPrefix, s.agent.tier)),
+        );
+        agents.push(rel);
+      }
+    }
+    for (const rel of previousAgents) {
+      if (!agents.includes(rel)) rmSync(join(target, rel), { force: true });
+    }
+
     writeJson(join(target, LOCK_FILE), {
       lockfileVersion: 1,
       sets: chosenSets,
       harnesses: [...harnesses].sort(),
+      agents: agents.sort(),
       skills: Object.fromEntries(
         Object.entries(lockSkills).sort(([a], [b]) => a.localeCompare(b)),
       ),

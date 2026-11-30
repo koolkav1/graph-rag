@@ -1,0 +1,68 @@
+{
+  "endpoint_id": "EP-0002",
+  "snapshot": "1.0",
+  "side": "backend",
+  "ui": "not_applicable",
+  "call_chain": [
+    "InvoicesController.issueCreditNote",
+    "InvoiceService.issueCreditNote"
+  ],
+  "evidence": [
+    {
+      "ev": "E1",
+      "kind": "auth",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        18,
+        20
+      ],
+      "symbol": "InvoicesController.issueCreditNote",
+      "snippet": "  @Post(':id/credit-notes')\n  @Roles('Finance.Write')\n  async issueCreditNote(@Param('id') id: string, @Body() body: CreditNoteRequest) {",
+      "note": "role required"
+    },
+    {
+      "ev": "E2",
+      "kind": "validation",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        13,
+        15
+      ],
+      "symbol": "InvoiceService.issueCreditNote",
+      "snippet": "    if (invoice.status !== 'Paid') {\n      throw new BadRequest('Only paid invoices can be credited');\n    }",
+      "note": "status check"
+    },
+    {
+      "ev": "E3",
+      "kind": "validation",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        16,
+        18
+      ],
+      "symbol": "InvoiceService.issueCreditNote",
+      "snippet": "    if (amount > invoice.total) {\n      throw new BadRequest('Credit note exceeds invoice total');\n    }",
+      "note": "amount check"
+    },
+    {
+      "ev": "E4",
+      "kind": "state_change",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        19,
+        19
+      ],
+      "symbol": "InvoiceService.issueCreditNote",
+      "snippet": "    return this.repo.addCreditNote(id, amount);",
+      "note": "stores the credit note"
+    }
+  ],
+  "unresolved": [],
+  "flags": [],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

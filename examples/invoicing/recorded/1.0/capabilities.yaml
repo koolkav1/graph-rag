@@ -1,0 +1,17 @@
+# Recorded output of the taxonomy role for the invented example.
+areas:
+  - slug: invoicing
+    name: Invoicing
+    capabilities:
+      - slug: invoices
+        name: Invoices
+        endpoint_ids: [EP-0001]
+        named_from: ["controller: InvoicesController", "route: api/invoices"]
+      - slug: credit-notes
+        name: Credit notes
+        endpoint_ids: [EP-0002]
+        named_from: ["action: issueCreditNote", "route: credit-notes"]
+unassigned:
+  - endpoint_id: EP-0003
+    why: Health check; no business capability.
+disagreements: []

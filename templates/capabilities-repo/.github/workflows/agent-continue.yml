@@ -1,0 +1,59 @@
+name: agent-continue
+
+# Runs the next step of the pipeline with Claude Code after every merge to
+# main, and on demand. Off until you set the repository variable
+# AGENT_RUNS_ENABLED to "true". Cursor users can use a Cursor Automation
+# with the prompt "Follow prompts/continue-flow.md" instead.
+#
+# Secrets:
+#   ANTHROPIC_API_KEY   for Claude Code (or configure Bedrock, Vertex or Foundry)
+#   AGENT_GITHUB_TOKEN  a GitHub App token or fine-grained token that can push
+#                       branches and open pull requests here. Pull requests
+#                       opened with the default GITHUB_TOKEN do not trigger the
+#                       checks workflow, so they would never be gated.
+#   APP_REPOS_TOKEN     read access to the source repos
+#   JIRA_EMAIL, JIRA_API_TOKEN  when the history phase reads Jira over REST
+# Variables (optional): MODEL_BUILDER, MODEL_READER, MODEL_VERIFIER
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: agent-continue
+  cancel-in-progress: false
+
+jobs:
+  continue:
+    if: vars.AGENT_RUNS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      APP_REPOS_TOKEN: ${{ secrets.APP_REPOS_TOKEN }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+      MODEL_BUILDER: ${{ vars.MODEL_BUILDER }}
+      MODEL_READER: ${{ vars.MODEL_READER }}
+      MODEL_VERIFIER: ${{ vars.MODEL_VERIFIER }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.AGENT_GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - run: node tools/kit/kit-tools.mjs clone-sources
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          prompt: Follow prompts/continue-flow.md
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.AGENT_GITHUB_TOKEN }}

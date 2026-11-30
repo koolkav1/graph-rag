@@ -1,0 +1,52 @@
+{
+  "endpoint_id": "EP-0002",
+  "snapshot": "1.0",
+  "side": "frontend",
+  "ui": "found",
+  "callers": [
+    {
+      "repo": "invoicing-frontend",
+      "service_symbol": "InvoiceApiService.issueCreditNote",
+      "components": [
+        "CreditNoteComponent"
+      ],
+      "ui_routes": [
+        "/invoices/:id/credit"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "ev": "E5",
+      "kind": "http_call",
+      "repo": "invoicing-frontend",
+      "file": "src/app/invoices/invoice-api.service.ts",
+      "lines": [
+        14,
+        16
+      ],
+      "symbol": "InvoiceApiService.issueCreditNote",
+      "snippet": "  issueCreditNote(id: string, amount: number) {\n    return this.http.post(`${this.base}/${id}/credit-notes`, { amount });\n  }",
+      "note": "POST call"
+    },
+    {
+      "ev": "E6",
+      "kind": "component_action",
+      "repo": "invoicing-frontend",
+      "file": "src/app/invoices/credit-note.component.ts",
+      "lines": [
+        12,
+        14
+      ],
+      "symbol": "CreditNoteComponent.submit",
+      "snippet": "  submit(amount: number) {\n    this.api.issueCreditNote(this.invoiceId(), amount).subscribe();\n  }",
+      "note": "form submit"
+    }
+  ],
+  "unresolved": [],
+  "searches": [
+    "credit-notes"
+  ],
+  "truncated": false,
+  "model": "recorded-fixture"
+}
