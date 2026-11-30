@@ -1,8 +1,9 @@
 name: Hygiene
 
-# Checks that keep this public kit safe to publish and working: script and
-# kit-tools tests on every supported Node version, vendored skills unchanged
-# from their pinned upstream copies, no secrets in history, no private terms.
+# Checks that keep this public kit safe to publish and working: formatting,
+# script and kit-tools tests on every supported Node version, vendored skills
+# unchanged from their pinned upstream copies, no secrets in history, no
+# private terms.
 
 on:
   push:
@@ -29,6 +30,9 @@ jobs:
           cache: 'npm'
 
       - run: npm ci
+      - name: Format check
+        if: matrix.node == 24
+        run: npx prettier --check .
       - run: npx nx run kit:test:scripts
       - run: npx nx run kit:check:vendor
       # kit-tools: unit tests and the end-to-end run over examples/invoicing
