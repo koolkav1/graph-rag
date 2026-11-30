@@ -2,7 +2,8 @@
 
 A catalogue of what the product does, generated from its source code, git
 history and Jira, with every behaviour scenario linked to the source lines it
-came from. Built with the graph-rag kit; see `kit.lock` for the version.
+came from. Built with the graph-rag kit (`@graph-rag-kit/nx`); see `kit-install.json`
+for the version.
 
 ## Read it
 
@@ -24,7 +25,7 @@ tickets closed with no code, and where a ticket and the code disagree.
    and a second agent audits each scenario against the evidence.
 3. `kit-tools` checks every snippet against git, every verdict against the
    evidence, and renders the Markdown. Pull requests cannot merge unless the
-   `checks` workflow passes.
+   `capabilities-checks` workflow passes.
 4. For each later release, `kit-tools diff` finds what changed and which
    commits did it. Ticket keys in branches, commits and pull requests link
    changes to tickets; an agent proposes the rest on quoted evidence only,
@@ -61,7 +62,7 @@ how the panel could look, not a specification.
 
 ## Run it
 
-`node tools/kit/kit-tools.mjs status` says what to do next. Agents follow
+`npx --no kit-tools status` says what to do next. Agents follow
 `AGENTS.md` and the prompt that `status` names.
 
 ## Set up once

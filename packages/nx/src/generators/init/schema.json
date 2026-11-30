@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "GraphRagKitInit",
+  "title": "Set up a capabilities repo",
+  "description": "Installs the graph-rag kit into this Nx workspace: AGENTS.md, prompts, schemas, skills for each agent harness, the CI workflows and the capabilities:ci target. Run again (or let nx migrate run it) to bring the kit-owned files up to the installed version.",
+  "type": "object",
+  "properties": {
+    "harnesses": {
+      "type": "string",
+      "description": "Agent harnesses to install skills for, comma separated: agents, claude, cursor, github. Default: all, or what the last install chose."
+    },
+    "frameworks": {
+      "type": "string",
+      "description": "Framework skill sets, comma separated: angular, react, next, vue, svelte, astro. Default: none, or what the last install chose."
+    },
+    "design": {
+      "type": "boolean",
+      "description": "Install the Phase 5.5 and 6 design skills. Default: false, or what the last install chose."
+    },
+    "packageManager": {
+      "type": "string",
+      "enum": ["npm", "pnpm", "yarn", "bun"],
+      "description": "The package manager the CI workflows install with. Default: the workspace's own. npm and pnpm are tested; yarn and bun are not."
+    },
+    "force": {
+      "type": "boolean",
+      "description": "Replace skills or agent files of the same name that the kit did not install.",
+      "default": false
+    }
+  },
+  "required": []
+}

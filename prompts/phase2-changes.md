@@ -18,7 +18,7 @@ request. If your harness cannot start subagents, print
 `DISPATCH <role> <inputs>` and wait for a person to answer DONE or FAILED.
 Pass file paths and the snapshot label only, never your own summary.
 
-Below, `kit` means `node tools/kit/kit-tools.mjs`.
+Below, `kit` means `npx --no kit-tools`.
 
 ## Steps
 

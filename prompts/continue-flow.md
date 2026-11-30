@@ -1,10 +1,10 @@
 # Continue the flow
 
 Use this whenever you are asked to "continue", by hand or from an automation
-(a Cursor Automation, or the `agent-continue` workflow) after a merge.
+(a Cursor Automation, or the `capabilities-agent-continue` workflow) after a merge.
 
 1. Read `AGENTS.md`.
-2. Run `node tools/kit/kit-tools.mjs status`.
+2. Run `npx --no kit-tools status`.
 3. If `next` is for a person (`next (person)`), print that line and stop.
    Change nothing.
 4. If `next` names a prompt, follow that prompt exactly, with the snapshot or

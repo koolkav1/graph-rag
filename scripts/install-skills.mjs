@@ -12,13 +12,12 @@
 //
 // Writes, in the target:
 //   skills-lock.json  every installed skill with its source and content hash
-//   kit.lock          the kit repo and commit the skills came from
 
-import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -33,11 +32,11 @@ import {
   hashDir,
   isDir,
   kitSkillDir,
+  listFiles,
   loadManifest,
   readFrontmatterName,
   readJson,
   replaceDir,
-  writeJson,
 } from './lib/skills.mjs';
 
 const KIT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -85,7 +84,6 @@ export function agentWrapper(skill, harness, model) {
     'Installed by the graph-rag kit; regenerated on every install.\n'
   );
 }
-const KIT_LOCK_FILE = 'kit.lock';
 
 function splitList(value) {
   return value
@@ -120,46 +118,38 @@ export function resolveSets(
   return [...new Set(chosen)].sort();
 }
 
-function kitIdentity(kitRoot) {
-  const run = (args) => {
-    try {
-      return execFileSync('git', args, {
-        cwd: kitRoot,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      })
-        .toString()
-        .trim();
-    } catch {
-      return null;
-    }
-  };
-  const remote = run(['remote', 'get-url', 'origin']);
-  return {
-    // Strip any credentials embedded in the remote URL.
-    repo: remote ? remote.replace(/\/\/[^@/]+@/, '//') : null,
-    commit: run(['rev-parse', 'HEAD']),
-    tag: run(['describe', '--tags', '--exact-match']),
-  };
-}
-
 function readLock(target) {
   const path = join(target, LOCK_FILE);
   return existsSync(path) ? readJson(path) : null;
 }
 
-export function install({
+/** A view of the target repository as a plan reads it: from disk, or from an Nx tree. */
+export function diskView(target) {
+  return {
+    exists: (rel) => existsSync(join(target, rel)),
+    readText: (rel) =>
+      existsSync(join(target, rel))
+        ? readFileSync(join(target, rel), 'utf8')
+        : null,
+  };
+}
+
+/**
+ * Everything an install changes, without changing anything: the folders to
+ * remove, the files to write (skills in every harness folder, agent
+ * wrappers, skills-lock.json) and the plan to report. Applying it is
+ * applyPlan (disk) or the Nx init generator (a tree).
+ */
+export function planInstall({
   kitRoot = KIT_ROOT,
-  target,
+  view,
   sets,
   frameworks,
   design,
   harnesses = Object.keys(HARNESS_DIRS),
   force = false,
-  dryRun = false,
   env = process.env,
 }) {
-  target = resolve(target);
-  if (!isDir(target)) throw new Error(`target ${target} is not a directory`);
   for (const h of harnesses) {
     if (!HARNESS_DIRS[h]) {
       throw new Error(
@@ -172,15 +162,18 @@ export function install({
   const manifest = loadManifest(kitRoot);
   const chosenSets = resolveSets(manifest, { sets, frameworks, design });
   const skills = manifest.skills.filter((s) => chosenSets.includes(s.set));
-  const previous = readLock(target);
+  const lockText = view.readText(LOCK_FILE);
+  const previous = lockText ? JSON.parse(lockText) : null;
   const previouslyManaged = new Set(Object.keys(previous?.skills ?? {}));
 
-  // Never overwrite a skill the target owns itself.
+  // Never overwrite a skill the target owns itself: in each harness folder,
+  // only a skill the kit installed there before may be replaced.
+  const previousHarnesses = new Set(previous?.harnesses ?? []);
   if (!force) {
     for (const s of skills) {
-      if (previouslyManaged.has(s.name)) continue;
       for (const h of harnesses) {
-        if (existsSync(join(target, HARNESS_DIRS[h], s.name))) {
+        if (previouslyManaged.has(s.name) && previousHarnesses.has(h)) continue;
+        if (view.exists(`${HARNESS_DIRS[h]}/${s.name}`)) {
           throw new Error(
             `${HARNESS_DIRS[h]}/${s.name} exists and was not installed by the kit; ` +
               'rename it or pass --force to replace it',
@@ -198,7 +191,9 @@ export function install({
     ),
     harnesses,
   };
-  if (dryRun) return plan;
+  const removeDirs = [];
+  const removeFiles = [];
+  const writes = [];
 
   // Stage every skill once, then copy the staged folder into each harness.
   const staging = mkdtempSync(join(tmpdir(), 'kit-install-'));
@@ -217,8 +212,16 @@ export function install({
       const name = readFrontmatterName(staged);
       if (name !== s.name)
         throw new Error(`${s.name}: SKILL.md declares name "${name}"`);
-      for (const h of harnesses)
-        replaceDir(staged, join(target, HARNESS_DIRS[h], s.name));
+      const files = listFiles(staged).map((rel) => ({
+        rel,
+        content: readFileSync(join(staged, rel)),
+      }));
+      for (const h of harnesses) {
+        const dir = `${HARNESS_DIRS[h]}/${s.name}`;
+        removeDirs.push(dir);
+        for (const f of files)
+          writes.push({ path: `${dir}/${f.rel}`, content: f.content });
+      }
       lockSkills[s.name] = {
         set: s.set,
         mode: s.mode,
@@ -240,23 +243,14 @@ export function install({
       ...harnesses,
       ...(previous?.harnesses ?? []),
     ]);
-    for (const name of plan.remove) {
-      for (const h of allHarnesses) {
-        rmSync(join(target, HARNESS_DIRS[h], name), {
-          recursive: true,
-          force: true,
-        });
-      }
-    }
+    for (const name of plan.remove)
+      for (const h of allHarnesses)
+        removeDirs.push(`${HARNESS_DIRS[h]}/${name}`);
     // Same for harnesses dropped from the list.
     for (const h of previous?.harnesses ?? []) {
       if (harnesses.includes(h)) continue;
-      for (const name of Object.keys(lockSkills)) {
-        rmSync(join(target, HARNESS_DIRS[h], name), {
-          recursive: true,
-          force: true,
-        });
-      }
+      for (const name of Object.keys(lockSkills))
+        removeDirs.push(`${HARNESS_DIRS[h]}/${name}`);
     }
 
     // Agent wrappers for the roles, in harnesses that support subagents.
@@ -266,41 +260,83 @@ export function install({
       for (const h of harnesses.filter((h) => AGENT_TARGETS[h])) {
         const { dir, ext, envPrefix } = AGENT_TARGETS[h];
         const rel = `${dir}/${s.name}${ext}`;
-        if (
-          !force &&
-          !previousAgents.has(rel) &&
-          existsSync(join(target, rel))
-        ) {
+        if (!force && !previousAgents.has(rel) && view.exists(rel)) {
           throw new Error(
             `${rel} exists and was not installed by the kit; rename it or pass --force`,
           );
         }
-        mkdirSync(join(target, dir), { recursive: true });
-        writeFileSync(
-          join(target, rel),
-          agentWrapper(s, h, modelFor(env, envPrefix, s.agent.tier)),
-        );
+        writes.push({
+          path: rel,
+          content: Buffer.from(
+            agentWrapper(s, h, modelFor(env, envPrefix, s.agent.tier)),
+          ),
+        });
         agents.push(rel);
       }
     }
-    for (const rel of previousAgents) {
-      if (!agents.includes(rel)) rmSync(join(target, rel), { force: true });
-    }
+    for (const rel of previousAgents)
+      if (!agents.includes(rel)) removeFiles.push(rel);
 
-    writeJson(join(target, LOCK_FILE), {
-      lockfileVersion: 1,
-      sets: chosenSets,
-      harnesses: [...harnesses].sort(),
-      agents: agents.sort(),
-      skills: Object.fromEntries(
-        Object.entries(lockSkills).sort(([a], [b]) => a.localeCompare(b)),
+    writes.push({
+      path: LOCK_FILE,
+      content: Buffer.from(
+        JSON.stringify(
+          {
+            lockfileVersion: 1,
+            sets: chosenSets,
+            harnesses: [...harnesses].sort(),
+            agents: agents.sort(),
+            skills: Object.fromEntries(
+              Object.entries(lockSkills).sort(([a], [b]) => a.localeCompare(b)),
+            ),
+          },
+          null,
+          2,
+        ) + '\n',
       ),
     });
-    writeJson(join(target, KIT_LOCK_FILE), kitIdentity(kitRoot));
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
-  return plan;
+  return { plan, removeDirs, removeFiles, writes };
+}
+
+/** Apply a planned install to a directory on disk. */
+export function applyPlan(target, { removeDirs, removeFiles, writes }) {
+  for (const dir of removeDirs)
+    rmSync(join(target, dir), { recursive: true, force: true });
+  for (const file of removeFiles) rmSync(join(target, file), { force: true });
+  for (const w of writes) {
+    mkdirSync(dirname(join(target, w.path)), { recursive: true });
+    writeFileSync(join(target, w.path), w.content);
+  }
+}
+
+export function install({
+  kitRoot = KIT_ROOT,
+  target,
+  sets,
+  frameworks,
+  design,
+  harnesses,
+  force = false,
+  dryRun = false,
+  env = process.env,
+}) {
+  target = resolve(target);
+  if (!isDir(target)) throw new Error(`target ${target} is not a directory`);
+  const planned = planInstall({
+    kitRoot,
+    view: diskView(target),
+    sets,
+    frameworks,
+    design,
+    harnesses,
+    force,
+    env,
+  });
+  if (!dryRun) applyPlan(target, planned);
+  return planned.plan;
 }
 
 /** Returns a list of problems; empty means every harness folder matches the lock. */

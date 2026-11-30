@@ -79,7 +79,7 @@ run `kit-tools`); `layout` paths are in the clone.
 2. Read every normalized design and its screenshot.
 3. Write the panel under `chat_dir`, wire it into `mount` (and `config` if
    needed), add the address to the environment files.
-4. Run `node tools/kit/kit-tools.mjs check-chat --work <clone>` and fix
+4. Run `npx --no kit-tools check-chat --work <clone>` and fix
    every line it prints.
 
 ## Done when

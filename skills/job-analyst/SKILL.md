@@ -85,10 +85,10 @@ Write only `redesign/jobs/jobs.json` (`schemas/jobs.schema.json`):
 
 ## Done when
 
-- `node tools/kit/kit-tools.mjs check-jobs` passes: inputs current, roles
+- `npx --no kit-tools check-jobs` passes: inputs current, roles
   real, scenarios in their jobs, every quote found, every capability placed
   or set aside, accepted merges in one job.
-- `node tools/kit/kit-tools.mjs validate` passes.
+- `npx --no kit-tools validate` passes.
 
 Final message: the jobs per role, the capabilities set aside and why, and
 the model you ran on.

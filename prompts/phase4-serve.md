@@ -11,8 +11,8 @@ You configure, you do not decide. You never choose which capabilities
 clients see, never put a secret in a committed file, and never deploy
 anything.
 
-Below, `kit` means `node tools/kit/kit-tools.mjs` and `graph` means
-`node tools/kit/kit-graph.mjs`.
+Below, `kit` means `npx --no kit-tools` and `graph` means
+`npx --no kit-graph`.
 
 ## Steps
 
@@ -27,14 +27,8 @@ Below, `kit` means `node tools/kit/kit-tools.mjs` and `graph` means
    {
      "mcpServers": {
        "capabilities": {
-         "command": "node",
-         "args": [
-           "tools/kit/kit-graph.mjs",
-           "serve",
-           "--stdio",
-           "--env-file",
-           ".env"
-         ]
+         "command": "npx",
+         "args": ["--no", "kit-graph", "serve", "--stdio", "--env-file", ".env"]
        }
      }
    }

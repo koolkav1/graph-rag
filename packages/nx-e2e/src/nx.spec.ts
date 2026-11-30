@@ -1,0 +1,181 @@
+// The documented setup, end to end, against a local registry: a person runs
+// create-nx-workspace, adds the kit with nx add, commits and pushes to an
+// empty repository. Then the kit's commands run from the workspace, the
+// gates pass, and a hand edit to a kit-owned file fails them until init puts
+// it back. Once with npm, once with pnpm (skipped when pnpm is not on PATH).
+
+import { execFileSync, execSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const NX = '24.1.0';
+// Outside the kit repository, so nothing in the workspaces resolves to the
+// kit's own sources.
+const work = mkdtempSync(join(tmpdir(), 'graph-rag-kit-e2e-'));
+afterAll(() => {
+  if (!process.env.KEEP_E2E) rmSync(work, { recursive: true, force: true });
+});
+
+/**
+ * The environment without the variables create-nx-workspace reads to detect
+ * an AI agent: under one it replaces --preset=apps with a template from GitHub.
+ */
+function personEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const key of [
+    'CLAUDECODE',
+    'CLAUDE_CODE',
+    'OPENCODE',
+    'CODEX_THREAD_ID',
+    'SUPERSET_AGENT_ID',
+    'COPILOT_CLI',
+    'REPL_ID',
+    'CURSOR_TRACE_ID',
+    'COMPOSER_NO_INTERACTION',
+    'GEMINI_CLI',
+    'ANTIGRAVITY_AGENT',
+  ])
+    delete env[key];
+  if (env.PAGER === 'head -n 10000 | cat') delete env.PAGER;
+  // Nx passes its workspace root to the tasks it runs; a nested nx would
+  // take the kit repository for its workspace.
+  for (const key of Object.keys(env))
+    if (key.startsWith('NX_')) delete env[key];
+  return env;
+}
+
+const sh = (cwd: string, cmd: string) =>
+  execSync(cmd, {
+    cwd,
+    env: personEnv(),
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+function run(cwd: string, cmd: string): { code: number; out: string } {
+  try {
+    return { code: 0, out: sh(cwd, cmd) };
+  } catch (err) {
+    const e = err as { status?: number; stdout?: string; stderr?: string };
+    return { code: e.status ?? 1, out: `${e.stdout ?? ''}${e.stderr ?? ''}` };
+  }
+}
+
+const hasPnpm = (() => {
+  try {
+    // From a neutral folder: the kit repository itself declares npm.
+    execFileSync('pnpm', ['--version'], { stdio: 'ignore', cwd: tmpdir() });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+describe.each([
+  { pm: 'npm', skip: false },
+  { pm: 'pnpm', skip: !hasPnpm },
+])('setting up a capabilities repo with $pm', ({ pm, skip }) => {
+  it.skipIf(skip)(
+    'creates the workspace, adds the kit, pushes, and the gates hold',
+    () => {
+      const base = join(work, pm);
+      rmSync(base, { recursive: true, force: true });
+      mkdirSync(base, { recursive: true });
+      const origin = join(base, 'origin.git');
+      execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+
+      // The documented sequence (README, Quick start).
+      sh(
+        base,
+        `npx --yes create-nx-workspace@${NX} capabilities --preset=apps --nxCloud=skip --defaultBase=main --packageManager=${pm} --interactive=false`,
+      );
+      const repo = join(base, 'capabilities');
+      sh(repo, 'npx nx add @graph-rag-kit/nx@e2e');
+      sh(repo, 'git add -A');
+      sh(
+        repo,
+        'git -c user.name=Person -c user.email=person@example.com commit -q -m "Add graph-rag kit"',
+      );
+      sh(repo, `git remote add origin ${origin}`);
+      sh(repo, 'git push -q -u origin main');
+      expect(
+        execFileSync('git', ['--git-dir', origin, 'log', '--format=%s'], {
+          encoding: 'utf8',
+        }).trim(),
+      ).toContain('Add graph-rag kit');
+
+      // What nx add installed.
+      for (const path of [
+        'AGENTS.md',
+        'CLAUDE.md',
+        'prompts/0.1-bootstrap.md',
+        'schemas/manifest.schema.json',
+        '.agents/skills/preflight/SKILL.md',
+        '.claude/agents/verifier.md',
+        '.github/workflows/capabilities-checks.yml',
+        'project.json',
+        'skills-lock.json',
+      ])
+        expect(existsSync(join(repo, path)), path).toBe(true);
+      // From the packaged template: .env must never be committed.
+      const ignore = readFileSync(join(repo, '.gitignore'), 'utf8');
+      expect(ignore).toMatch(/^\.env$/m);
+      expect(ignore).toMatch(/^!\.env\.example$/m);
+      expect(existsSync(join(repo, '.env.example'))).toBe(true);
+      const record = JSON.parse(
+        readFileSync(join(repo, 'kit-install.json'), 'utf8'),
+      );
+      expect(record).toMatchObject({
+        package: '@graph-rag-kit/nx',
+        version: '0.0.0-e2e',
+        packageManager: pm,
+      });
+      expect(
+        readFileSync(
+          join(repo, '.github/workflows/capabilities-checks.yml'),
+          'utf8',
+        ),
+      ).toContain(pm === 'pnpm' ? 'pnpm install --frozen-lockfile' : 'npm ci');
+
+      // The kit's commands, from the workspace.
+      const preflight = run(
+        repo,
+        'npx --no kit-tools preflight --phase bootstrap',
+      );
+      expect(preflight.out).toContain('ok    nx workspace');
+      expect(preflight.out).toContain('ok    kit: @graph-rag-kit/nx 0.0.0-e2e');
+      expect(run(repo, 'npx --no kit-tools status').out).toContain(
+        'Follow prompts/0.1-bootstrap.md',
+      );
+      expect(run(repo, 'npx --no kit-graph help').code).toBe(0);
+
+      // Prompt 0.1 writes the config; then the gates pass through the
+      // capabilities:ci target.
+      sh(
+        repo,
+        "SOURCE_REPO_1_URL=https://github.com/example-org/invoicing-api SOURCE_REPO_1_ROLE=backend SNAPSHOTS='1.0=main' npx --no kit-tools config-from-env",
+      );
+      const ci = run(repo, 'npx nx run capabilities:ci --skip-nx-cache');
+      expect(ci.out).toContain('ok    check-kit-files');
+      expect(ci.code).toBe(0);
+
+      // A hand edit to a kit-owned file fails the gates; init restores it.
+      writeFileSync(join(repo, 'prompts', 'continue-flow.md'), 'edited\n');
+      const edited = run(repo, 'npx --no kit-tools ci');
+      expect(edited.code).toBe(1);
+      expect(edited.out).toContain('prompts/continue-flow.md: differs');
+      sh(repo, 'npx nx g @graph-rag-kit/nx:init');
+      expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+    },
+    900_000,
+  );
+});

@@ -78,7 +78,7 @@ line proves it.
 
 ## Done when
 
-`node tools/kit/kit-tools.mjs check-verdicts --snapshot SNAPSHOT --ids ENDPOINT_ID`
+`npx --no kit-tools check-verdicts --snapshot SNAPSHOT --ids ENDPOINT_ID`
 passes.
 
 Final message: pass count, fail count, gap count, and the model you ran on.

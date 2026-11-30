@@ -28,6 +28,8 @@ export function loadJudgeSkill(
     env.TRIAGE_SKILL_PATH,
     join(here, 'skills', SKILL),
     join(cwd, '.agents', 'skills', SKILL),
+    // Installed: node_modules/@graph-rag-kit/nx/dist/kit/{bin,skills}.
+    join(here, '..', 'skills', SKILL),
     join(here, '..', '..', '..', 'skills', SKILL),
   ].filter((p): p is string => !!p);
   const found = candidates.find((p) => existsSync(p));

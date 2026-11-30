@@ -11,8 +11,8 @@ records what was loaded. You never write graph data, Cypher or embeddings
 yourself, and you change no file except `graph/loaded.json`. The graph is
 built from the records only (D25).
 
-Below, `kit` means `node tools/kit/kit-tools.mjs` and `graph` means
-`node tools/kit/kit-graph.mjs`.
+Below, `kit` means `npx --no kit-tools` and `graph` means
+`npx --no kit-graph`.
 
 ## Steps
 

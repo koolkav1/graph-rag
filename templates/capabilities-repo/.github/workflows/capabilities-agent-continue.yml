@@ -1,4 +1,4 @@
-name: agent-continue
+name: capabilities-agent-continue
 
 # Runs the next step of the pipeline with Claude Code after every merge to
 # main, and on demand. Off until you set the repository variable
@@ -46,11 +46,14 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
 
+      # kit:setup
       - uses: actions/setup-node@v5
         with:
           node-version: 24
 
-      - run: node tools/kit/kit-tools.mjs clone-sources
+      # kit:install
+
+      - run: npx --no kit-tools clone-sources
 
       - uses: anthropics/claude-code-action@v1
         with:

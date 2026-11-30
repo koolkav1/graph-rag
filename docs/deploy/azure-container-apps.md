@@ -23,7 +23,7 @@ from the capabilities repo with the embedding settings the service will use:
 EMBEDDING_PROVIDER=azure-foundry EMBEDDING_MODEL=<deployment name> \
 EMBEDDING_ENDPOINT=https://<resource>.openai.azure.com/openai/v1 EMBEDDING_API_KEY=<key, for the load only> \
 NEO4J_URI=neo4j+s://<id>.databases.neo4j.io NEO4J_USER=neo4j NEO4J_PASSWORD=... \
-node tools/kit/kit-graph.mjs load
+npx --no kit-graph load
 ```
 
 ## 3. Identity and secrets

@@ -8,6 +8,12 @@
     },
     {
       "path": "./packages/graph"
+    },
+    {
+      "path": "./packages/nx"
+    },
+    {
+      "path": "./packages/nx-e2e"
     }
   ],
   "compilerOptions": {}

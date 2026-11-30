@@ -1,10 +1,11 @@
 // kit-graph: Phase 3 (load the graph), Phase 4 (serve it over MCP, triage,
 // and evaluate triage against Jira history), Phase 5 (gap signals) and the
 // Phase 5.5 Stitch runner. Bundled into one file with no dependencies to
-// install; bootstrap copies it to tools/kit/kit-graph.mjs.
+// install; it ships as the kit-graph command of @graph-rag-kit/nx.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs, parseEnv, type ParseArgsOptionsConfig } from 'node:util';
 import {
   type Changelog,
@@ -644,9 +645,20 @@ export async function main(
   }
 }
 
+// npm links a package's bin as a symlink; Node runs the real file, so compare
+// real paths.
 const invokedDirectly =
-  process.argv[1] &&
-  import.meta.url === new URL(`file://${resolve(process.argv[1])}`).href;
+  !!process.argv[1] &&
+  (() => {
+    try {
+      return (
+        import.meta.url ===
+        pathToFileURL(realpathSync(resolve(process.argv[1]))).href
+      );
+    } catch {
+      return false;
+    }
+  })();
 if (invokedDirectly) {
   main(process.argv.slice(2)).then(
     (code) => {
