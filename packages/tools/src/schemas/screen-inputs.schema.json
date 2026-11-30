@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/screen-inputs.schema.json",
+  "title": "redesign/screens/inputs.json",
+  "description": "What the screen-ranker role reads (Phase 7, D36): every user job with its Jira ticket volume, the clients who asked and the entry points it covers, gathered from redesign/jobs/jobs.json and redesign/jobs/inputs.json. A person copies evidence_hash into redesign/screens/decision.json. Written by kit-tools screen-inputs only; CI recomputes it.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "count": {
+      "description": "How many screens Phase 7 designs: 5, or every job when there are fewer.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "goal": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "use_cases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": ["key", "title"]
+            }
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "clients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "entry_points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "call": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "entry_class": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "screens": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": ["id", "call", "entry_class", "screens"]
+            }
+          },
+          "measures": {
+            "type": "object",
+            "properties": {
+              "tickets": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "clients": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "entry_points": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": ["tickets", "clients", "entry_points"]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "title",
+          "role",
+          "goal",
+          "capabilities",
+          "use_cases",
+          "tickets",
+          "clients",
+          "entry_points",
+          "measures"
+        ]
+      }
+    },
+    "evidence_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "count", "jobs", "evidence_hash"]
+}

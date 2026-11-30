@@ -225,6 +225,22 @@ client tenant may see. Separately, a `job-analyst` agent groups the
 capabilities into user jobs per role, with use cases citing the scenarios;
 only roadmap items a person accepted shape them.
 
+## The first screens of the redesign (Phase 7)
+
+A script gathers each user job's Jira ticket volume, the clients asking and
+the entry points it covers. A `screen-ranker` agent ranks every job with a
+reason, and the first five become the proposed screens, one per job; a
+script fails a ranking that puts a job above one that beats it on every
+measure without saying why. A person then approves the five or swaps other
+jobs in, in `redesign/screens/decision.json`, signed with their login and
+naming the evidence hash they read, in a pull request of their own; set
+`SCREEN_DECIDERS` (or rely on `ROADMAP_DECIDERS`) and code-owner review on
+that file. Nothing is designed until then. The approved screens are drawn
+by the same route as the chat panel: a `design-brief` agent, Stitch or
+Claude Design, and `normalize-design` onto your theme. The sample app that
+turns them into code, in `apps/redesign-web`, comes in the next kit
+release.
+
 ## Harness support
 
 | Harness                     | Skills folder it reads                                    | How runs start                      |
@@ -269,8 +285,9 @@ says so, and the generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order (next: Phase 7, the first five
-  redesigned screens as a sample app)
+- Phase prompts and tools, in phase order (next: the rest of Phase 7, the
+  `redesign-web` generator and the sample app built from the approved
+  screens)
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.

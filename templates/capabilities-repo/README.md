@@ -56,9 +56,15 @@ tickets closed with no code, and where a ticket and the code disagree.
    screen does and sends problem reports to it. Separately, an agent groups
    the capabilities into user jobs per role, with quoted evidence a script
    re-checks.
+10. An agent ranks the user jobs by Jira ticket volume, the clients asking
+    and the entry points they cover, and proposes the first five screens of
+    a redesign, one per job. A person approves them or swaps other jobs in,
+    in `redesign/screens/decision.json`; nothing is designed until then.
+    The approved screens are drawn and normalized by the same route as the
+    chat panel.
 
-AI design tools can hallucinate: the chat designs are a starting point for
-how the panel could look, not a specification.
+AI design tools can hallucinate: the chat designs and the first screens are
+a starting point for how the app could look, not a specification.
 
 ## Run it
 
@@ -79,6 +85,10 @@ how the panel could look, not a specification.
   required on the main branch. `check-pr` makes sure a decision is set in a
   pull request of its own, signed by its author, who must be a decider; only
   branch protection makes sure a person, not an agent's account, opened it.
+- Before Phase 7: optionally set the repository variable `SCREEN_DECIDERS`
+  to the logins of the people who approve the screens of the redesign
+  (`ROADMAP_DECIDERS` is used when it is not set), and add
+  `redesign/screens/decision.json` to `CODEOWNERS` with them.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
   endpoints in use are never offered for retirement.

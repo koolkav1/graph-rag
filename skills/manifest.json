@@ -18,7 +18,7 @@
       "default": true
     },
     "design": {
-      "description": "Phases 5.5 and 6: the design brief, chat panel builder and job analyst roles, Tailwind v4 tokens, and Google Stitch's DESIGN.md skills.",
+      "description": "Phases 5.5 to 7: the design brief, chat panel builder, job analyst and screen ranker roles, Tailwind v4 tokens, and Google Stitch's DESIGN.md skills.",
       "default": false
     },
     "framework-angular": {
@@ -304,7 +304,7 @@
       "mode": "local",
       "agent": {
         "tier": "reader",
-        "description": "Writes the Phase 5.5 design brief for the chat panel: one design-tool prompt per panel state, with examples quoted from scenarios and tickets that a script re-checks. Used only by the Phase 5.5 design run."
+        "description": "Writes a design brief: for the Phase 5.5 chat panel, one design-tool prompt per panel state; for Phase 7, one per screen a person approved; with examples quoted from scenarios and tickets that a script re-checks. Used only by the Phase 5.5 and Phase 7 design runs."
       }
     },
     {
@@ -323,6 +323,15 @@
       "agent": {
         "tier": "reader",
         "description": "Groups capabilities into user jobs per role and writes their use cases, citing scenarios with quotes a script re-checks. Used only by the Phase 6 jobs run."
+      }
+    },
+    {
+      "name": "screen-ranker",
+      "set": "design",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Ranks every user job by Jira ticket volume, clients asking and entry points covered, with a reason for each; the first five are the proposed screens of the redesign, which a person approves or swaps. Used only by the Phase 7 screens run."
       }
     },
     {

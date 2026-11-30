@@ -33,6 +33,7 @@ import {
   type ClientProjection,
   type DesignBrief,
   type DesignNormalize,
+  type ScreensBrief,
   TRIAGE_OUTCOMES,
 } from './types.js';
 
@@ -218,8 +219,41 @@ export const INTERNAL_FIELDS = [
 ];
 const REQUIRED_STATES = ['closed', 'open', 'loading', 'answer', 'error'];
 
-export const loadBrief = (paths: Paths, subject = 'chat') =>
-  loadChecked<DesignBrief>(paths.brief(subject), 'design-brief');
+/** The design subjects: the Phase 5.5 chat panel and the Phase 7 screens. */
+export const DESIGN_SUBJECTS = ['chat', 'screens'] as const;
+export type DesignSubject = (typeof DESIGN_SUBJECTS)[number];
+
+export function designSubject(subject: string): DesignSubject {
+  if (!(DESIGN_SUBJECTS as readonly string[]).includes(subject))
+    throw new UserError(
+      `unknown design subject "${subject}"; one of ${DESIGN_SUBJECTS.join(', ')}`,
+    );
+  return subject as DesignSubject;
+}
+
+/** A subject's design brief, checked against its own schema. */
+export function loadBrief(paths: Paths, subject?: 'chat'): DesignBrief;
+export function loadBrief(paths: Paths, subject: 'screens'): ScreensBrief;
+export function loadBrief(
+  paths: Paths,
+  subject: string,
+): DesignBrief | ScreensBrief;
+export function loadBrief(
+  paths: Paths,
+  subject = 'chat',
+): DesignBrief | ScreensBrief {
+  return designSubject(subject) === 'screens'
+    ? loadChecked<ScreensBrief>(paths.brief(subject), 'screens-brief')
+    : loadChecked<DesignBrief>(paths.brief(subject), 'design-brief');
+}
+
+/** The subjects that have a brief, in a fixed order. */
+export const subjectsWithBriefs = (paths: Paths): DesignSubject[] =>
+  DESIGN_SUBJECTS.filter((s) => exists(paths.brief(s)));
+
+/** The screen keys of a subject's brief. */
+export const briefKeys = (paths: Paths, subject: string) =>
+  loadBrief(paths, subject).screens.map((s) => s.key);
 
 /**
  * What a client-facing prompt must not carry: ticket keys, the text of a
@@ -447,12 +481,21 @@ export function normalizeSubject(
   const { found, missing } = designSources(paths, subject, screens);
   // Without a company theme, the provisional tokens are always taken afresh
   // from the current designs, so a regenerated screen never goes unmapped.
+  // There is one theme, so they come from every subject's designs (the chat
+  // first), whichever subject is being normalized.
   const hasCompany = exists(companyTokensPath(paths, env));
   let tokens = hasCompany ? loadTokens(paths, env) : null;
   let provisionalWritten = false;
   let provisionalText: string | null = null;
   if (!tokens) {
-    if (!found.length)
+    const all = subjectsWithBriefs(paths).flatMap((s) =>
+      s === subject
+        ? found
+        : designSources(paths, s, briefKeys(paths, s)).found,
+    );
+    if (!subjectsWithBriefs(paths).includes(subject as DesignSubject))
+      all.push(...found);
+    if (!all.length)
       return {
         results: [],
         missing,
@@ -460,7 +503,7 @@ export function normalizeSubject(
         provisionalText: null,
       };
     const json = provisionalTokens(
-      found.map((f) => readFileSync(f.path, 'utf8')),
+      all.map((f) => readFileSync(f.path, 'utf8')),
     );
     const text = `${JSON.stringify(json, null, 2)}\n`;
     provisionalText = text;

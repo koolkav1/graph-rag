@@ -21,19 +21,28 @@ import {
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { detectConventions } from '../lib/conventions.js';
 import {
+  briefKeys,
   checkBrief,
   chatRepo,
+  designSubject,
   latestSnapshot,
-  loadBrief,
   loadTokens,
   normalizeDrift,
   normalizeSubject,
+  subjectsWithBriefs,
   themeDrift,
   themeFiles,
 } from '../lib/design.js';
 import { git } from '../lib/git.js';
 import { exists, toJson, UserError, writeJson, writeText } from '../lib/io.js';
 import { checkJobs, jobInputs } from '../lib/jobs.js';
+import {
+  checkScreens,
+  checkScreensBrief,
+  screenInputs,
+  screensMarkdown,
+  screensState,
+} from '../lib/screens.js';
 import { loadOptional } from '../lib/snapshot.js';
 import type { Conventions } from '../lib/types.js';
 
@@ -70,52 +79,75 @@ export const checkBriefCommand: Command = {
   run: (ctx) => report(ctx, 'check-brief', checkBrief(ctx.paths)),
 };
 
-const subjectOf = (ctx: Ctx) => str(ctx, 'subject') ?? 'chat';
+/** The subjects to normalize: --subject, else every subject with a brief. */
+const subjectsOf = (ctx: Ctx) => {
+  const one = str(ctx, 'subject');
+  if (one) return [designSubject(one)];
+  const all = subjectsWithBriefs(ctx.paths);
+  if (!all.length)
+    throw new UserError(
+      'no design brief yet (redesign/chat/brief.json or redesign/screens/brief.json)',
+    );
+  return all;
+};
 
 export const normalizeDesignCommand: Command = {
   name: 'normalize-design',
   summary:
     "Turn each design's HTML into the v4 theme: values mapped onto tokens (failing on any that are not), CDN and config scripts removed",
-  usage: '[--subject chat] [--check]',
+  usage:
+    '[--subject chat|screens] [--check]   default: every subject with a brief',
   options: { subject: { type: 'string' }, check: { type: 'boolean' } },
   run(ctx) {
-    const subject = subjectOf(ctx);
-    const screens = loadBrief(ctx.paths, subject).screens.map((s) => s.key);
+    const subjects = subjectsOf(ctx);
     if (flag(ctx, 'check'))
       return report(
         ctx,
         'normalize-design',
-        normalizeDrift(ctx.paths, ctx.env, subject, screens),
-      );
-    const { results, missing, provisionalWritten } = normalizeSubject(
-      ctx.paths,
-      ctx.env,
-      subject,
-      screens,
-      { write: true },
-    );
-    if (provisionalWritten)
-      ctx.out(
-        'no inputs/design/tokens.json: wrote PROVISIONAL tokens from the designs to redesign/tokens.provisional.json; run kit-tools design-theme next',
+        subjects.flatMap((subject) =>
+          normalizeDrift(
+            ctx.paths,
+            ctx.env,
+            subject,
+            briefKeys(ctx.paths, subject),
+          ),
+        ),
       );
     const problems: string[] = [];
-    for (const r of results) {
-      const n = r.record;
-      ctx.out(
-        `${n.screen} (${n.source}): ${n.classes.length} classes renamed, ${n.dropped.length} dropped, ${n.arbitrary.length} arbitrary values left for the conversion`,
+    let count = 0;
+    for (const subject of subjects) {
+      const { results, missing, provisionalWritten } = normalizeSubject(
+        ctx.paths,
+        ctx.env,
+        subject,
+        briefKeys(ctx.paths, subject),
+        { write: true },
       );
-      for (const u of n.unmapped)
-        problems.push(`${n.screen}: ${u.what} (${u.value}) maps onto no token`);
+      if (provisionalWritten)
+        ctx.out(
+          'no inputs/design/tokens.json: wrote PROVISIONAL tokens from the designs to redesign/tokens.provisional.json; run kit-tools design-theme next',
+        );
+      for (const r of results) {
+        const n = r.record;
+        ctx.out(
+          `${subject}/${n.screen} (${n.source}): ${n.classes.length} classes renamed, ${n.dropped.length} dropped, ${n.arbitrary.length} arbitrary values left for the conversion`,
+        );
+        for (const u of n.unmapped)
+          problems.push(
+            `${subject}/${n.screen}: ${u.what} (${u.value}) maps onto no token`,
+          );
+      }
+      count += results.length;
+      for (const m of missing)
+        problems.push(
+          `${subject}/${m}: no design yet (run kit-graph stitch${subject === 'chat' ? '' : ` --subject ${subject}`}, or export it from Claude Design into redesign/inputs/claude-design/${m}/)`,
+        );
     }
-    for (const m of missing)
-      problems.push(
-        `${m}: no design yet (run kit-graph stitch, or export it from Claude Design into redesign/inputs/claude-design/${m}/)`,
-      );
     return report(
       ctx,
       'normalize-design',
       problems,
-      `${results.length} screens normalized`,
+      `${count} screens normalized`,
     );
   },
 };
@@ -263,6 +295,68 @@ export const checkJobsCommand: Command = {
   run: (ctx) => report(ctx, 'check-jobs', checkJobs(ctx.paths)),
 };
 
+export const screenInputsCommand: Command = {
+  name: 'screen-inputs',
+  summary:
+    'Phase 7: write redesign/screens/inputs.json: each user job with its Jira ticket volume, the clients asking and the entry points it covers, and the evidence hash a person approves',
+  usage: '',
+  run(ctx) {
+    const inputs = screenInputs(ctx.paths);
+    writeJson(ctx.paths.screenInputs, inputs);
+    ctx.out(
+      `${inputs.jobs.length} jobs for the screen-ranker; ${inputs.count} screens to propose; evidence ${inputs.evidence_hash}`,
+    );
+    return 0;
+  },
+};
+
+export const checkScreensCommand: Command = {
+  name: 'check-screens',
+  summary:
+    "Phase 7: check the screens' inputs are current, the ranking covers every job and explains going against the numbers, and a decision names real jobs",
+  usage:
+    "[--approved]   --approved also fails until a person's approval counts on the current evidence",
+  options: { approved: { type: 'boolean' } },
+  run(ctx) {
+    if (!exists(ctx.paths.screenInputs))
+      throw new UserError(
+        'redesign/screens/inputs.json not found; run kit-tools screen-inputs',
+      );
+    const problems = checkScreens(ctx.paths, { current: true });
+    const state = screensState(ctx.paths);
+    if (flag(ctx, 'approved') && !state.approved)
+      problems.push(
+        `no approval of the screens counts (${state.why}); nothing is designed until a person approves them in redesign/screens/decision.json`,
+      );
+    return report(
+      ctx,
+      'check-screens',
+      problems,
+      state.approved ? `ok; approved: ${state.approved.join(', ')}` : undefined,
+    );
+  },
+};
+
+export const screensReportCommand: Command = {
+  name: 'screens-report',
+  summary:
+    'Phase 7: print the ranking as Markdown, with the evidence hash and a decision to copy, for the pull request and the person approving',
+  usage: '',
+  run(ctx) {
+    ctx.out(screensMarkdown(ctx.paths));
+    return 0;
+  },
+};
+
+export const checkScreensBriefCommand: Command = {
+  name: 'check-screens-brief',
+  summary:
+    "Phase 7: check the screens' design brief: only screens a person approved, each calling its job's endpoints, every quote found",
+  usage: '',
+  run: (ctx) =>
+    report(ctx, 'check-screens-brief', checkScreensBrief(ctx.paths)),
+};
+
 export const REDESIGN_COMMANDS = [
   designThemeCommand,
   checkBriefCommand,
@@ -273,4 +367,8 @@ export const REDESIGN_COMMANDS = [
   chatPrCommand,
   jobInputsCommand,
   checkJobsCommand,
+  screenInputsCommand,
+  checkScreensCommand,
+  screensReportCommand,
+  checkScreensBriefCommand,
 ];

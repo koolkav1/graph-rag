@@ -1,0 +1,13 @@
+{
+  "screens": [
+    "close-the-month",
+    "correct-a-closed-month",
+    "resolve-a-billing-query",
+    "check-an-invoice",
+    "explain-a-rejected-credit-note"
+  ],
+  "by": "pat-doe",
+  "date": "2026-04-06",
+  "note": "Swapped issue-a-credit-note for explain-a-rejected-credit-note: support hears about rejected credit notes more often than about issuing them.",
+  "evidence_hash": "sha256:9f1ec352dcf9c06bfb382a66b39e4379d04da117233c57b6187a076ab8a3dd82"
+}

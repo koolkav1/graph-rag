@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/screen-ranking.schema.json",
+  "title": "redesign/screens/ranking.json",
+  "description": "The screen-ranker role's ranking of every user job (Phase 7, D36), best first. The first `count` jobs of redesign/screens/inputs.json are the proposed screens, one per job. kit-tools check-screens checks it; a person approves or swaps the screens in redesign/screens/decision.json.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ranking": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 20
+          }
+        },
+        "additionalProperties": false,
+        "required": ["job", "reason"]
+      }
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "ranking", "model"]
+}

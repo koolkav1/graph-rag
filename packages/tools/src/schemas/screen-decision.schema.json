@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/screen-decision.schema.json",
+  "title": "redesign/screens/decision.json",
+  "description": "A person's choice of the first screens of the redesign (Phase 7, D36): the proposed jobs, or others swapped in, in navigation order. It counts only while evidence_hash, copied by the person from redesign/screens/inputs.json, matches the current evidence. Set in a pull request of the person's own that changes nothing else under redesign/screens/ or redesign/jobs/; check-pr enforces it.",
+  "type": "object",
+  "properties": {
+    "screens": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "uniqueItems": true
+    },
+    "by": {
+      "type": "string",
+      "minLength": 1
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "note": {
+      "type": ["string", "null"]
+    },
+    "evidence_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  },
+  "additionalProperties": false,
+  "required": ["screens", "by", "date", "note", "evidence_hash"]
+}

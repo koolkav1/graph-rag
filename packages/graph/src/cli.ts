@@ -518,9 +518,9 @@ const seconds = (ctx: Ctx, opt: string, env: string, fallback: number) => {
 const stitchCmd: Command = {
   name: 'stitch',
   summary:
-    'Phase 5.5: generate each screen of a design brief in Google Stitch, with polling and retries; resumes from redesign/<subject>/stitch.json',
+    'Phases 5.5 and 7: generate each screen of a design brief in Google Stitch, with polling and retries; resumes from redesign/<subject>/stitch.json',
   usage:
-    '[--subject chat] [--screens a,b] [--model GEMINI_3_PRO] [--max-wait 1200] [--call-timeout 300] [--poll 30] (seconds)   env: STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), STITCH_MODEL, STITCH_MAX_WAIT',
+    '[--subject chat|screens] [--screens a,b] [--model GEMINI_3_PRO] [--max-wait 1200] [--call-timeout 300] [--poll 30] (seconds)   env: STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), STITCH_MODEL, STITCH_MAX_WAIT',
   options: {
     subject: { type: 'string' },
     screens: { type: 'string' },

@@ -29,8 +29,11 @@ import type {
   Ledger,
   Manifest,
   RunConfig,
+  ScreenInputs,
+  ScreenRanking,
 } from '../lib/types.js';
 import {
+  briefKeys,
   checkBrief,
   companyTokensPath,
   latestSnapshot,
@@ -40,6 +43,12 @@ import {
   themeDrift,
 } from '../lib/design.js';
 import { checkJobs } from '../lib/jobs.js';
+import {
+  checkScreens,
+  checkScreensBrief,
+  rankingProblems,
+  screensState,
+} from '../lib/screens.js';
 import { conventionsDrift } from './redesign.js';
 import { checkMatchesStep, checkDeltasStep } from './delta-checks.js';
 import {
@@ -370,10 +379,79 @@ function redesignStatus(ctx: Ctx, done: string, pending: string[]): Status {
     p.chatPullRequest,
     'chat-pull-request',
   )!;
+  pending.push(
+    `Review the chat panel draft pull request${pr.url ? ` ${pr.url}` : ` (branch ${pr.branch})`} in ${pr.repo} and merge it when it is right`,
+  );
+  return screensStatus(ctx, pending);
+}
+
+/** Phase 7: rank the jobs, a person approves the screens, then the screens are designed. */
+function screensStatus(ctx: Ctx, pending: string[]): Status {
+  const p = ctx.paths;
+  const done =
+    'Phase 6 complete: chat panel draft pull request opened, use cases and user jobs proposed';
+  const state = screensState(p);
+  if (!state.inputs && exists(p.screenInputs))
+    // The jobs themselves fail their checks, so nothing can be ranked.
+    return {
+      stage: 'Phase 6: the user jobs fail check-jobs',
+      next: 'Follow prompts/phase6-jobs.md',
+      who: 'agent',
+      pending,
+    };
+  const committed = loadOptional<ScreenInputs>(p.screenInputs, 'screen-inputs');
+  const ranking = loadOptional<ScreenRanking>(
+    p.screenRanking,
+    'screen-ranking',
+  );
+  const ranked =
+    !!committed &&
+    !!ranking &&
+    committed.evidence_hash === state.inputs?.evidence_hash &&
+    !rankingProblems(committed, ranking).length;
+  if (!ranked)
+    return {
+      stage: committed
+        ? 'Phase 7: the screen ranking is behind the user jobs, or fails check-screens'
+        : `${done}; Phase 7: rank the user jobs and propose the first screens`,
+      next: 'Follow prompts/phase7-screens.md',
+      who: 'agent',
+      pending: [
+        ...pending,
+        'Check redesign/jobs/jobs.json with two or three users or support staff before approving the screens',
+      ],
+    };
+  if (!state.approved)
+    return {
+      stage: `Phase 7: the first ${committed.count} screens wait for a person (${state.why})`,
+      next: `Read the ranking (npx --no kit-tools screens-report), then approve the proposed screens or swap other jobs in: in a pull request of your own that changes only redesign/screens/decision.json, list ${committed.count} job keys in navigation order, sign with your login and date, and copy evidence_hash ${committed.evidence_hash}. Nothing is designed until then`,
+      who: 'person',
+      pending,
+    };
+  const approved = state.approved;
+  let briefKeysNow: string[] = [];
+  if (exists(p.brief('screens')))
+    try {
+      briefKeysNow = briefKeys(p, 'screens');
+    } catch {
+      briefKeysNow = [];
+    }
+  const ready = new Set(normalizedScreens(p, 'screens'));
+  const designed =
+    briefKeysNow.length === approved.length &&
+    approved.every((k) => briefKeysNow.includes(k) && ready.has(k));
+  if (!designed)
+    return {
+      stage: exists(p.brief('screens'))
+        ? `Phase 7: ${approved.filter((k) => !ready.has(k) || !briefKeysNow.includes(k)).length} of ${approved.length} approved screens not designed and normalized yet`
+        : `Phase 7: screens approved (${approved.join(', ')}); designs`,
+      next: 'Follow prompts/phase7-design.md',
+      who: 'agent',
+      pending,
+    };
   return {
-    stage:
-      'Phase 6 complete: chat panel draft pull request opened, use cases and user jobs proposed',
-    next: `Review the chat panel draft pull request${pr.url ? ` ${pr.url}` : ` (branch ${pr.branch})`} in ${pr.repo} and merge it when it is right; read redesign/jobs/jobs.json with two or three users or support staff. Phase 7 prompts arrive in a later kit release`,
+    stage: `Phase 7: the ${approved.length} approved screens are designed and normalized`,
+    next: 'Review the screen designs in their pull request (the screenshots, against the jobs) and merge it when it is right. The sample app (apps/redesign-web) arrives in a later kit release',
     who: 'person',
     pending,
   };
@@ -581,14 +659,16 @@ export const ciCommand: Command = {
       step('check-roadmap', () => checkProposals(ctx.paths));
     if (exists(ctx.paths.roadmapProposals) || exists(ctx.paths.roadmap))
       step('check-render roadmap', () => roadmapDrift(ctx.paths));
+    const changed = base
+      ? git(ctx.paths.root, ['diff', '--name-only', `${base}...HEAD`])
+          .split('\n')
+          .filter(Boolean)
+      : null;
     // Proposals must come from signals that describe the repo as it is now.
     if (
-      base &&
-      git(ctx.paths.root, ['diff', '--name-only', `${base}...HEAD`])
-        .split('\n')
-        .some(
-          (f) => f === 'roadmap/proposals.json' || f === 'roadmap/signals.json',
-        )
+      changed?.some(
+        (f) => f === 'roadmap/proposals.json' || f === 'roadmap/signals.json',
+      )
     )
       step('check-roadmap inputs', () =>
         signalsBehind(ctx.paths, loadSignals(ctx.paths)),
@@ -628,6 +708,33 @@ export const ciCommand: Command = {
     }
     if (exists(ctx.paths.jobs) || exists(ctx.paths.jobInputs))
       step('check-jobs', () => checkJobs(ctx.paths));
+    // Phase 7. The ranking must be current when a pull request changes it;
+    // when the jobs change later, the approval lapses and status says so,
+    // without failing pull requests that do not touch the screens.
+    const p = ctx.paths;
+    const touches = (re: RegExp) => !changed || changed.some((f) => re.test(f));
+    if (
+      exists(p.screenInputs) ||
+      exists(p.screenRanking) ||
+      exists(p.screenDecision)
+    )
+      step('check-screens', () =>
+        checkScreens(p, { current: touches(/^redesign\/screens\//) }),
+      );
+    if (exists(p.brief('screens'))) {
+      // The brief is held to an approval that counts now, unless the
+      // approval lapsed after it was written and this pull request does not
+      // change it or its designs.
+      if (
+        screensState(p).approved ||
+        (changed &&
+          touches(/^redesign\/screens\/(brief\.json|stitch\.json|designs\/)/))
+      )
+        step('check-screens-brief', () => checkScreensBrief(p));
+      step('check-render screen designs', () =>
+        normalizeDrift(p, ctx.env, 'screens', briefKeys(p, 'screens')),
+      );
+    }
     return report(ctx, 'ci', problems, 'all gates passed');
   },
 };

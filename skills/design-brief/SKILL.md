@@ -1,12 +1,14 @@
 ---
 name: design-brief
-description: Writes the Phase 5.5 design brief for the chat panel - one design-tool prompt per panel state (closed, open, loading, what-this-screen-does, error, each triage outcome, report sent), with example questions quoted from real scenarios and tickets that a script re-checks. Use when the Phase 5.5 prompt hands you the capability records and asks for redesign/chat/brief.json.
+description: Writes a design brief for the design tool - for the Phase 5.5 chat panel, one prompt per panel state (closed, open, loading, what-this-screen-does, error, each triage outcome, report sent); for Phase 7, one prompt per screen a person approved, one per user job - with examples quoted from real scenarios and tickets that a script re-checks. Use when the Phase 5.5 prompt asks for redesign/chat/brief.json or the Phase 7 design prompt asks for redesign/screens/brief.json.
 ---
 
 # Design brief
 
 You write what Google Stitch (or a person using Claude Design) is asked to
-draw: the chat panel that Phase 6 builds into the existing frontend. The
+draw. There are two briefs: the chat panel (Phase 5.5, this section and the
+next) and the first screens of the redesign (Phase 7, see "The screens"
+below). For the chat: the panel that Phase 6 builds into the existing frontend. The
 panel asks the kit's triage service what the current screen does, and sends
 problem reports and requests to it; the service answers bug, regression,
 feature request, works as designed or unclear, with the scenarios it rests
@@ -105,3 +107,52 @@ Write only `redesign/chat/brief.json` (`schemas/design-brief.schema.json`):
 
 Final message: the number of states per audience, the screen the panel sits
 on, and the model you ran on.
+
+## The screens (Phase 7)
+
+The Phase 7 design prompt hands you `redesign/screens/decision.json` (the
+jobs a person approved, in navigation order), `redesign/screens/inputs.json`
+(each job's capabilities, tickets and entry points), `redesign/jobs/jobs.json`
+(each job's goal and use cases), the scenario folder, `jira/issues.json`
+and `redesign/DESIGN.md`. Draw one screen per approved job, in a new app:
+the redesign, not the existing app.
+
+1. **One screen per approved job**, with the job's key as the screen's
+   `key`, in the decision's order. No other screens.
+2. **Start every prompt with the same sentence** describing the app's
+   frame: the top bar, a light and dark toggle, and a navigation listing
+   every approved screen by title in the decision's order. Then say what
+   this screen does for the job, step by step through its use cases.
+3. **Name the endpoints** the screen calls in `endpoints`: entry points of
+   the job (`entry_points[].id` in the inputs), and only those. The sample
+   app's mock API is generated from them later.
+4. **Quote examples** from the scenarios of the job's capabilities or the
+   tickets the inputs list for the job, word for word: at least one per
+   screen. Rules 4 and 5 above apply.
+
+Write only `redesign/screens/brief.json`
+(`schemas/screens-brief.schema.json`):
+
+```json
+{
+  "subject": "screens",
+  "snapshot": "1.1",
+  "screens": [
+    {
+      "key": "close-the-month",
+      "title": "Close the month",
+      "device": "DESKTOP",
+      "prompt": "The finance web app ...: a top bar ..., a left navigation with five items (...), and the main area. This screen closes a month: ...",
+      "endpoints": ["EP-0004"],
+      "examples": [
+        { "source": "invoicing.locking.c23d", "quote": "Lock an invoice" }
+      ]
+    }
+  ],
+  "model": "<the model you are running on>"
+}
+```
+
+Done when `npx --no kit-tools check-screens-brief` and
+`npx --no kit-tools validate` pass. Final message: the screens in order,
+the endpoints each calls, and the model you ran on.

@@ -26,6 +26,7 @@ import {
 } from '../lib/snapshot.js';
 import { loadChanges } from '../lib/phase2.js';
 import { checkRoadmapPr, type DeciderRules } from '../lib/roadmap.js';
+import { checkScreenDecisionPr } from '../lib/screens.js';
 import {
   deltaContext,
   deltaProblems,
@@ -83,13 +84,17 @@ export function schemaFor(
     [/^roadmap\/proposals\.json$/, 'roadmap-proposals'],
     [/^roadmap\/roadmap\.json$/, 'roadmap'],
     [/^inputs\/traffic\.json$/, 'traffic'],
-    [/^redesign\/[^/]+\/brief\.json$/, 'design-brief'],
+    [/^redesign\/chat\/brief\.json$/, 'design-brief'],
+    [/^redesign\/screens\/brief\.json$/, 'screens-brief'],
     [/^redesign\/[^/]+\/stitch\.json$/, 'stitch-project'],
     [/^redesign\/[^/]+\/designs\/[^/]+\/normalize\.json$/, 'design-normalize'],
     [/^redesign\/conventions\/[^/]+\.json$/, 'conventions'],
     [/^redesign\/chat\/pull-request\.json$/, 'chat-pull-request'],
     [/^redesign\/jobs\/inputs\.json$/, 'job-inputs'],
     [/^redesign\/jobs\/jobs\.json$/, 'jobs'],
+    [/^redesign\/screens\/inputs\.json$/, 'screen-inputs'],
+    [/^redesign\/screens\/ranking\.json$/, 'screen-ranking'],
+    [/^redesign\/screens\/decision\.json$/, 'screen-decision'],
   ];
   for (const [re, schema, yaml] of rules)
     if (re.test(path)) return { schema, yaml: !!yaml };
@@ -532,7 +537,7 @@ export const checkCoverageCommand: Command = {
 export function checkPr(
   root: string,
   base: string,
-  rules: DeciderRules = {},
+  rules: DeciderRules & { screenDeciders?: string[] } = {},
 ): string[] {
   const problems: string[] = [];
   const changed = git(root, ['diff', '--name-only', `${base}...HEAD`])
@@ -625,31 +630,50 @@ export function checkPr(
 
   // 4. Roadmap decisions are a person's, set in a pull request of their own.
   problems.push(...checkRoadmapPr(root, base, changed, rules));
+  // 5. So is the approval of the first screens of the redesign (D36).
+  problems.push(
+    ...checkScreenDecisionPr(root, changed, {
+      author: rules.author,
+      deciders: rules.screenDeciders,
+    }),
+  );
   return problems;
 }
 
-/** Who may set roadmap decisions: the pull request's author (--author) and ROADMAP_DECIDERS. */
+const logins = (raw: string | undefined) =>
+  (raw ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/**
+ * Who may decide: the pull request's author (--author); ROADMAP_DECIDERS for
+ * roadmap decisions, and SCREEN_DECIDERS (else ROADMAP_DECIDERS) for the
+ * screens of the redesign.
+ */
 export function deciderRules(ctx: {
   opts: Record<string, unknown>;
   env: NodeJS.ProcessEnv;
-}): DeciderRules {
+}): DeciderRules & { screenDeciders: string[] } {
   const author =
     typeof ctx.opts.author === 'string' && ctx.opts.author.trim()
       ? ctx.opts.author.trim()
       : undefined;
-  const deciders = (ctx.env.ROADMAP_DECIDERS ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return { author, deciders };
+  const deciders = logins(ctx.env.ROADMAP_DECIDERS);
+  const screens = logins(ctx.env.SCREEN_DECIDERS);
+  return {
+    author,
+    deciders,
+    screenDeciders: screens.length ? screens : deciders,
+  };
 }
 
 export const checkPrCommand: Command = {
   name: 'check-pr',
   summary:
-    'Pull request rules: ids append-only, rendered files only with data, frozen inventories, roadmap decisions only in a pull request of their own',
+    "Pull request rules: ids append-only, rendered files only with data, frozen inventories, roadmap decisions and the screens' approval only in a pull request of their own",
   usage:
-    '--base <ref> [--author <login>]   env: ROADMAP_DECIDERS (comma-separated logins allowed to set roadmap decisions)',
+    '--base <ref> [--author <login>]   env: ROADMAP_DECIDERS (comma-separated logins allowed to set roadmap decisions), SCREEN_DECIDERS (allowed to approve the screens; ROADMAP_DECIDERS when unset)',
   options: { base: { type: 'string' }, author: { type: 'string' } },
   run(ctx) {
     const base = required(ctx, 'base');

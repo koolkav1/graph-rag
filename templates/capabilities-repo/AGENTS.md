@@ -35,8 +35,9 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `roadmap/roadmap.json`, `redesign/theme.css`, `redesign/DESIGN.md`,
    `redesign/tokens.provisional.json`, `redesign/*/stitch.json`,
    `redesign/*/designs/**`, `redesign/conventions/**`,
-   `redesign/chat/pull-request.json`, `redesign/chat/pull-request.md` and
-   `redesign/jobs/inputs.json`. Change the data and run the tool again.
+   `redesign/chat/pull-request.json`, `redesign/chat/pull-request.md`,
+   `redesign/jobs/inputs.json` and `redesign/screens/inputs.json`. Change
+   the data and run the tool again.
 4. **Copy evidence snippets from the source file.** Never retype, tidy, shorten
    or merge lines. A check re-reads every snippet from git.
 5. **`ids/` is append-only.** Never change, reorder or reuse an id.
@@ -59,12 +60,15 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
     triage outcomes), `client-projection.yaml` (what clients may see),
     `inputs/traffic.json` (requests per endpoint, exported from logs),
     `inputs/design/tokens.json` (the company theme),
-    `redesign/inputs/claude-design/` (screens exported from Claude Design)
-    and the `decision` of every item in `roadmap/roadmap.json`. Never write or change
-    them, except that `kit-graph propose-projection` creates the projection
-    for a person to decide. A person sets roadmap decisions in a pull request
-    of their own that changes nothing else under `roadmap/`, signed with
-    their login; `check-pr` enforces it.
+    `redesign/inputs/claude-design/` (screens exported from Claude Design),
+    the `decision` of every item in `roadmap/roadmap.json`, and
+    `redesign/screens/decision.json` (the screens a person approved for the
+    redesign). Never write or change them, except that
+    `kit-graph propose-projection` creates the projection for a person to
+    decide. A person sets roadmap decisions in a pull request of their own
+    that changes nothing else under `roadmap/`, and approves the screens in
+    one that changes nothing else under `redesign/screens/` or
+    `redesign/jobs/`, each signed with their login; `check-pr` enforces it.
 
 ## Layout
 
@@ -99,6 +103,11 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `redesign/conventions/<repo>.json`                  | Phase 6: the frontend's conventions (written by tool)           |
 | `redesign/chat/pull-request.json`                   | Phase 6: the chat panel's draft pull request                    |
 | `redesign/jobs/`                                    | Phase 6: job inputs (tool) and user jobs (a role)               |
+| `redesign/screens/inputs.json`                      | Phase 7: each job's ranking facts (written by tool)             |
+| `redesign/screens/ranking.json`                     | Phase 7: the jobs ranked by the `screen-ranker` role            |
+| `redesign/screens/decision.json`                    | Phase 7: the screens a person approved (a person's)             |
+| `redesign/screens/brief.json`, `designs/<screen>/`  | Phase 7: what to draw per screen, and each design               |
+| `redesign/screens/stitch.json`                      | Phase 7: the Stitch project and each screen (written by tool)   |
 | `history/`, `jira/`                                 | Git history, Jira issues and ticket links                       |
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)               |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                        |
@@ -117,9 +126,11 @@ Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
 `check-deltas`, for Phase 5 `check-roadmap`, `roadmap` and
 `roadmap-report`, for Phase 5.5 `design-theme`, `check-brief` and
 `normalize-design`, and for Phase 6 `detect-conventions`, `chat-scaffold`,
-`check-chat`, `chat-pr`, `job-inputs` and `check-jobs`.
+`check-chat`, `chat-pr`, `job-inputs` and `check-jobs`, and for Phase 7
+`screen-inputs`, `check-screens`, `screens-report` and
+`check-screens-brief`.
 
-`npx --no kit-graph help` lists the Phase 3 to 5 commands: `ping`,
+`npx --no kit-graph help` lists the Phase 3 to 7 commands: `ping`,
 `load`, `serve`, `propose-projection`, `eval-plan`, `eval-context`,
 `eval-judge`, `eval-score`, `gaps` and `stitch`. Its MCP server is how
 agents query the graph.
@@ -130,7 +141,8 @@ Each role is a skill in the skill folders, and also a subagent where the
 harness supports subagents: `backend-explorer`, `frontend-explorer`,
 `capability-taxonomy`, `decipher`, `verifier`, and for Phase 2
 `ticket-matcher`, `delta-writer` and `delta-verifier`, for Phase 4
-`triage-judge`, for Phase 5 `gap-analyst`, for Phase 5.5 `design-brief`, and
-for Phase 6 `chat-panel-builder` and `job-analyst`. If a subagent is not
+`triage-judge`, for Phase 5 `gap-analyst`, for Phase 5.5 `design-brief`,
+for Phase 6 `chat-panel-builder` and `job-analyst`, and for Phase 7
+`screen-ranker` and `design-brief`. If a subagent is not
 available, start a general one and tell it to load the skill of the same
 name.

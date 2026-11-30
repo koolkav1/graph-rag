@@ -74,6 +74,8 @@ export {
 } from './lib/roadmap.js';
 export {
   ANSWER_FIELDS,
+  DESIGN_SUBJECTS,
+  designSubject,
   INTERNAL_FIELDS,
   latestSnapshot,
   loadBrief,
@@ -82,3 +84,11 @@ export {
   scenarioIndex,
 } from './lib/design.js';
 export { sha256 } from './lib/tokens.js';
+export {
+  checkScreens,
+  checkScreensBrief,
+  requireApprovedScreens,
+  SCREEN_COUNT,
+  screenInputs,
+  screensState,
+} from './lib/screens.js';

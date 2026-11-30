@@ -171,7 +171,7 @@ Only a GitHub Actions workflow ships.
 **D17. Agent roles are portable skills.**
 Each role (backend explorer, frontend explorer, taxonomy, decipher, verifier,
 delta writer, delta verifier, ticket matcher, triage judge, gap analyst,
-design brief, chat panel builder, job analyst) is a skill with its instructions,
+design brief, chat panel builder, job analyst, screen ranker) is a skill with its instructions,
 output schema and self-check. Small per-harness wrapper files carry the model
 setting and point at the skill: `.cursor/agents/`, `.claude/agents/`,
 `.github/agents/*.agent.md`. "Subagent missing" falls back to "load the skill".
@@ -216,7 +216,7 @@ capabilities repo.
 
 Written by this kit (later steps): `preflight`, `git-history-mine`,
 `jira-fetch`, `commit-ticket-linker`, `capability-taxonomy`, the role skills
-(D17), `graph-load`, `triage-judge`, `gap-analyst`, `design-brief`,
+(D17, including `screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`, `design-brief`,
 `chat-panel-builder`, `job-analyst`, `continue-flow`, `ngrx-signalstore`,
 `tailwind-v4-tokens`, `astro-app` and one `frontend-rules-<framework>` per
 framework.
@@ -371,8 +371,11 @@ API, so its output is exported by a person into
 
 **D36. The first 5 screens.**
 An agent ranks user jobs (groups of capabilities) by Jira ticket volume, the
-number of clients asking and entry points covered, and proposes 5 screens. A
-person approves or swaps them before any design runs. Phase 7 is done when the
+number of clients asking and entry points covered, and proposes 5 screens,
+one per job (every job when there are fewer than 5). A person approves or
+swaps them before any design runs, in `redesign/screens/decision.json`,
+signed and bound to the evidence hash like a roadmap decision; the designs
+follow the Phase 5.5 route (D34, D35). Phase 7 is done when the
 screens have routes and navigation, a light/dark toggle defaulting to the
 system setting, and build, lint, unit tests and a Playwright smoke test pass in
 both themes. Data comes from a mock API generated from the inventory's request
@@ -935,3 +938,74 @@ a model use recorded outputs, so the gates are tested without model calls.
     page show `nx g @graph-rag-kit/nx:init` for them. The workflows are
     named `capabilities-checks` and `capabilities-agent-continue` inside
     too. D1, D13, D16 and D22 were corrected; D4 did not need to change.
+- 2026-11-30, Phase 7 screens and designs (build step 5d):
+  - **Split.** Phase 7 is two pull requests, chosen by the person running
+    the kit: 5d (this one) chooses the screens and designs them; 5e builds
+    the `redesign-web` generator, `frontend-rules-angular`, the conversion
+    role and the sample app (D30 to D32, the rest of D36, D37's banner).
+    Until 5e, `status` ends at the designed screens and says the sample app
+    arrives in a later release.
+  - **One screen per job** (D36 rewritten). The 5 screens are 5 jobs; a
+    job needing several screens is future work. A screen's key is its
+    job's key, which later gives its route.
+  - **The ranking facts by script.** `kit-tools screen-inputs` writes
+    `redesign/screens/inputs.json` from the checked jobs and
+    `redesign/jobs/inputs.json` (it refuses jobs that fail `check-jobs`):
+    per job, the tickets and clients of its capabilities and the endpoints
+    they cover, with the counts as `measures`, and `evidence_hash` over all
+    of it. "Entry points" are those endpoints, with the screens that call
+    them for context.
+  - **The ranking is a role's, checked by script.** The `screen-ranker`
+    role (reader tier, design set) ranks every job once with a reason; the
+    first `count` are the proposal. The measures are not weighted by the
+    kit. `check-screens` fails a job ranked above one that has as many or
+    more of every measure (and more of one) unless its reason names that
+    job.
+  - **The approval.** `redesign/screens/decision.json` is a person's: the
+    chosen job keys in navigation order (keeping the proposal approves it;
+    other jobs swap in), `by`, `date`, `note` and the `evidence_hash` they
+    copied from the inputs. It counts only while that hash is the one the
+    jobs give now, recomputed every time. A new `check-pr` rule: a pull
+    request that changes it changes nothing else under `redesign/screens/`
+    or `redesign/jobs/`, names the inputs' hash, and in CI is signed by its
+    author, who must be in `SCREEN_DECIDERS` (a new setting; when blank,
+    `ROADMAP_DECIDERS`). Deleting it is refused too. `screens-report`
+    prints the ranking with a decision to copy. **Limit:** as for the
+    roadmap, only branch protection with code-owner review tells a person
+    from an agent's account.
+  - **Nothing is designed until then.** `check-screens --approved`,
+    `check-screens-brief` and `kit-graph stitch --subject screens` refuse
+    without an approval that counts; Stitch also refuses a brief with a
+    screen no one approved.
+  - **A lapsed approval does not block unrelated work.** When the jobs
+    change after an approval, `status` names `phase7-screens` again and the
+    person re-decides. `ci` holds `inputs.json` to what the tool gives now
+    only on pull requests that touch `redesign/screens/` (as the roadmap's
+    inputs check does), and checks the screens brief only while the
+    approval counts or the pull request changes the brief or its designs.
+    Otherwise a Phase 6 rerun could never pass CI.
+  - **Designs reuse the Phase 5.5 code** (D34, D35); the subject is
+    generalised, not forked. `redesign/screens/brief.json` has its own
+    schema (`screens-brief`): per approved screen its prompt, device, the
+    job's endpoints it calls (for the mock API in 5e) and quotes from the
+    job's scenarios or tickets. The `design-brief` role writes both briefs.
+    Claude Design exports keep D35's path
+    `redesign/inputs/claude-design/<key>/`, so a screen key may not repeat
+    a chat key; `check-screens-brief` fails one that does.
+  - **One theme for both subjects.** Without company tokens, the
+    provisional tokens are taken from every subject's designs (the chat
+    first), whichever subject is normalized, so normalizing the screens
+    cannot leave the chat's files stale. `normalize-design` now normalizes
+    every subject with a brief unless `--subject` names one.
+  - **Flow.** After Phase 6, `status` names `phase7-screens`, then the
+    person (approve or swap), then `phase7-design`; reviewing the chat
+    panel's draft pull request moved to `also pending`. Preflight gained
+    the phase `redesign` (theme, jobs passing `check-jobs`, the approval as
+    a warning, Stitch, the role skills). Preflight's Stitch check now
+    passes without credentials when every screen of the brief already has
+    a design, not only a Claude Design export.
+  - **Example.** The recorded jobs grew from two to six (a capability may
+    serve several jobs), so five screens can be proposed and one job swapped
+    in. Recorded: the ranking, a person's approval with a swap, the brief
+    and five Stitch screens. The graph end-to-end test runs Phase 7
+    without model calls.

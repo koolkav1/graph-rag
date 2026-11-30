@@ -14,8 +14,15 @@ import { historyGaps } from '../lib/phase2.js';
 import { git, resolveRef } from '../lib/git.js';
 import { exists, listFiles, readJson } from '../lib/io.js';
 import { KIT_INSTALL, kitBin, kitVersion } from '../lib/kit.js';
-import { loadBrief, loadTokens, normalizedScreens } from '../lib/design.js';
+import {
+  briefKeys,
+  designSources,
+  loadTokens,
+  normalizedScreens,
+} from '../lib/design.js';
+import { checkJobs } from '../lib/jobs.js';
 import { roadmapState } from '../lib/roadmap.js';
+import { screensState } from '../lib/screens.js';
 import { dataIds } from '../lib/snapshot.js';
 import type { Config } from '../lib/types.js';
 
@@ -72,6 +79,7 @@ const PHASES = [
   'design',
   'chat',
   'jobs',
+  'redesign',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -234,7 +242,12 @@ export async function preflight(
     return findings;
   }
 
-  if (phase === 'design' || phase === 'chat' || phase === 'jobs') {
+  if (
+    phase === 'design' ||
+    phase === 'chat' ||
+    phase === 'jobs' ||
+    phase === 'redesign'
+  ) {
     redesignPreflight(ctx, config, phase, findings);
     checkModels(ctx.env, findings);
     return findings;
@@ -499,7 +512,7 @@ function installedSkills(root: string): Set<string> | null {
 function redesignPreflight(
   ctx: Ctx,
   config: Config,
-  phase: 'design' | 'chat' | 'jobs',
+  phase: 'design' | 'chat' | 'jobs' | 'redesign',
   findings: Finding[],
 ) {
   const { signals, gated } = roadmapState(ctx.paths);
@@ -533,54 +546,8 @@ function redesignPreflight(
       });
   };
   if (phase === 'design') {
-    const company = loadTokensSafe(ctx);
-    findings.push(company);
-    const stitchAuth =
-      !!ctx.env.STITCH_API_KEY?.trim() ||
-      (!!ctx.env.STITCH_ACCESS_TOKEN?.trim() &&
-        !!ctx.env.GOOGLE_CLOUD_PROJECT?.trim());
-    let allExported = false;
-    const briefExists = exists(ctx.paths.brief('chat'));
-    if (briefExists)
-      try {
-        allExported = loadBrief(ctx.paths).screens.every((s) =>
-          listFiles(ctx.paths.claudeDesign(s.key)).some((f) =>
-            /(^|\/)index\.html?$/i.test(f),
-          ),
-        );
-      } catch {
-        allExported = false;
-      }
-    findings.push(
-      stitchAuth
-        ? { level: 'ok', check: 'stitch', detail: 'credentials set' }
-        : allExported
-          ? {
-              level: 'ok',
-              check: 'stitch',
-              detail: 'not configured; every screen has a Claude Design export',
-            }
-          : !briefExists
-            ? {
-                level: 'warn',
-                check: 'stitch',
-                detail:
-                  'not configured: once the brief is written, a person exports every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html, or STITCH_API_KEY is set',
-              }
-            : {
-                level: 'fail',
-                check: 'stitch',
-                detail:
-                  'set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), or have a person export every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html',
-              },
-    );
-    if (!kitBin('kit-graph', ctx.env))
-      findings.push({
-        level: 'fail',
-        check: 'kit-graph',
-        detail:
-          'kit-graph not found (it runs Stitch): install the dependencies (npm ci or pnpm install); if that does not help, a person runs npx nx add @graph-rag-kit/nx',
-      });
+    findings.push(loadTokensSafe(ctx));
+    designToolPreflight(ctx, 'chat', findings);
     needSkill(
       'design-brief',
       'a person runs npx nx g @graph-rag-kit/nx:init --design',
@@ -589,6 +556,64 @@ function redesignPreflight(
       'design-md',
       'a person runs npx nx g @graph-rag-kit/nx:init --design',
     );
+  }
+  if (phase === 'redesign') {
+    // Phase 7 starts from the Phase 5.5 theme and the Phase 6 jobs.
+    findings.push(
+      exists(ctx.paths.theme)
+        ? { level: 'ok', check: 'theme', detail: 'redesign/theme.css exists' }
+        : {
+            level: 'fail',
+            check: 'theme',
+            detail:
+              'redesign/theme.css missing; Phase 5.5 comes first (prompts/phase55-design.md)',
+          },
+    );
+    if (!exists(ctx.paths.jobs))
+      findings.push({
+        level: 'fail',
+        check: 'jobs',
+        detail:
+          'redesign/jobs/jobs.json missing; Phase 6 comes first (prompts/phase6-jobs.md)',
+      });
+    else {
+      let failing: string[];
+      try {
+        failing = checkJobs(ctx.paths);
+      } catch (err) {
+        failing = [(err as Error).message];
+      }
+      findings.push(
+        failing.length
+          ? {
+              level: 'fail',
+              check: 'jobs',
+              detail: `redesign/jobs/jobs.json fails check-jobs; follow prompts/phase6-jobs.md first: ${failing[0]}`,
+            }
+          : { level: 'ok', check: 'jobs', detail: 'user jobs pass check-jobs' },
+      );
+    }
+    const state = screensState(ctx.paths);
+    findings.push(
+      state.approved
+        ? {
+            level: 'ok',
+            check: 'screens',
+            detail: `approved by a person: ${state.approved.join(', ')}`,
+          }
+        : {
+            level: 'warn',
+            check: 'screens',
+            detail: `no approval counts yet (${state.why}): prompts/phase7-screens.md ranks the jobs; prompts/phase7-design.md waits for a person's approval`,
+          },
+    );
+    findings.push(loadTokensSafe(ctx));
+    designToolPreflight(ctx, 'screens', findings);
+    for (const skill of ['screen-ranker', 'design-brief', 'design-md'])
+      needSkill(
+        skill,
+        'a person runs npx nx g @graph-rag-kit/nx:init --design',
+      );
   }
   if (phase === 'jobs') {
     if (signals) {
@@ -722,6 +747,61 @@ function redesignPreflight(
   }
 }
 
+/** Stitch credentials, or a Claude Design export of every screen, and kit-graph to run Stitch. */
+function designToolPreflight(
+  ctx: Ctx,
+  subject: 'chat' | 'screens',
+  findings: Finding[],
+) {
+  const stitchAuth =
+    !!ctx.env.STITCH_API_KEY?.trim() ||
+    (!!ctx.env.STITCH_ACCESS_TOKEN?.trim() &&
+      !!ctx.env.GOOGLE_CLOUD_PROJECT?.trim());
+  // Without credentials, every screen needs a design already: a Claude
+  // Design export, or one Stitch made in an earlier run.
+  let allDesigned = false;
+  const briefExists = exists(ctx.paths.brief(subject));
+  if (briefExists)
+    try {
+      allDesigned =
+        designSources(ctx.paths, subject, briefKeys(ctx.paths, subject)).missing
+          .length === 0;
+    } catch {
+      allDesigned = false;
+    }
+  findings.push(
+    stitchAuth
+      ? { level: 'ok', check: 'stitch', detail: 'credentials set' }
+      : allDesigned
+        ? {
+            level: 'ok',
+            check: 'stitch',
+            detail:
+              'not configured; every screen already has a design (a Claude Design export or an earlier Stitch run)',
+          }
+        : !briefExists
+          ? {
+              level: 'warn',
+              check: 'stitch',
+              detail:
+                'not configured: once the brief is written, a person exports every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html, or STITCH_API_KEY is set',
+            }
+          : {
+              level: 'fail',
+              check: 'stitch',
+              detail:
+                'set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), or have a person export every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html',
+            },
+  );
+  if (!kitBin('kit-graph', ctx.env))
+    findings.push({
+      level: 'fail',
+      check: 'kit-graph',
+      detail:
+        'kit-graph not found (it runs Stitch): install the dependencies (npm ci or pnpm install); if that does not help, a person runs npx nx add @graph-rag-kit/nx',
+    });
+}
+
 function loadTokensSafe(ctx: Ctx): Finding {
   try {
     const t = loadTokens(ctx.paths, ctx.env);
@@ -747,7 +827,7 @@ export const preflightCommand: Command = {
   summary:
     'Check everything a phase needs before it starts; fails with a named reason',
   usage:
-    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs [--snapshot <label>]',
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign [--snapshot <label>]',
   options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
   async run(ctx) {
     const phase = required(ctx, 'phase') as Phase;

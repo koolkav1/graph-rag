@@ -135,7 +135,7 @@ export class Paths {
   get designMd() {
     return join(this.redesignDir, 'DESIGN.md');
   }
-  /** A design subject: "chat" (Phase 5.5); Phase 7 adds the screens. */
+  /** A design subject: "chat" (Phase 5.5) or "screens" (Phase 7). */
   subjectDir(subject: string) {
     return join(this.redesignDir, subject);
   }
@@ -163,5 +163,20 @@ export class Paths {
   }
   get jobs() {
     return join(this.redesignDir, 'jobs', 'jobs.json');
+  }
+
+  // Phase 7
+  get screensDir() {
+    return this.subjectDir('screens');
+  }
+  get screenInputs() {
+    return join(this.screensDir, 'inputs.json');
+  }
+  get screenRanking() {
+    return join(this.screensDir, 'ranking.json');
+  }
+  /** A person's approval of the screens (D36). */
+  get screenDecision() {
+    return join(this.screensDir, 'decision.json');
   }
 }

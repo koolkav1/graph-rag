@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Close the month</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "primary": "#1d4ed8",
+              "background-light": "#f8fafc",
+              "background-dark": "#0f172a",
+            },
+            fontFamily: {
+              "display": ["Inter", "sans-serif"]
+            },
+            borderRadius: {"DEFAULT": "0.375rem", "lg": "0.75rem", "full": "9999px"},
+          },
+        },
+      }
+    </script>
+<style>
+      body { font-family: 'Inter', sans-serif; }
+      .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400; }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100">
+<header class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-6 py-3">
+<span class="text-sm font-semibold">Invoicing</span>
+<button class="rounded p-1 text-slate-500 dark:text-slate-400 hover:bg-primary/10" aria-label="Switch theme"><span class="material-symbols-outlined">dark_mode</span></button>
+</header>
+<div class="flex min-h-screen">
+<nav class="w-56 border-r border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-sm">
+<a class="block rounded px-3 py-2 bg-primary/10 font-medium text-primary" href="#">Close the month</a>
+<a class="block rounded px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-primary/10" href="#">Correct a closed month</a>
+<a class="block rounded px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-primary/10" href="#">Billing queries</a>
+<a class="block rounded px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-primary/10" href="#">Check an invoice</a>
+<a class="block rounded px-3 py-2 text-slate-500 dark:text-slate-400 hover:bg-primary/10" href="#">Rejected credit notes</a>
+</nav>
+<main class="flex-1 p-8 max-w-[960px]">
+<h1 class="text-xl font-semibold">Close the month</h1>
+<p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Lock every invoice of a finished month so it cannot change.</p>
+<label class="mt-6 block text-sm font-medium">Month<select class="mt-1 block rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm"><option>March 2026</option></select></label>
+<table class="mt-6 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+<thead><tr class="border-b border-slate-200 dark:border-slate-700 text-left text-slate-500 dark:text-slate-400"><th class="px-4 py-2">Invoice</th><th class="px-4 py-2">Status</th><th class="px-4 py-2"></th></tr></thead>
+<tbody>
+<tr class="border-b border-slate-200 dark:border-slate-700"><td class="px-4 py-2">2026-0041</td><td class="px-4 py-2"><span class="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">Locked</span></td><td class="px-4 py-2"></td></tr>
+<tr><td class="px-4 py-2">2026-0042</td><td class="px-4 py-2">Open</td><td class="px-4 py-2 text-right"><button class="rounded bg-primary px-3 py-1 text-sm font-medium text-white shadow">Lock</button></td></tr>
+</tbody>
+</table>
+</main>
+</div>
+</body></html>

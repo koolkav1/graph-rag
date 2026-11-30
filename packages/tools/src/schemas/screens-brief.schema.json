@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/screens-brief.schema.json",
+  "title": "redesign/screens/brief.json",
+  "description": "The design brief for the first screens of the redesign (Phase 7), written by the design-brief role: one design-tool prompt per screen a person approved in redesign/screens/decision.json, keyed by its job, naming the endpoints it calls and quoting the job's scenarios and tickets. kit-tools check-screens-brief checks it.",
+  "type": "object",
+  "properties": {
+    "subject": {
+      "const": "screens"
+    },
+    "snapshot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "device": {
+            "enum": ["DESKTOP", "MOBILE", "TABLET", "AGNOSTIC"]
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 40
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 4
+                }
+              },
+              "additionalProperties": false,
+              "required": ["source", "quote"]
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "title",
+          "device",
+          "prompt",
+          "endpoints",
+          "examples"
+        ]
+      },
+      "minItems": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": ["subject", "snapshot", "screens", "model"]
+}
