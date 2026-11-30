@@ -120,8 +120,8 @@ Schemas, checks, renderer, ID registry, ledger, sampler, Jira fetcher, git
 history miner, graph loader and MCP server are written once in this kit as
 tested Nx packages, and installed into each capabilities repo at a pinned
 version: `kit-tools` (packages/tools) and `kit-graph` (packages/graph: graph
-loader, MCP server, triage and its evaluation, gap signals), each bundled into one file
-with nothing to install. Agents never write the code that enforces their own
+loader, MCP server, triage and its evaluation, gap signals, the Stitch
+runner), each bundled into one file with nothing to install. Agents never write the code that enforces their own
 gates.
 
 **D14. Extractors per stack, behind a schema contract.**
@@ -146,7 +146,8 @@ scripts that any CI can call. Only a GitHub Actions workflow ships.
 
 **D17. Agent roles are portable skills.**
 Each role (backend explorer, frontend explorer, taxonomy, decipher, verifier,
-delta writer, delta verifier, ticket matcher, triage judge, gap analyst) is a skill with its instructions,
+delta writer, delta verifier, ticket matcher, triage judge, gap analyst,
+design brief, chat panel builder, job analyst) is a skill with its instructions,
 output schema and self-check. Small per-harness wrapper files carry the model
 setting and point at the skill: `.cursor/agents/`, `.claude/agents/`,
 `.github/agents/*.agent.md`. "Subagent missing" falls back to "load the skill".
@@ -191,7 +192,8 @@ capabilities repo.
 
 Written by this kit (later steps): `preflight`, `git-history-mine`,
 `jira-fetch`, `commit-ticket-linker`, `capability-taxonomy`, the role skills
-(D17), `graph-load`, `triage-judge`, `gap-analyst`, `design-brief`, `continue-flow`, `ngrx-signalstore`,
+(D17), `graph-load`, `triage-judge`, `gap-analyst`, `design-brief`,
+`chat-panel-builder`, `job-analyst`, `continue-flow`, `ngrx-signalstore`,
 `tailwind-v4-tokens`, `astro-app` and one `frontend-rules-<framework>` per
 framework.
 
@@ -267,7 +269,10 @@ One draft pull request against a branch named in config, merged by a person.
 The backend is untouched: the chat panel talks to the Phase 4 triage service.
 The panel follows the existing app's own conventions (version, state library,
 styling), recorded by a `detect-conventions` step before any code is written;
-the redesign rules (D31) do not apply to it.
+the redesign rules (D31) do not apply to it. The branch is
+`chat.targetBranch` in `capabilities.config.yaml`; `check-chat` enforces the
+conventions a script can see, and `chat-pr` is the only kit command that
+writes to a source repo.
 
 **D29. Chat audience.**
 `CHAT_AUDIENCE=internal` first: staff, full internal graph. `client` mode is
@@ -278,10 +283,19 @@ code) and the server enforces tenant isolation.
 ## Redesign (Phases 5.5 to 7)
 
 **D30. Frameworks.**
-Angular, React, Vue, Next.js, Astro and Svelte. The redesign app lives in
-`redesign/app/` in the capabilities repo, created with the framework's own
-scaffolder run non-interactively, as a standalone project with its own CI job.
-`REDESIGN_REPO_URL` can move it out later.
+_Superseded, to be rewritten in build step 5c:_ the redesign app will not be
+the nested workspace below. The capabilities repo itself becomes the Nx
+workspace and installs the kit as an Nx plugin; the app is generated into
+`apps/redesign-web`, for Angular, React, Vue or Next.js, with Astro and
+Svelte deferred (see the change log, "plan for build step 5c"). Nothing is
+built on the paragraph below; it is kept until 5c replaces it.
+
+Angular, React, Vue, Next.js, Astro and Svelte. The redesign app lives in an
+Nx workspace in `redesign/app/` in the capabilities repo, created
+non-interactively with `create-nx-workspace` and the framework's Nx plugin
+(`@nx/angular`, `@nx/react`, `@nx/vue`, `@nx/next`), so Nx manages its
+dependencies, versions and migrations. It is a standalone workspace with its
+own CI job. `REDESIGN_REPO_URL` can move it out later.
 
 **D31. Code rules enforced by lint.**
 One `frontend-rules-<framework>` skill per framework. For Angular: NgRx
@@ -298,7 +312,8 @@ Svelte: runes in `.svelte.ts` modules. Astro: islands plus Nano Stores.
 `REDESIGN_STATE` overrides.
 
 **D33. Theme tokens.**
-Optional input in W3C Design Tokens (DTCG) JSON at `inputs/design/tokens.json`.
+Optional input in W3C Design Tokens (DTCG) JSON at `inputs/design/tokens.json`
+(`DESIGN_TOKENS_PATH`); a token's dark value goes in `$extensions.mode.dark`.
 The kit turns it into a Tailwind v4 `@theme` with light and dark CSS variables
 and into the `DESIGN.md` both design tools take. Without tokens, the design
 tool's palette is used and marked provisional.
@@ -643,3 +658,184 @@ a model use recorded outputs, so the gates are tested without model calls.
     `roadmap`. The example gained two later tickets (INV-15, INV-16), a
     traffic export and recorded proposals; it has no duplicate scenarios,
     which unit tests cover instead.
+- 2026-11-30, Phases 5.5 and 6 (build step 5b):
+  - **Split.** Phases 5.5 to 7 are two pull requests: this one builds 5.5 and
+    6; Phase 7 (screen ranking and sign-off, the app scaffold, D30 to D32,
+    D36, the mock API and the Playwright acceptance tests) follows, now as
+    5d after the plugin step 5c (see "plan for build step 5c" below).
+    The private plan has one "Redesign with Stitch" phase; D27's split is
+    kept.
+  - **The Stitch runner lives in kit-graph** (D13, D35): `kit-graph stitch`,
+    on `@google/stitch-sdk` pinned at 0.3.5, which builds on the MCP SDK
+    kit-graph already bundles. Each screen's prompt is the brief's prompt
+    followed by `redesign/DESIGN.md`, and the project also gets a design
+    system made from it. A call that hangs or drops is not a failure: the
+    runner polls the project for the new screen until `STITCH_MAX_WAIT`.
+    Rate limits back off and retry; sign-in, permission and validation
+    errors stop at once. `redesign/<subject>/stitch.json` records the
+    project and every screen with its prompt hash, so a rerun skips
+    finished screens and regenerates only changed prompts.
+  - **The design brief is a role's judgement, checked by script.** The
+    `design-brief` role (reader tier) writes `redesign/chat/brief.json`: one
+    prompt per panel state. `check-brief` requires the states closed, open,
+    loading, answer and error and a result per triage outcome for every
+    audience (and report-sent for clients), real answer fields, quotes found
+    in the scenarios or Jira, and no ticket quotes or internal fields
+    (`changes`, `similar_tickets`, `evidence`, `dropped`, `model`) in any
+    state a client sees.
+  - **normalize-design** (D34). Colours, font families, corner radii,
+    configured spacing and font sizes are mapped onto tokens by exact value;
+    no nearest-colour guessing. Stitch's Tailwind v3 default-palette classes
+    (`text-slate-500`) are resolved through the v3 palette (from
+    tailwindcss 3.4.17, MIT) and mapped the same way. A value no token holds
+    fails the screen. Arbitrary values that are not theme values
+    (`max-w-[420px]`) are listed, not failed: the conversion replaces them,
+    and lint bans them in the redesign app (D31). Tailwind v4's renames
+    (`shadow` to `shadow-sm`, `outline-none` to `outline-hidden`, ...) are
+    applied, and a `dark:` class that lands on the same token as its light
+    sibling is dropped, since the token switches by itself. The inline config
+    is read by a small object-literal parser, never evaluated. A value used
+    for two roles maps to the first token by path. Without company tokens,
+    `normalize-design` writes `redesign/tokens.provisional.json` from the
+    designs' palettes, and every file built from it says PROVISIONAL. A
+    person's Claude Design export in `redesign/inputs/claude-design/<screen>/`
+    wins over Stitch's screen of the same name.
+  - **Theme.** `design-theme` writes `redesign/theme.css` (Tailwind v4
+    `@theme`, dark values under `[data-theme="dark"]` and for the system
+    setting when no theme is chosen, a `dark` custom variant on
+    `data-theme`) and `redesign/DESIGN.md` in the section order of Stitch's
+    `design-md` skill. Unknown token types fail; DTCG composites
+    (typography, border, ...) are listed and skipped.
+  - **detect-conventions reads the target branch**, not the snapshot commit,
+    because that is where the panel goes; it records the commit, and CI
+    detects again at that commit and compares. Framework, version and
+    packages are read for every framework; component patterns (standalone,
+    signal inputs, control flow, `inject()`, OnPush, file suffix) are counted
+    for Angular only so far. `EXISTING_FRONTEND_FRAMEWORK` was dropped: the
+    repo's `frameworks` in the config is the fallback when `package.json`
+    cannot tell.
+  - **The chat panel.** The kit ships `chat-client.ts` (installed as
+    `tools/kit/chat/`): request builders and answer readers, with no
+    dependencies and no requests of its own, so the panel sends through the
+    app's own HTTP stack and sign-in. The `chat-panel-builder` role (builder
+    tier) writes the panel in a clone made by `chat-scaffold`. `check-chat`
+    allows new files only under the chat folder and edits only to the root
+    component, the app config and the environment files; forbids dependency
+    changes, edits to the client, `any`, raw HTML, hard-coded URLs outside
+    the environment files, imports of packages the app does not have,
+    arbitrary Tailwind values when the app uses Tailwind, and any pattern a
+    detected convention (`yes` or `no`) rules out. `chat-pr` commits, pushes
+    one branch and opens the draft pull request with `gh` (`KIT_GH`) on
+    GitHub; elsewhere it pushes and writes the description to
+    `redesign/chat/pull-request.md` for a person.
+  - **The kit's triage service gains `GET /screen`** ("what does this screen
+    do?": the scenarios on every route a concrete path fits, through the
+    projection in client mode) and CORS for `CHAT_ALLOWED_ORIGINS`. D28's
+    "backend untouched" means the product's backend.
+  - **Use cases and user jobs.** `job-inputs` gathers each capability's
+    roles (from endpoint auth), endpoints, screens, scenarios, tickets and
+    clients from `roadmap/signals.json` and the inventory, shaped only by
+    `approvedRoadmap()`: an accepted retire item removes its capability or
+    endpoints, an accepted merge must land in one job, and nothing undecided
+    counts. The `job-analyst` role (reader tier) groups capabilities into
+    jobs per role with use cases citing scenarios; `check-jobs` re-checks
+    every id, role and quote, that every capability is placed or set aside,
+    and that the inputs are current. Jobs carry no sign-off record: a person
+    reviews the pull request and checks the jobs with users, as the plan
+    asks; Phase 7 signs off the screens.
+  - **Config and flow.** `capabilities.config.yaml` gained `chat` (repo and
+    target branch; `CHAT_TARGET_BRANCH`, `CHAT_FRONTEND_REPO`). `status` names
+    `phase55-design` once every retire and merge item is decided, then
+    `phase6-chat` (with `phase6-jobs` listed alongside), then `phase6-jobs`,
+    and names it again when the jobs' inputs change. Preflight gained the
+    phases `design`, `chat` and `jobs`. `ci` re-checks the theme, the brief,
+    every normalized design, the conventions and the jobs.
+  - **Example.** The frontend trees gained a `package.json`, `angular.json`,
+    a root component, an app config and an environment file, identical in
+    1.0 and 1.1, so the diff between them is unchanged. The example gained
+    invented tokens and recorded outputs for the brief, twelve Stitch screens,
+    the panel and the jobs; the end-to-end test stands in for Stitch and `gh`
+    and pushes to a local bare remote.
+  - **D30 changed (decided by the person running the kit, during 5b):** the
+    redesign app is an Nx workspace made by `create-nx-workspace` with the
+    framework's Nx plugin, not the framework's own scaffolder, so Nx manages
+    its dependencies. Superseded by the plan for build step 5c below, which
+    makes the capabilities repo itself the workspace and defers Astro and
+    Svelte. Phase 6 is unaffected: the chat panel goes into
+    the existing frontend in that app's own setup (D28).
+- 2026-11-30, plan for build step 5c (agreed before 5b was pushed; the
+  decisions above are rewritten when 5c is built):
+  - **The kit becomes one public npm package, `@graph-rag-kit/nx`**: an Nx
+    plugin (`init` and `redesign-web` generators, migrations) that also ships
+    `kit-tools` and `kit-graph` as commands, plus the prompts, skills,
+    templates, schemas and chat client. Released by `nx release` with npm
+    trusted publishing. D1, D3, D4 and D22 change when 5c is built; until
+    then they describe the kit as it is.
+  - **Setup is one documented sequence a person runs:** create an empty
+    repository; run `create-nx-workspace` with `--preset=apps`,
+    `--nxCloud=skip` and `--defaultBase=main`; then run
+    `nx add @graph-rag-kit/nx`, commit, add the remote and push. `init` only
+    adds what is missing; npm and pnpm are supported. Agents start at prompt
+    0.1, whose preflight checks the workspace. A kit `preset` generator and a
+    `create-graph-rag-kit` command are future work.
+  - **Upgrades go through `nx migrate`.** Every release re-copies the
+    kit-owned files and `kit-tools ci` fails if they drift. `bootstrap.mjs`,
+    `kit.lock` and `kit upgrade` are removed. The data stays at the
+    repository root; tools are still called as commands (`npx kit-tools`),
+    with one `nx run capabilities:ci` target.
+  - **The redesign app is `apps/redesign-web`,** generated through the
+    official Nx plugin for Angular, React, Vue or Next.js, on Nx ^24. Astro
+    and Svelte are deferred until a plugin supports the current Nx. Nx 23
+    removed its Tailwind generators, so the kit's generator writes the
+    Tailwind v4 setup, the token import and the lint rules itself (D31,
+    D33). A flagged `/preview/chat/<state>` route shows the Phase 5.5
+    designs; it is not part of D36's definition of done.
+  - **Backend demos** (`apps/redesign-api-*`) are future work.
+  - **Tests.** The plugin's end-to-end test installs it from a local
+    Verdaccio registry and runs the setup on npm and on pnpm. Angular gates
+    CI; React, Vue and Next.js run in a matrix job that is not required at
+    first.
+  - **Build order:** 5b (Phases 5.5 and 6) is pushed with D30 marked
+    superseded; 5c builds the plugin and the switch; 5d builds Phase 7.
+- 2026-11-30, review of build step 5b (fixes before merge):
+  - **normalize-design maps every class by the value the design gave it.** A
+    class named like a token is kept only when the design defines no value
+    of its own; Stitch's v3 `rounded-*` names are read as v3 sizes, and a
+    v3 name the theme gives another size fails. A `dark:` class maps only
+    onto a token with that dark value or one that does not change in dark
+    mode, and keeps its own opacity. Colours are read in CSS declaration
+    values only, in every CSS colour form, in SVG colour attributes and in
+    `@apply`; a single named colour in a colour property fails.
+  - **Tokens.** An alias takes its target's dark value, aliases inside a
+    shadow resolve, and a bare number is a length in px. `dark:` follows
+    the system setting when no theme is chosen, as the tokens do.
+  - **The provisional theme is taken afresh from the designs** on every
+    run, and CI compares `tokens.provisional.json` too. Stitch gets
+    `DESIGN.md` only from company tokens (`DESIGN_TOKENS_PATH`, relative or
+    absolute; a missing file there is an error).
+  - **The Stitch runner** stops the run on a sign-in error; an error the
+    server sends back fails only that screen; a 5xx, a hung call or a broken
+    connection is polled for. After a screen times out the run stops, and a
+    rerun waits until that screen's wait is over, so a late screen is never
+    taken for another. Listing, fetching and downloading retry; a screen
+    whose download failed is fetched again, not generated again. Screens a
+    person exported from Claude Design are skipped.
+  - **check-brief** requires both audiences (D29), fails a client state
+    whose prompt carries a ticket key, ticket text, or names tickets, pull
+    requests, commits or code, and fails a client example whose scenario
+    `client-projection.yaml` does not show to every client. Preflight only
+    warns about missing Stitch credentials until the brief exists.
+  - **Phase 6.** The target branch is fetched and `origin/<branch>` wins
+    over a stale local branch. The clone's remote carries no credentials
+    and `chat-pr` pushes with `gh`'s sign-in, never `APP_REPOS_TOKEN`.
+    `check-chat` fails a clone on another branch or with commits it did
+    not make, symbolic links, and a client whose staged file differs; it
+    reads code with comments blanked out rather than skipping lines that
+    start like one, and lets the root component's `templateUrl` file and a
+    root NgModule be wired. `chat-pr` pushes only its own branch, without
+    tags, and can be run again after a failure. `detect-conventions` keeps
+    sibling apps apart and reads `angular.json`'s `sourceRoot`. A capability
+    with no endpoints counts as open for user jobs.
+  - **Prompts.** The builder never runs git in the clone; the Phase 6
+    prompts and `continue-flow` stop when the work's branch already waits
+    for review; agents never delete a branch.

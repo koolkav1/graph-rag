@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/conventions.schema.json",
+  "title": "redesign/conventions/<repo>.json",
+  "description": "The existing frontend's own conventions, detected by kit-tools detect-conventions from its source at the snapshot's commit (D28). The Phase 6 chat panel follows them and check-chat enforces them. Written by the tool only; CI detects again and compares.",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "snapshot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "commit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "framework": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "enum": [
+            "angular",
+            "react",
+            "next",
+            "vue",
+            "svelte",
+            "astro",
+            "unknown"
+          ]
+        },
+        "version": {
+          "type": ["string", "null"]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "snippet": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": ["file", "line", "snippet"]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["name", "version", "evidence"]
+    },
+    "language": {
+      "enum": ["typescript", "javascript"]
+    },
+    "packages": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "styling": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "ui": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "lint": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "http": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["state", "styling", "ui", "tests", "lint", "http"]
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "styling": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": ["css", "scss", "sass", "less"]
+            }
+          ]
+        },
+        "tailwind": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["language", "tailwind"]
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "enum": ["yes", "no", "mixed", "unknown"]
+          },
+          "yes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "no": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "snippet": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["file", "line", "snippet"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["rule", "value", "yes", "no", "evidence"]
+      }
+    },
+    "layout": {
+      "type": "object",
+      "properties": {
+        "app_dir": {
+          "type": ["string", "null"]
+        },
+        "chat_dir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mount": {
+          "type": ["string", "null"]
+        },
+        "config": {
+          "type": ["string", "null"]
+        },
+        "environments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["app_dir", "chat_dir", "mount", "config", "environments"]
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "repo",
+    "snapshot",
+    "commit",
+    "framework",
+    "language",
+    "packages",
+    "dependencies",
+    "styling",
+    "rules",
+    "layout",
+    "notes"
+  ]
+}

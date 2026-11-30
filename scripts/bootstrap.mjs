@@ -114,6 +114,11 @@ export function bootstrap({
   mkdirSync(join(target, 'tools', 'kit'), { recursive: true });
   cpSync(bundle, join(target, 'tools', 'kit', 'kit-tools.mjs'));
   cpSync(graphBundle, join(target, 'tools', 'kit', 'kit-graph.mjs'));
+  // The chat client Phase 6 copies into the frontend, unchanged.
+  replaceDir(
+    join(dirname(bundle), 'chat'),
+    join(target, 'tools', 'kit', 'chat'),
+  );
 
   // 3. Skills and agent wrappers.
   const plan = install({ kitRoot, target, frameworks, design, harnesses, env });
@@ -144,7 +149,7 @@ export function bootstrap({
     `template: wrote ${written.length} files, kept ${kept.length} existing (${kept.join(', ') || 'none'})`,
   );
   log(
-    'installed: prompts/, schemas/, tools/kit/kit-tools.mjs, tools/kit/kit-graph.mjs',
+    'installed: prompts/, schemas/, tools/kit/kit-tools.mjs, tools/kit/kit-graph.mjs, tools/kit/chat/',
   );
   log(
     `skills: sets ${plan.sets.join(', ')}; ${plan.install.length} skills into ${plan.harnesses.join(', ')}`,

@@ -1,12 +1,14 @@
 // kit-graph: Phase 3 (load the graph), Phase 4 (serve it over MCP, triage,
-// and evaluate triage against Jira history) and Phase 5 (gap signals). Bundled into one file with no
-// dependencies to install; bootstrap copies it to tools/kit/kit-graph.mjs.
+// and evaluate triage against Jira history), Phase 5 (gap signals) and the
+// Phase 5.5 Stitch runner. Bundled into one file with no dependencies to
+// install; bootstrap copies it to tools/kit/kit-graph.mjs.
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs, parseEnv, type ParseArgsOptionsConfig } from 'node:util';
 import {
   type Changelog,
+  companyTokensPath,
   exists,
   loadableSnapshots,
   loadConfig,
@@ -39,11 +41,13 @@ import {
 import { type Audience, Retriever } from './retrieve.js';
 import {
   createHttpServer,
+  originsFromEnv,
   reportSinkFromEnv,
   type ServeDeps,
   serveStdio,
 } from './server.js';
 import type { GraphStore } from './store.js';
+import { runStitch, type StitchApi, stitchFromEnv } from './stitch.js';
 
 export const KIT_GRAPH_VERSION = '0.0.1';
 
@@ -53,6 +57,8 @@ export interface Deps {
   embedder?: EmbeddingProvider;
   chat?: ChatModel | null;
   fetch?: typeof fetch;
+  stitch?: StitchApi;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 interface Ctx {
@@ -248,9 +254,9 @@ const load: Command = {
 const serve: Command = {
   name: 'serve',
   summary:
-    'Serve the MCP tools: --stdio for a local agent, --http (OIDC) when hosted; HTTP also serves POST /triage',
+    'Serve the MCP tools: --stdio for a local agent, --http (OIDC) when hosted; HTTP also serves POST /triage and GET /screen for the chat panel',
   usage:
-    '--stdio | --http [--port 8080] [--audience internal|client] [--tenant <id> (stdio client only)]   env: CHAT_AUDIENCE, OIDC_*, LLM_*',
+    '--stdio | --http [--port 8080] [--audience internal|client] [--tenant <id> (stdio client only)]   env: CHAT_AUDIENCE, CHAT_ALLOWED_ORIGINS, OIDC_*, LLM_*',
   options: {
     stdio: { type: 'boolean' },
     http: { type: 'boolean' },
@@ -273,6 +279,7 @@ const serve: Command = {
       reportSink: reportSinkFromEnv(ctx.env, ctx.deps.fetch),
       version: KIT_GRAPH_VERSION,
       minScore: minScore(ctx),
+      allowedOrigins: originsFromEnv(ctx.env),
     };
     if (ctx.opts.stdio) {
       // Local and single-user: the operator, not a model, names the tenant.
@@ -498,6 +505,59 @@ const gaps: Command = {
   },
 };
 
+const seconds = (ctx: Ctx, opt: string, env: string, fallback: number) => {
+  const raw = str(ctx, opt) ?? ctx.env[env];
+  if (raw === undefined || raw === '') return fallback * 1000;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0)
+    throw new UserError(`--${opt} (or ${env}) must be a number of seconds`);
+  return n * 1000;
+};
+
+const stitchCmd: Command = {
+  name: 'stitch',
+  summary:
+    'Phase 5.5: generate each screen of a design brief in Google Stitch, with polling and retries; resumes from redesign/<subject>/stitch.json',
+  usage:
+    '[--subject chat] [--screens a,b] [--model GEMINI_3_PRO] [--max-wait 1200] [--call-timeout 300] [--poll 30] (seconds)   env: STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), STITCH_MODEL, STITCH_MAX_WAIT',
+  options: {
+    subject: { type: 'string' },
+    screens: { type: 'string' },
+    model: { type: 'string' },
+    'max-wait': { type: 'string' },
+    'call-timeout': { type: 'string' },
+    poll: { type: 'string' },
+  },
+  async run(ctx) {
+    const api =
+      ctx.deps.stitch ?? (await stitchFromEnv(ctx.env, ctx.deps.fetch));
+    try {
+      const r = await runStitch(ctx.paths, api, {
+        subject: str(ctx, 'subject') ?? 'chat',
+        companyTokens: companyTokensPath(ctx.paths, ctx.env),
+        only: str(ctx, 'screens')
+          ?.split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+        model: str(ctx, 'model') ?? (ctx.env.STITCH_MODEL?.trim() || undefined),
+        maxWaitMs: seconds(ctx, 'max-wait', 'STITCH_MAX_WAIT', 1200),
+        callTimeoutMs: seconds(ctx, 'call-timeout', 'STITCH_CALL_TIMEOUT', 300),
+        pollMs: seconds(ctx, 'poll', 'STITCH_POLL', 30),
+        retries: 3,
+        backoffMs: 30_000,
+        sleep: ctx.deps.sleep,
+        log: ctx.err,
+      });
+      ctx.out(
+        `stitch: ${r.done.length} generated, ${r.skipped.length} already done or exported, ${r.failed.length} failed${r.failed.length ? ` (${r.failed.join(', ')})` : ''}${r.stopped ? `; stopped: ${r.stopped}` : ''}`,
+      );
+      return r.failed.length || r.stopped ? 1 : 0;
+    } finally {
+      if (!ctx.deps.stitch) await api.close();
+    }
+  },
+};
+
 export const COMMANDS: Command[] = [
   ping,
   load,
@@ -508,6 +568,7 @@ export const COMMANDS: Command[] = [
   evalJudgeCmd,
   evalScoreCmd,
   gaps,
+  stitchCmd,
 ];
 
 function help(): string {

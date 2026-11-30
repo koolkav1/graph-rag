@@ -25,6 +25,8 @@ function stubBundle() {
   const dir = temp();
   mkdirSync(join(dir, 'schemas'));
   writeFileSync(join(dir, 'schemas', 'config.schema.json'), '{}\n');
+  mkdirSync(join(dir, 'chat'));
+  writeFileSync(join(dir, 'chat', 'chat-client.ts'), '// chat client\n');
   const bundle = join(dir, 'kit-tools.mjs');
   writeFileSync(
     bundle,
@@ -67,7 +69,11 @@ describe('bootstrap', () => {
       'schemas/config.schema.json',
       'tools/kit/kit-tools.mjs',
       'tools/kit/kit-graph.mjs',
+      'tools/kit/chat/chat-client.ts',
       'prompts/phase3-graph.md',
+      'prompts/phase55-design.md',
+      'prompts/phase6-chat.md',
+      'prompts/phase6-jobs.md',
       'schemas/config.schema.json',
       '.cursor/skills/decipher/SKILL.md',
       '.claude/skills/triage-judge/SKILL.md',

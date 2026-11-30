@@ -1,17 +1,19 @@
 ---
 name: preflight
-description: Checks that everything a phase needs is in place before the phase starts (config, source clones, refs, extractors, Jira access, models) and explains what to do about each failure. Use at the start of every phase prompt.
+description: Checks that everything a phase needs is in place before the phase starts (config, source clones, refs, extractors, Jira access, models, design tools) and explains what to do about each failure. Use at the start of every phase prompt.
 ---
 
 # Preflight
 
 Run the check for the phase you are about to start:
 
-    node tools/kit/kit-tools.mjs preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap> [--snapshot <label>]
+    node tools/kit/kit-tools.mjs preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs> [--snapshot <label>]
 
 The graph phases (`graph`, `triage-eval`, `serve`, `roadmap`) need no source clones; they
 check the graph store, the embedding model and, through
-`tools/kit/kit-graph.mjs ping`, that both answer.
+`tools/kit/kit-graph.mjs ping`, that both answer. The redesign phases
+(`design`, `chat`, `jobs`) need the roadmap decided; `chat` also needs the
+frontend clone, its target branch and `gh`.
 
 Read every line. Each is `ok`, `warn` or `FAIL`.
 
@@ -40,3 +42,11 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `triage model`                   | A warning only: without `LLM_*` the service is off, and the `triage-judge` role judges instead     |
 | `triage evaluation`              | Phase 5 places asks by their triage: follow `prompts/phase4-triage-eval.md` first                  |
 | `traffic`                        | A warning only: a person may export `inputs/traffic.json` from the logs; never write it yourself   |
+| `roadmap`                        | Retire and merge items wait for a person; nothing is designed until they are decided               |
+| `tokens`                         | A warning only: without `inputs/design/tokens.json` the theme is provisional. Never write tokens   |
+| `stitch`                         | Set `STITCH_API_KEY`, or ask a person to export every screen from Claude Design (D35)              |
+| `chat`, `target branch`          | Set `chat.repo` and `chat.targetBranch` in the config; fetch the branch in the frontend clone      |
+| `chat designs`                   | Follow `prompts/phase55-design.md` first                                                           |
+| `gh`                             | Install the GitHub CLI and sign in with a token that may push one branch to the frontend repo      |
+| `write access`                   | A warning only: `chat-pr` pushes one branch to the frontend repo, the kit's only write to a source |
+| `skill <name>`                   | A warning only: install the kit again with `--design` or `--frameworks <name>` (D21)               |

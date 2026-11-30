@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/design-normalize.schema.json",
+  "title": "redesign/<subject>/designs/<screen>/normalize.json",
+  "description": "kit-tools normalize-design's record of one screen: the source it read, the tokens it mapped onto, every class it renamed, and any value no token holds (which fails the design). Written by the tool only; CI recomputes it.",
+  "type": "object",
+  "properties": {
+    "screen": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "source": {
+      "enum": ["stitch", "claude-design"]
+    },
+    "source_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tokens": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hash": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provisional": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["path", "hash", "provisional"]
+    },
+    "classes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["from", "to", "count"]
+      }
+    },
+    "dropped": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "removed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "unmapped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["what", "value"]
+      }
+    },
+    "arbitrary": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "scripts_kept": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "screen",
+    "source",
+    "source_path",
+    "source_hash",
+    "tokens",
+    "classes",
+    "dropped",
+    "removed",
+    "unmapped",
+    "arbitrary",
+    "scripts_kept"
+  ]
+}

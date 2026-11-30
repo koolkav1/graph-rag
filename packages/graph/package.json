@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "kit-graph: the Phase 3 graph loader, the Phase 4 MCP server and triage service, and the Phase 5 gap signals, over a GraphStore interface (Neo4j adapter).",
+  "description": "kit-graph: the Phase 3 graph loader, the Phase 4 MCP server and triage service, the Phase 5 gap signals and the Phase 5.5 Stitch runner, over a GraphStore interface (Neo4j adapter).",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -62,6 +62,7 @@
     }
   },
   "dependencies": {
+    "@google/stitch-sdk": "0.3.5",
     "@graph-rag-kit/tools": "*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "jose": "^6.2.18",

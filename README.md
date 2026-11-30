@@ -53,7 +53,9 @@ walks forward by diff.
   Foundry, Vertex AI, an OpenAI-compatible API or a local server. There is no
   default; Phase 3 stops until you choose one. A model for the triage service
   is optional: without one, the agents in your harness do the judging
-- For Phases 5.5 to 7: a Google Stitch API key
+- For Phases 5.5 to 7: a Google Stitch API key (or a person exporting screens
+  from Claude Design), and for Phase 6 the GitHub CLI with a token that may
+  push one branch to the frontend repo
 
 ## Quick start
 
@@ -104,12 +106,17 @@ installed and from where.
 | `phase4-triage-eval`  | The triage measured against Jira history                                    |
 | `phase4-serve`        | The MCP server for your agents, and the client projection for a person      |
 | `phase5-roadmap`      | Gap signals from the graph, and roadmap items for a person to decide        |
+| `phase55-design`      | The chat panel's designs, mapped onto your theme tokens                     |
+| `phase6-chat`         | The chat panel in your frontend, as one draft pull request                  |
+| `phase6-jobs`         | Use cases and user jobs per role, derived from the capabilities             |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
 requests after reading the sample each one lists, decides every
 medium-confidence ticket match, hand-labels the triage outcomes Jira cannot
-express, decides what clients may see, and decides every roadmap item.
+express, decides what clients may see, decides every roadmap item, judges
+the chat designs, and reviews and merges the chat panel's draft pull
+request.
 
 ## Using the graph (Phases 3 and 4)
 
@@ -165,6 +172,34 @@ on the roadmap file, so only those people can decide. Market needs,
 competitors and strategy stay outside the graph: that is the product owner's
 judgement, with the roadmap as the evidence.
 
+## The chat panel and user jobs (Phases 5.5 and 6)
+
+Once every retire and merge item is decided, a `design-brief` agent writes
+what to draw: a chat panel docked in your existing app, one state per answer
+the triage service gives, with example questions quoted from your scenarios
+(a script checks every quote). `kit-graph stitch` sends each state to Google
+Stitch through its SDK; generation takes minutes, so the runner polls when a
+connection drops, backs off on rate limits and resumes where it stopped.
+Screens a person exports from Claude Design take the same route.
+`kit-tools normalize-design` then turns Stitch's Tailwind v3 output into your
+theme: every colour, font and corner radius is mapped onto a token from
+`inputs/design/tokens.json` (W3C Design Tokens), and any value no token holds
+fails the design. Without tokens, the design tool's palette becomes a
+provisional theme.
+
+Phase 6 reads your frontend's own conventions from its source (framework
+version, state library, styling, component patterns), and a
+`chat-panel-builder` agent writes the panel in them, in a clone at the
+branch you name. `kit-tools check-chat` checks every file: only the chat
+folder and the wiring, no new dependencies, the kit's chat client unchanged,
+the conventions followed. One draft pull request results, the only write
+the kit ever makes to a source repo; a person merges it. The panel asks the
+triage service what the current screen does and sends problem reports to it
+through your app's own sign-in; the service decides what staff and each
+client tenant may see. Separately, a `job-analyst` agent groups the
+capabilities into user jobs per role, with use cases citing the scenarios;
+only roadmap items a person accepted shape them.
+
 ## Harness support
 
 | Harness                     | Skills folder it reads                                    | How runs start                      |
@@ -203,12 +238,14 @@ Astro or Svelte, with Tailwind and light and dark themes, optionally in your
 company's design tokens.
 
 **These designs will not be perfect.** Stitch is known to hallucinate. Treat the
-first five screens as a better starting point for how the new app could look,
-not as a specification. The generated app shows a banner saying so.
+chat panel's designs and the first five screens as a better starting point
+for how the app could look, not as a specification. Every design pull request
+says so, and the generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order (next: Phase 5.5, the chat panel designs)
+- Phase prompts and tools, in phase order (next: Phase 7, the first five
+  redesigned screens as a sample app)
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.

@@ -1,0 +1,219 @@
+{
+  "subject": "chat",
+  "snapshot": "1.1",
+  "repo": "invoicing-frontend",
+  "audiences": [
+    "internal",
+    "client"
+  ],
+  "screens": [
+    {
+      "key": "chat-closed",
+      "title": "Chat closed",
+      "state": "closed",
+      "audience": "both",
+      "outcome": null,
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The panel is closed: only a round 'Ask' button with a chat icon floats over the page, in the primary colour.",
+      "shows": [],
+      "examples": []
+    },
+    {
+      "key": "chat-open",
+      "title": "Chat open, empty",
+      "state": "open",
+      "audience": "both",
+      "outcome": null,
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The panel is open and empty. Two suggestions invite the user: 'What does this screen do?' and 'Report a problem'. A text box at the bottom reads 'Describe a problem or ask a question' with a Send button.",
+      "shows": [],
+      "examples": [
+        {
+          "source": "invoicing.credit-notes.b7cc",
+          "quote": "Issue a credit note against a paid invoice"
+        }
+      ]
+    },
+    {
+      "key": "chat-loading",
+      "title": "Waiting for an answer",
+      "state": "loading",
+      "audience": "both",
+      "outcome": null,
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The user's message is shown as a bubble, and a quiet three-dot indicator shows the assistant is working. The Send button is disabled.",
+      "shows": [],
+      "examples": []
+    },
+    {
+      "key": "chat-screen-answer",
+      "title": "What this screen does",
+      "state": "answer",
+      "audience": "both",
+      "outcome": null,
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The answer to 'What does this screen do?': a short list of what the product does here, each line a behaviour title with a small 'observed' or 'intended' tag, and its steps folded underneath.",
+      "shows": [
+        "route",
+        "scenarios"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.credit-notes.b7cc",
+          "quote": "Issue a credit note against a paid invoice"
+        },
+        {
+          "source": "invoicing.credit-notes.394d",
+          "quote": "Reject a credit note for an unpaid invoice"
+        },
+        {
+          "source": "invoicing.credit-notes.1cde",
+          "quote": "Reject a credit note larger than the invoice total"
+        }
+      ]
+    },
+    {
+      "key": "chat-error",
+      "title": "The assistant could not be reached",
+      "state": "error",
+      "audience": "both",
+      "outcome": null,
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. An inline message says the assistant could not be reached right now, with a Try again button. The user's text stays in the box.",
+      "shows": [],
+      "examples": []
+    },
+    {
+      "key": "chat-result-bug",
+      "title": "Answer: bug",
+      "state": "result",
+      "audience": "both",
+      "outcome": "bug",
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The answer to a problem report is 'Bug' in the bug status colour, a one-sentence reason, and the behaviour it contradicts with what the user saw and expected side by side.",
+      "shows": [
+        "outcome",
+        "reason",
+        "scenarios"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.credit-notes.b7cc",
+          "quote": "Then the credit note is added to the invoice"
+        }
+      ]
+    },
+    {
+      "key": "chat-result-regression",
+      "title": "Answer: regression",
+      "state": "result",
+      "audience": "both",
+      "outcome": "regression",
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The answer is 'Regression' in the regression colour: an earlier release did what the user expected. Show the reason and the behaviour then and now.",
+      "shows": [
+        "outcome",
+        "reason",
+        "scenarios"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.invoices.faed",
+          "quote": "Look up a missing invoice"
+        }
+      ]
+    },
+    {
+      "key": "chat-result-feature-request",
+      "title": "Answer: feature request",
+      "state": "result",
+      "audience": "both",
+      "outcome": "feature_request",
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The answer is 'Feature request' in the feature colour: nothing in the product does this yet. A short reason and a note that the request is passed on.",
+      "shows": [
+        "outcome",
+        "reason",
+        "scenarios"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.credit-notes.1cde",
+          "quote": "Reject a credit note larger than the invoice total"
+        }
+      ]
+    },
+    {
+      "key": "chat-result-works-as-designed",
+      "title": "Answer: works as designed",
+      "state": "result",
+      "audience": "both",
+      "outcome": "works_as_designed",
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The answer is 'Works as designed' in its colour: the product does this on purpose. Show the behaviour that says so.",
+      "shows": [
+        "outcome",
+        "reason",
+        "scenarios"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.credit-notes.394d",
+          "quote": "Only paid invoices can be credited"
+        }
+      ]
+    },
+    {
+      "key": "chat-result-unclear",
+      "title": "Answer: unclear",
+      "state": "result",
+      "audience": "both",
+      "outcome": "unclear",
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The answer is 'We need a little more detail' in the unclear colour, with the assistant's question back to the user above the text box.",
+      "shows": [
+        "outcome",
+        "reason",
+        "question"
+      ],
+      "examples": []
+    },
+    {
+      "key": "chat-result-staff-detail",
+      "title": "Answer for staff, with evidence",
+      "state": "result",
+      "audience": "internal",
+      "outcome": "bug",
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. The staff version of a bug answer: under the reason, a folded 'Evidence' section lists the code lines and screens behind the behaviour, and 'Similar tickets' lists ticket keys with their summaries.",
+      "shows": [
+        "outcome",
+        "reason",
+        "scenarios",
+        "evidence",
+        "similar_tickets"
+      ],
+      "examples": [
+        {
+          "source": "INV-14",
+          "quote": "Credit note above the invoice total was accepted"
+        }
+      ]
+    },
+    {
+      "key": "chat-report-sent",
+      "title": "Report sent to support",
+      "state": "report-sent",
+      "audience": "client",
+      "outcome": null,
+      "device": "DESKTOP",
+      "prompt": "A chat panel docked to the bottom right of an invoicing web app's credit-note screen, 420px wide, light theme. For a client: after the answer, a calm confirmation that the report was passed to the support team, with no ticket numbers or internal detail.",
+      "shows": [
+        "outcome",
+        "reason"
+      ],
+      "examples": []
+    }
+  ],
+  "model": "recorded-design-brief"
+}

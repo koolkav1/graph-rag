@@ -116,4 +116,52 @@ export class Paths {
   get traffic() {
     return join(this.root, 'inputs', 'traffic.json');
   }
+
+  // Phases 5.5 and 6
+  /** Optional company theme in DTCG JSON (D33). */
+  get designTokens() {
+    return join(this.root, 'inputs', 'design', 'tokens.json');
+  }
+  get redesignDir() {
+    return join(this.root, 'redesign');
+  }
+  /** Tokens taken from the design tool's palette when there is no company theme. */
+  get provisionalTokens() {
+    return join(this.redesignDir, 'tokens.provisional.json');
+  }
+  get theme() {
+    return join(this.redesignDir, 'theme.css');
+  }
+  get designMd() {
+    return join(this.redesignDir, 'DESIGN.md');
+  }
+  /** A design subject: "chat" (Phase 5.5); Phase 7 adds the screens. */
+  subjectDir(subject: string) {
+    return join(this.redesignDir, subject);
+  }
+  brief(subject: string) {
+    return join(this.subjectDir(subject), 'brief.json');
+  }
+  stitchProject(subject: string) {
+    return join(this.subjectDir(subject), 'stitch.json');
+  }
+  designDir(subject: string, screen: string) {
+    return join(this.subjectDir(subject), 'designs', screen);
+  }
+  /** A person's Claude Design export of one screen (D35). */
+  claudeDesign(screen: string) {
+    return join(this.redesignDir, 'inputs', 'claude-design', screen);
+  }
+  conventions(repo: string) {
+    return join(this.redesignDir, 'conventions', `${repo}.json`);
+  }
+  get chatPullRequest() {
+    return join(this.subjectDir('chat'), 'pull-request.json');
+  }
+  get jobInputs() {
+    return join(this.redesignDir, 'jobs', 'inputs.json');
+  }
+  get jobs() {
+    return join(this.redesignDir, 'jobs', 'jobs.json');
+  }
 }

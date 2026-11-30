@@ -5,11 +5,15 @@ import {
 } from 'ajv/dist/2020.js';
 import changelog from '../schemas/changelog.schema.json' with { type: 'json' };
 import changes from '../schemas/changes.schema.json' with { type: 'json' };
+import chatPullRequest from '../schemas/chat-pull-request.schema.json' with { type: 'json' };
 import clientProjection from '../schemas/client-projection.schema.json' with { type: 'json' };
 import commits from '../schemas/commits.schema.json' with { type: 'json' };
 import config from '../schemas/config.schema.json' with { type: 'json' };
+import conventions from '../schemas/conventions.schema.json' with { type: 'json' };
 import delta from '../schemas/delta.schema.json' with { type: 'json' };
 import deltaVerify from '../schemas/delta-verify.schema.json' with { type: 'json' };
+import designBrief from '../schemas/design-brief.schema.json' with { type: 'json' };
+import designNormalize from '../schemas/design-normalize.schema.json' with { type: 'json' };
 import evidence from '../schemas/evidence.schema.json' with { type: 'json' };
 import gapSignals from '../schemas/gap-signals.schema.json' with { type: 'json' };
 import graphLoaded from '../schemas/graph-loaded.schema.json' with { type: 'json' };
@@ -17,6 +21,8 @@ import idsEndpoints from '../schemas/ids-endpoints.schema.json' with { type: 'js
 import idsScenarios from '../schemas/ids-scenarios.schema.json' with { type: 'json' };
 import inventory from '../schemas/inventory.schema.json' with { type: 'json' };
 import issues from '../schemas/issues.schema.json' with { type: 'json' };
+import jobInputs from '../schemas/job-inputs.schema.json' with { type: 'json' };
+import jobs from '../schemas/jobs.schema.json' with { type: 'json' };
 import join from '../schemas/join.schema.json' with { type: 'json' };
 import ledger from '../schemas/ledger.schema.json' with { type: 'json' };
 import manifest from '../schemas/manifest.schema.json' with { type: 'json' };
@@ -26,6 +32,7 @@ import roadmapProposals from '../schemas/roadmap-proposals.schema.json' with { t
 import pullRequests from '../schemas/pull-requests.schema.json' with { type: 'json' };
 import runConfig from '../schemas/run-config.schema.json' with { type: 'json' };
 import scenarios from '../schemas/scenarios.schema.json' with { type: 'json' };
+import stitchProject from '../schemas/stitch-project.schema.json' with { type: 'json' };
 import taxonomy from '../schemas/taxonomy.schema.json' with { type: 'json' };
 import ticketLinks from '../schemas/ticket-links.schema.json' with { type: 'json' };
 import traffic from '../schemas/traffic.schema.json' with { type: 'json' };
@@ -39,11 +46,15 @@ import verify from '../schemas/verify.schema.json' with { type: 'json' };
 export const SCHEMAS = {
   changelog,
   changes,
+  'chat-pull-request': chatPullRequest,
   'client-projection': clientProjection,
   commits,
   config,
+  conventions,
   delta,
   'delta-verify': deltaVerify,
+  'design-brief': designBrief,
+  'design-normalize': designNormalize,
   evidence,
   'gap-signals': gapSignals,
   'graph-loaded': graphLoaded,
@@ -51,6 +62,8 @@ export const SCHEMAS = {
   'ids-scenarios': idsScenarios,
   inventory,
   issues,
+  'job-inputs': jobInputs,
+  jobs,
   join,
   ledger,
   manifest,
@@ -60,6 +73,7 @@ export const SCHEMAS = {
   'roadmap-proposals': roadmapProposals,
   'run-config': runConfig,
   scenarios,
+  'stitch-project': stitchProject,
   taxonomy,
   'ticket-links': ticketLinks,
   traffic,

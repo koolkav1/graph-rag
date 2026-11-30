@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/design-brief.schema.json",
+  "title": "redesign/chat/brief.json",
+  "description": "The design brief for the chat panel (Phase 5.5), written by the design-brief role: one design-tool prompt per panel state, with example questions quoted from real scenarios and tickets that kit-tools check-brief finds. Client states never quote tickets.",
+  "type": "object",
+  "properties": {
+    "subject": {
+      "const": "chat"
+    },
+    "snapshot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "audiences": {
+      "type": "array",
+      "items": {
+        "enum": ["internal", "client"]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "enum": [
+              "closed",
+              "open",
+              "loading",
+              "answer",
+              "result",
+              "report-sent",
+              "error"
+            ]
+          },
+          "audience": {
+            "enum": ["internal", "client", "both"]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "enum": [
+                  "bug",
+                  "regression",
+                  "feature_request",
+                  "works_as_designed",
+                  "unclear"
+                ]
+              }
+            ]
+          },
+          "device": {
+            "enum": ["DESKTOP", "MOBILE", "TABLET", "AGNOSTIC"]
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 40
+          },
+          "shows": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 4
+                }
+              },
+              "additionalProperties": false,
+              "required": ["source", "quote"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "title",
+          "state",
+          "audience",
+          "outcome",
+          "device",
+          "prompt",
+          "shows",
+          "examples"
+        ]
+      },
+      "minItems": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": ["subject", "snapshot", "repo", "audiences", "screens", "model"]
+}

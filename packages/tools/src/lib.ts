@@ -72,3 +72,13 @@ export {
   roadmapState,
   signalsBehind,
 } from './lib/roadmap.js';
+export {
+  ANSWER_FIELDS,
+  INTERNAL_FIELDS,
+  latestSnapshot,
+  loadBrief,
+  companyTokensPath,
+  loadTokens,
+  scenarioIndex,
+} from './lib/design.js';
+export { sha256 } from './lib/tokens.js';

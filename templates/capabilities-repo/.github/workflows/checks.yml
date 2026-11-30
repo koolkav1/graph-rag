@@ -23,11 +23,16 @@ jobs:
         with:
           node-version: 24
 
-      # Clones the source repos at the manifest commits (read-only token).
+      # Clones the source repos at the manifest commits (read-only token);
+      # the Phase 6 conventions are detected again from the frontend's
+      # recorded commit and compared.
       # --author: roadmap decisions must be signed by the pull request's
       # author; ROADMAP_DECIDERS (a repository variable) lists who may decide.
+      # DESIGN_TOKENS_PATH: only if the company theme is not at
+      # inputs/design/tokens.json.
       - run: node tools/kit/kit-tools.mjs ci --base "origin/${{ github.base_ref }}" --author "$PR_AUTHOR"
         env:
           APP_REPOS_TOKEN: ${{ secrets.APP_REPOS_TOKEN }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           ROADMAP_DECIDERS: ${{ vars.ROADMAP_DECIDERS }}
+          DESIGN_TOKENS_PATH: ${{ vars.DESIGN_TOKENS_PATH }}

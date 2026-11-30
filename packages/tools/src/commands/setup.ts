@@ -97,6 +97,15 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
       'SNAPSHOTS is empty: list label=ref pairs, oldest first',
     );
 
+  const chatBranch = env.CHAT_TARGET_BRANCH?.trim();
+  const chatRepo = env.CHAT_FRONTEND_REPO?.trim()
+    ? env.CHAT_FRONTEND_REPO.trim()
+    : repos.find((r) => r.role === 'frontend')?.id;
+  if (chatRepo && !repos.some((r) => r.id === chatRepo))
+    throw new UserError(
+      `CHAT_FRONTEND_REPO "${chatRepo}" is not a repo id; known: ${repos.map((r) => r.id).join(', ')}`,
+    );
+
   return {
     version: 1,
     repos,
@@ -116,6 +125,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv): Config {
       },
     },
     batchSize: Number(env.BATCH_SIZE ?? 10),
+    ...(chatBranch && chatRepo
+      ? { chat: { repo: chatRepo, targetBranch: chatBranch } }
+      : {}),
   };
 }
 

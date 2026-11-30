@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/chat-pull-request.schema.json",
+  "title": "redesign/chat/pull-request.json",
+  "description": "The Phase 6 draft pull request in the frontend repo, recorded by kit-tools chat-pr: the branch it targets, the commit it adds and the conventions it was checked against.",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "base": {
+      "type": "string",
+      "minLength": 1
+    },
+    "base_commit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "commit": {
+      "type": "string",
+      "minLength": 1
+    },
+    "url": {
+      "type": ["string", "null"]
+    },
+    "draft": {
+      "const": true
+    },
+    "conventions_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "repo",
+    "base",
+    "base_commit",
+    "branch",
+    "commit",
+    "url",
+    "draft",
+    "conventions_hash",
+    "files",
+    "model",
+    "created"
+  ]
+}

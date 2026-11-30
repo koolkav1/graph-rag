@@ -6,7 +6,7 @@ import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
 import { graphState } from '../lib/graph-inputs.js';
-import { exists, UserError } from '../lib/io.js';
+import { exists, listFiles, UserError } from '../lib/io.js';
 import {
   checkProposals,
   loadSignals,
@@ -22,7 +22,24 @@ import {
   loadVerify,
 } from '../lib/snapshot.js';
 import { historyGaps, loadMatches } from '../lib/phase2.js';
-import type { Config, Ledger, Manifest, RunConfig } from '../lib/types.js';
+import type {
+  ChatPullRequest,
+  Config,
+  Ledger,
+  Manifest,
+  RunConfig,
+} from '../lib/types.js';
+import {
+  checkBrief,
+  companyTokensPath,
+  latestSnapshot,
+  loadBrief,
+  normalizeDrift,
+  normalizedScreens,
+  themeDrift,
+} from '../lib/design.js';
+import { checkJobs } from '../lib/jobs.js';
+import { conventionsDrift } from './redesign.js';
 import { checkMatchesStep, checkDeltasStep } from './delta-checks.js';
 import {
   checkEvidenceFiles,
@@ -287,10 +304,75 @@ function roadmapStatus(ctx: Ctx, done: string, pending: string[]): Status {
       who: 'person',
       pending,
     };
+  return redesignStatus(
+    ctx,
+    'Phase 5 complete: roadmap proposed, every retire and merge item decided',
+    pending,
+  );
+}
+
+/** Phases 5.5 and 6: the chat designs, then the chat panel's draft pull request and the user jobs. */
+function redesignStatus(ctx: Ctx, done: string, pending: string[]): Status {
+  const p = ctx.paths;
+  if (!exists(p.brief('chat')))
+    return {
+      stage: `${done}; Phase 5.5: chat design`,
+      next: 'Follow prompts/phase55-design.md',
+      who: 'agent',
+      pending,
+    };
+  const screens = loadBrief(p).screens.map((s) => s.key);
+  const ready = normalizedScreens(p, 'chat');
+  if (ready.length < screens.length)
+    return {
+      stage: `Phase 5.5: ${screens.length - ready.length} of ${screens.length} chat designs not normalized yet`,
+      next: 'Follow prompts/phase55-design.md',
+      who: 'agent',
+      pending,
+    };
+  if (!exists(companyTokensPath(p, ctx.env)) && exists(p.provisionalTokens))
+    pending.push(
+      'The design theme is PROVISIONAL (taken from the design tool): add the company theme as inputs/design/tokens.json and follow prompts/phase55-design.md again',
+    );
+  let jobsBehind = false;
+  if (exists(p.jobs))
+    try {
+      jobsBehind = checkJobs(p).some((x) =>
+        x.includes('differs from what job-inputs gives'),
+      );
+    } catch {
+      jobsBehind = true;
+    }
+  const jobsNext = !exists(p.jobs) || jobsBehind;
+  if (!exists(p.chatPullRequest)) {
+    if (jobsNext)
+      pending.push(
+        'prompts/phase6-jobs.md (use cases and user jobs) can run alongside the chat panel',
+      );
+    return {
+      stage: 'Phase 5.5 complete: chat designs normalized; Phase 6: chat panel',
+      next: 'Follow prompts/phase6-chat.md',
+      who: 'agent',
+      pending,
+    };
+  }
+  if (jobsNext)
+    return {
+      stage: jobsBehind
+        ? 'Phase 6: the user jobs are behind the roadmap or the signals'
+        : 'Phase 6: use cases and user jobs',
+      next: 'Follow prompts/phase6-jobs.md',
+      who: 'agent',
+      pending,
+    };
+  const pr = loadOptional<ChatPullRequest>(
+    p.chatPullRequest,
+    'chat-pull-request',
+  )!;
   return {
     stage:
-      'Phase 5 complete: roadmap proposed, every retire and merge item decided',
-    next: 'Phase 5.5 prompts arrive in a later kit release',
+      'Phase 6 complete: chat panel draft pull request opened, use cases and user jobs proposed',
+    next: `Review the chat panel draft pull request${pr.url ? ` ${pr.url}` : ` (branch ${pr.branch})`} in ${pr.repo} and merge it when it is right; read redesign/jobs/jobs.json with two or three users or support staff. Phase 7 prompts arrive in a later kit release`,
     who: 'person',
     pending,
   };
@@ -498,6 +580,41 @@ export const ciCommand: Command = {
       step('check-roadmap inputs', () =>
         signalsBehind(ctx.paths, loadSignals(ctx.paths)),
       );
+    // Phases 5.5 and 6: everything a tool wrote is what the tool gives now,
+    // and every quote a role wrote is found.
+    if (
+      exists(companyTokensPath(ctx.paths, ctx.env)) ||
+      exists(ctx.paths.provisionalTokens) ||
+      exists(ctx.paths.theme) ||
+      exists(ctx.paths.designMd)
+    )
+      step('check-render theme', () => themeDrift(ctx.paths, ctx.env));
+    if (exists(ctx.paths.brief('chat'))) {
+      step('check-brief', () => checkBrief(ctx.paths));
+      step('check-render chat designs', () =>
+        normalizeDrift(
+          ctx.paths,
+          ctx.env,
+          'chat',
+          loadBrief(ctx.paths).screens.map((s) => s.key),
+        ),
+      );
+    }
+    const conventions = listFiles(join(ctx.paths.redesignDir, 'conventions'))
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => f.slice(0, -5));
+    if (conventions.length) {
+      const latest = latestSnapshot(ctx.paths);
+      ensureSources(
+        ctx,
+        config,
+        loadOptional<Manifest>(ctx.paths.manifest(latest), 'manifest')!,
+      );
+      for (const repo of conventions)
+        step(`detect-conventions ${repo}`, () => conventionsDrift(ctx, repo));
+    }
+    if (exists(ctx.paths.jobs) || exists(ctx.paths.jobInputs))
+      step('check-jobs', () => checkJobs(ctx.paths));
     return report(ctx, 'ci', problems, 'all gates passed');
   },
 };

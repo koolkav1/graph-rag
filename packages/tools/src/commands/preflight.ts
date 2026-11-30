@@ -13,6 +13,9 @@ import { graphState, loadableSnapshots } from '../lib/graph-inputs.js';
 import { historyGaps } from '../lib/phase2.js';
 import { git, resolveRef } from '../lib/git.js';
 import { exists, listFiles, readJson } from '../lib/io.js';
+import { loadBrief, loadTokens, normalizedScreens } from '../lib/design.js';
+import { roadmapState } from '../lib/roadmap.js';
+import { dataIds } from '../lib/snapshot.js';
 import type { Config } from '../lib/types.js';
 
 /**
@@ -65,6 +68,9 @@ const PHASES = [
   'triage-eval',
   'serve',
   'roadmap',
+  'design',
+  'chat',
+  'jobs',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -223,6 +229,12 @@ export async function preflight(
     graphPreflight(ctx, config, phase, findings);
     if (phase === 'triage-eval' || phase === 'roadmap')
       checkModels(ctx.env, findings);
+    return findings;
+  }
+
+  if (phase === 'design' || phase === 'chat' || phase === 'jobs') {
+    redesignPreflight(ctx, config, phase, findings);
+    checkModels(ctx.env, findings);
     return findings;
   }
 
@@ -472,12 +484,256 @@ function graphPreflight(
   }
 }
 
+/** Which installed skills the lock lists, or null without a lock. */
+function installedSkills(root: string): Set<string> | null {
+  const lock = join(root, 'skills-lock.json');
+  if (!exists(lock)) return null;
+  return new Set(
+    Object.keys(readJson<{ skills: Record<string, unknown> }>(lock).skills),
+  );
+}
+
+/** Phases 5.5 and 6 read the records, the roadmap and (for the chat) the frontend. */
+function redesignPreflight(
+  ctx: Ctx,
+  config: Config,
+  phase: 'design' | 'chat' | 'jobs',
+  findings: Finding[],
+) {
+  const { signals, gated } = roadmapState(ctx.paths);
+  findings.push(
+    !signals
+      ? {
+          level: 'fail',
+          check: 'roadmap',
+          detail:
+            'roadmap/signals.json missing; Phase 5 comes first (prompts/phase5-roadmap.md)',
+        }
+      : gated.length
+        ? {
+            level: 'fail',
+            check: 'roadmap',
+            detail: `retire or merge items ${gated.map((i) => i.id).join(', ')} wait for a person; nothing is designed until they are decided`,
+          }
+        : {
+            level: 'ok',
+            check: 'roadmap',
+            detail: 'every retire and merge item decided',
+          },
+  );
+  const skills = installedSkills(ctx.paths.root);
+  const needSkill = (name: string, how: string) => {
+    if (skills && !skills.has(name))
+      findings.push({
+        level: 'warn',
+        check: `skill ${name}`,
+        detail: `not installed; ${how}`,
+      });
+  };
+  if (phase === 'design') {
+    const company = loadTokensSafe(ctx);
+    findings.push(company);
+    const stitchAuth =
+      !!ctx.env.STITCH_API_KEY?.trim() ||
+      (!!ctx.env.STITCH_ACCESS_TOKEN?.trim() &&
+        !!ctx.env.GOOGLE_CLOUD_PROJECT?.trim());
+    let allExported = false;
+    const briefExists = exists(ctx.paths.brief('chat'));
+    if (briefExists)
+      try {
+        allExported = loadBrief(ctx.paths).screens.every((s) =>
+          listFiles(ctx.paths.claudeDesign(s.key)).some((f) =>
+            /(^|\/)index\.html?$/i.test(f),
+          ),
+        );
+      } catch {
+        allExported = false;
+      }
+    findings.push(
+      stitchAuth
+        ? { level: 'ok', check: 'stitch', detail: 'credentials set' }
+        : allExported
+          ? {
+              level: 'ok',
+              check: 'stitch',
+              detail: 'not configured; every screen has a Claude Design export',
+            }
+          : !briefExists
+            ? {
+                level: 'warn',
+                check: 'stitch',
+                detail:
+                  'not configured: once the brief is written, a person exports every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html, or STITCH_API_KEY is set',
+              }
+            : {
+                level: 'fail',
+                check: 'stitch',
+                detail:
+                  'set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), or have a person export every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html',
+              },
+    );
+    if (!exists(join(ctx.paths.root, 'tools', 'kit', 'kit-graph.mjs')))
+      findings.push({
+        level: 'fail',
+        check: 'kit-graph',
+        detail:
+          'tools/kit/kit-graph.mjs missing (it runs Stitch); upgrade the kit',
+      });
+    needSkill('design-brief', 'install the kit with --design');
+    needSkill('design-md', 'install the kit with --design');
+  }
+  if (phase === 'jobs') {
+    if (signals) {
+      const scenarios = dataIds(ctx.paths, signals.snapshot, 'scenarios');
+      findings.push(
+        scenarios.length
+          ? {
+              level: 'ok',
+              check: 'scenarios',
+              detail: `${scenarios.length} scenario files in ${signals.snapshot}`,
+            }
+          : {
+              level: 'fail',
+              check: 'scenarios',
+              detail: `no scenario files in ${signals.snapshot}`,
+            },
+      );
+    }
+    needSkill('job-analyst', 'install the kit with --design');
+  }
+  if (phase === 'chat') {
+    if (!config.chat) {
+      findings.push({
+        level: 'fail',
+        check: 'chat',
+        detail:
+          'capabilities.config.yaml has no chat section: set chat.repo and chat.targetBranch (CHAT_TARGET_BRANCH)',
+      });
+      return;
+    }
+    const repo = config.repos.find((r) => r.id === config.chat!.repo);
+    if (!repo) {
+      findings.push({
+        level: 'fail',
+        check: 'chat',
+        detail: `chat.repo "${config.chat.repo}" is not a repo id`,
+      });
+      return;
+    }
+    const dir = checkoutPath(ctx.paths, repo);
+    if (!exists(join(dir, '.git'))) {
+      findings.push({
+        level: 'fail',
+        check: `repo ${repo.id}`,
+        detail: `no clone at ${dir}`,
+      });
+      return;
+    }
+    try {
+      const sha = resolveRef(dir, config.chat.targetBranch);
+      findings.push({
+        level: 'ok',
+        check: 'target branch',
+        detail: `${config.chat.targetBranch} at ${sha.slice(0, 12)}`,
+      });
+    } catch (err) {
+      findings.push({
+        level: 'fail',
+        check: 'target branch',
+        detail: (err as Error).message,
+      });
+    }
+    const screens = normalizedScreens(ctx.paths, 'chat');
+    findings.push(
+      screens.length
+        ? {
+            level: 'ok',
+            check: 'chat designs',
+            detail: `${screens.length} normalized`,
+          }
+        : {
+            level: 'fail',
+            check: 'chat designs',
+            detail:
+              'no normalized chat designs; follow prompts/phase55-design.md first',
+          },
+    );
+    if (/github\.com[/:]/.test(repo.url)) {
+      const gh = ctx.env.KIT_GH?.trim() || 'gh';
+      try {
+        execFileSync(gh, ['auth', 'status'], {
+          env: ctx.env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        findings.push({ level: 'ok', check: 'gh', detail: 'signed in' });
+      } catch {
+        findings.push({
+          level: 'fail',
+          check: 'gh',
+          detail: `${gh} is missing or not signed in; it opens the draft pull request`,
+        });
+      }
+    } else
+      findings.push({
+        level: 'warn',
+        check: 'pull request',
+        detail:
+          'not a GitHub repo: chat-pr pushes the branch and a person opens the draft pull request',
+      });
+    findings.push({
+      level: 'warn',
+      check: 'write access',
+      detail: `chat-pr pushes one branch to ${repo.id}; the token needs write access to that repo only (D5.9)`,
+    });
+    const fw = repo.frameworks.find((f) =>
+      ['angular', 'react', 'next', 'vue', 'svelte', 'astro'].includes(f),
+    );
+    if (fw === 'angular')
+      needSkill(
+        'angular-developer',
+        'install the kit with --frameworks angular (D21)',
+      );
+    else if (fw)
+      needSkill(
+        {
+          react: 'vercel-react-best-practices',
+          next: 'next-dev-loop',
+          vue: 'vue-best-practices',
+          svelte: 'svelte-code-writer',
+          astro: 'astro-app',
+        }[fw]!,
+        `install the kit with --frameworks ${fw} (D21)`,
+      );
+    needSkill('chat-panel-builder', 'install the kit with --design');
+  }
+}
+
+function loadTokensSafe(ctx: Ctx): Finding {
+  try {
+    const t = loadTokens(ctx.paths, ctx.env);
+    if (!t)
+      return {
+        level: 'warn',
+        check: 'tokens',
+        detail:
+          'no inputs/design/tokens.json: the design tool palette is used and marked provisional',
+      };
+    return {
+      level: t.provisional ? 'warn' : 'ok',
+      check: 'tokens',
+      detail: `${t.path}: ${t.set.tokens.length} tokens${t.provisional ? ' (PROVISIONAL)' : ''}`,
+    };
+  } catch (err) {
+    return { level: 'fail', check: 'tokens', detail: (err as Error).message };
+  }
+}
+
 export const preflightCommand: Command = {
   name: 'preflight',
   summary:
     'Check everything a phase needs before it starts; fails with a named reason',
   usage:
-    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap [--snapshot <label>]',
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs [--snapshot <label>]',
   options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
   async run(ctx) {
     const phase = required(ctx, 'phase') as Phase;

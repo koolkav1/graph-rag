@@ -53,6 +53,17 @@ import {
   roadmapReportCommand,
 } from './commands/roadmap.js';
 import {
+  chatPrCommand,
+  chatScaffoldCommand,
+  checkBriefCommand,
+  checkChatCommand,
+  checkJobsCommand,
+  designThemeCommand,
+  detectConventionsCommand,
+  jobInputsCommand,
+  normalizeDesignCommand,
+} from './commands/redesign.js';
+import {
   batchReportCommand,
   checkRenderCommand,
   renderCommand,
@@ -127,6 +138,17 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     commands: [roadmapCommand, roadmapReportCommand],
   },
   {
+    group: 'Phases 5.5 and 6 (chat design, chat panel, user jobs)',
+    commands: [
+      designThemeCommand,
+      normalizeDesignCommand,
+      detectConventionsCommand,
+      chatScaffoldCommand,
+      chatPrCommand,
+      jobInputsCommand,
+    ],
+  },
+  {
     group: 'Checks',
     commands: [
       validateCommand,
@@ -138,6 +160,9 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkMatchesCommand,
       checkDeltasCommand,
       checkRoadmapCommand,
+      checkBriefCommand,
+      checkChatCommand,
+      checkJobsCommand,
       checkPrCommand,
       ciCommand,
     ],
