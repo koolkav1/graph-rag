@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test:scripts": "node --test scripts/test/",
+    "test:scripts": "node --test \"scripts/test/*.test.mjs\"",
     "check:vendor": "node scripts/vendor-skills.mjs --check",
     "check:deny-list": "node scripts/check-deny-list.mjs",
     "vendor-skills": "node scripts/vendor-skills.mjs",
