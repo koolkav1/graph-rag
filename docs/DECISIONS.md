@@ -283,6 +283,11 @@ code) and the server enforces tenant isolation.
 ## Redesign (Phases 5.5 to 7)
 
 **D30. Frameworks.**
+_Superseded in part, to be rewritten in build step 5c:_ the redesign app will
+not be a nested workspace. The capabilities repo itself becomes the Nx
+workspace and installs the kit as an Nx plugin; the app is generated into
+`apps/redesign-web` (see the change log, "plan for build step 5c"). The
+paragraph below stands until then.
 Angular, React, Vue, Next.js, Astro and Svelte. The redesign app lives in an
 Nx workspace in `redesign/app/` in the capabilities repo, created
 non-interactively with `create-nx-workspace` and the framework's Nx plugin
@@ -755,3 +760,36 @@ a model use recorded outputs, so the gates are tested without model calls.
     official Nx plugin, so they need a community plugin or a plain Vite app
     inside the workspace. Phase 6 is unaffected: the chat panel goes into
     the existing frontend in that app's own setup (D28).
+- 2026-11-30, plan for build step 5c (agreed before 5b was pushed; the
+  decisions above are rewritten when 5c is built):
+  - **The kit becomes one public npm package, `@graph-rag-kit/nx`**: an Nx
+    plugin (`init` and `redesign-web` generators, migrations) that also ships
+    `kit-tools` and `kit-graph` as commands, plus the prompts, skills,
+    templates, schemas and chat client. Released by `nx release` with npm
+    trusted publishing. Changes D1, D3, D4 and D22.
+  - **Setup is one documented sequence a person runs:** create an empty
+    repository; run `create-nx-workspace` with `--preset=apps`,
+    `--nxCloud=skip` and `--defaultBase=main`; then run
+    `nx add @graph-rag-kit/nx`, commit, add the remote and push. `init` only
+    adds what is missing; npm and pnpm are supported. Agents start at prompt
+    0.1, whose preflight checks the workspace. A kit `preset` generator and a
+    `create-graph-rag-kit` command are future work.
+  - **Upgrades go through `nx migrate`.** Every release re-copies the
+    kit-owned files and `kit-tools ci` fails if they drift. `bootstrap.mjs`,
+    `kit.lock` and `kit upgrade` are removed. The data stays at the
+    repository root; tools are still called as commands (`npx kit-tools`),
+    with one `nx run capabilities:ci` target.
+  - **The redesign app is `apps/redesign-web`,** generated through the
+    official Nx plugin for Angular, React, Vue or Next.js, on Nx ^24. Astro
+    and Svelte are deferred until a plugin supports the current Nx. Nx 23
+    removed its Tailwind generators, so the kit's generator writes the
+    Tailwind v4 setup, the token import and the lint rules itself (D31,
+    D33). A flagged `/preview/chat/<state>` route shows the Phase 5.5
+    designs; it is not part of D36's definition of done.
+  - **Backend demos** (`apps/redesign-api-*`) are future work.
+  - **Tests.** The plugin's end-to-end test installs it from a local
+    Verdaccio registry and runs the setup on npm and on pnpm. Angular gates
+    CI; React, Vue and Next.js run in a matrix job that is not required at
+    first.
+  - **Build order:** 5b (Phases 5.5 and 6) is pushed with D30 marked
+    superseded; 5c builds the plugin and the switch; 5d builds Phase 7.
