@@ -1,0 +1,373 @@
+{
+  "$comment": "Skill sets the kit installs. mode: local = written in this kit (skills/<name>); vendored = copied into skills/vendor/<owner>/<name> by scripts/vendor-skills.mjs (only sources with a LICENSE file); upstream = fetched at install time from the pinned commit into the target repo only, never redistributed by the kit.",
+  "sets": {
+    "core": {
+      "description": "Always installed: domain modelling, research, handoffs and writing for agents.",
+      "default": true
+    },
+    "graph": {
+      "description": "Neo4j modelling, ontology and Graph RAG (Phase 3 onwards).",
+      "default": true
+    },
+    "jira": {
+      "description": "Atlassian triage skill (works with the Atlassian MCP server).",
+      "default": true
+    },
+    "design": {
+      "description": "Google Stitch DESIGN.md skills (Phases 5.5 to 7).",
+      "default": false
+    },
+    "framework-angular": {
+      "description": "Official Angular skills.",
+      "default": false
+    },
+    "framework-react": {
+      "description": "Vercel React skills.",
+      "default": false
+    },
+    "framework-next": {
+      "description": "Official Next.js skills.",
+      "default": false
+    },
+    "framework-vue": {
+      "description": "vuejs-ai skills (experimental, not yet in the Vue org).",
+      "default": false
+    },
+    "framework-svelte": {
+      "description": "Official Svelte skills.",
+      "default": false
+    },
+    "framework-astro": {
+      "description": "No official Astro skill exists yet; use the Astro docs MCP server.",
+      "default": false
+    },
+    "kit-maintenance": {
+      "description": "For people working on this kit. Never installed into a capabilities repo by default.",
+      "default": false
+    }
+  },
+  "skills": [
+    {
+      "name": "domain-modeling",
+      "set": "core",
+      "mode": "vendored",
+      "source": {
+        "repo": "mattpocock/skills",
+        "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+        "path": "skills/engineering/domain-modeling",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "grill-with-docs",
+      "set": "core",
+      "mode": "vendored",
+      "source": {
+        "repo": "mattpocock/skills",
+        "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+        "path": "skills/engineering/grill-with-docs",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "research",
+      "set": "core",
+      "mode": "vendored",
+      "source": {
+        "repo": "mattpocock/skills",
+        "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+        "path": "skills/engineering/research",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "writing-for-agents",
+      "set": "core",
+      "mode": "vendored",
+      "source": {
+        "repo": "mattpocock/skills",
+        "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+        "path": "skills/productivity/writing-for-agents",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "handoff",
+      "set": "core",
+      "mode": "vendored",
+      "source": {
+        "repo": "mattpocock/skills",
+        "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+        "path": "skills/productivity/handoff",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "domain-analysis",
+      "set": "core",
+      "mode": "vendored",
+      "source": {
+        "repo": "tech-leads-club/agent-skills",
+        "sha": "d0c46bfad8b1a428035beb91c1ee70a6d7356536",
+        "path": "packages/skills-catalog/skills/(architecture)/domain-analysis",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "coupling-analysis",
+      "set": "core",
+      "mode": "vendored",
+      "source": {
+        "repo": "tech-leads-club/agent-skills",
+        "sha": "d0c46bfad8b1a428035beb91c1ee70a6d7356536",
+        "path": "packages/skills-catalog/skills/(architecture)/coupling-analysis",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "neo4j-modeling-skill",
+      "set": "graph",
+      "mode": "vendored",
+      "source": {
+        "repo": "neo4j/agent-skills",
+        "sha": "bef46a6ac15ff48e2157ff1b035f330d437f6bd0",
+        "path": "neo4j-modeling-skill",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "neo4j-ontology-skill",
+      "set": "graph",
+      "mode": "vendored",
+      "source": {
+        "repo": "neo4j/agent-skills",
+        "sha": "bef46a6ac15ff48e2157ff1b035f330d437f6bd0",
+        "path": "neo4j-ontology-skill",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "neo4j-graphrag-skill",
+      "set": "graph",
+      "mode": "vendored",
+      "source": {
+        "repo": "neo4j/agent-skills",
+        "sha": "bef46a6ac15ff48e2157ff1b035f330d437f6bd0",
+        "path": "neo4j-graphrag-skill",
+        "license": "MIT",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "triage-issue",
+      "set": "jira",
+      "mode": "vendored",
+      "source": {
+        "repo": "atlassian/atlassian-mcp-server",
+        "sha": "352a02b05189e2a958a973867cc6eca365cb8fc3",
+        "path": "skills/triage-issue",
+        "license": "Apache-2.0",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "design-md",
+      "set": "design",
+      "mode": "vendored",
+      "source": {
+        "repo": "google-labs-code/stitch-skills",
+        "sha": "39e9ba2941c68c8ec50c00543680137ff5bf2bea",
+        "path": "plugins/stitch-utilities/skills/design-md",
+        "license": "Apache-2.0",
+        "licenseFile": "LICENSE"
+      }
+    },
+    {
+      "name": "stitch-extract-design-md",
+      "set": "design",
+      "mode": "vendored",
+      "source": {
+        "repo": "google-labs-code/stitch-skills",
+        "sha": "39e9ba2941c68c8ec50c00543680137ff5bf2bea",
+        "path": "plugins/stitch-design/skills/extract-design-md",
+        "license": "Apache-2.0",
+        "licenseFile": "LICENSE",
+        "renameFrom": "stitch::extract-design-md"
+      }
+    },
+    {
+      "name": "angular-developer",
+      "set": "framework-angular",
+      "mode": "upstream",
+      "source": {
+        "repo": "angular/skills",
+        "sha": "8be7db32d66e643c5e8e2a871dedd44435df6b7a",
+        "path": "angular-developer",
+        "license": "MIT (SKILL.md frontmatter only; the repo has no LICENSE file)"
+      }
+    },
+    {
+      "name": "angular-new-app",
+      "set": "framework-angular",
+      "mode": "upstream",
+      "source": {
+        "repo": "angular/skills",
+        "sha": "8be7db32d66e643c5e8e2a871dedd44435df6b7a",
+        "path": "angular-new-app",
+        "license": "MIT (SKILL.md frontmatter only; the repo has no LICENSE file)"
+      }
+    },
+    {
+      "name": "vercel-react-best-practices",
+      "set": "framework-react",
+      "mode": "upstream",
+      "source": {
+        "repo": "vercel-labs/agent-skills",
+        "sha": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+        "path": "skills/react-best-practices",
+        "license": "MIT (README only; the repo has no LICENSE file)"
+      }
+    },
+    {
+      "name": "vercel-composition-patterns",
+      "set": "framework-react",
+      "mode": "upstream",
+      "source": {
+        "repo": "vercel-labs/agent-skills",
+        "sha": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+        "path": "skills/composition-patterns",
+        "license": "MIT (README only; the repo has no LICENSE file)"
+      }
+    },
+    {
+      "name": "web-design-guidelines",
+      "set": "framework-react",
+      "mode": "upstream",
+      "source": {
+        "repo": "vercel-labs/agent-skills",
+        "sha": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+        "path": "skills/web-design-guidelines",
+        "license": "MIT (README only; the repo has no LICENSE file)"
+      }
+    },
+    {
+      "name": "next-dev-loop",
+      "set": "framework-next",
+      "mode": "upstream",
+      "source": {
+        "repo": "vercel/next.js",
+        "sha": "0ba5cda3dff33bb7e7c970b48139cf7e434f3db8",
+        "path": "skills/next-dev-loop",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "next-cache-components-adoption",
+      "set": "framework-next",
+      "mode": "upstream",
+      "source": {
+        "repo": "vercel/next.js",
+        "sha": "0ba5cda3dff33bb7e7c970b48139cf7e434f3db8",
+        "path": "skills/next-cache-components-adoption",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "next-bundle-optimizer",
+      "set": "framework-next",
+      "mode": "upstream",
+      "source": {
+        "repo": "vercel/next.js",
+        "sha": "0ba5cda3dff33bb7e7c970b48139cf7e434f3db8",
+        "path": "skills/next-bundle-optimizer",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "vue-best-practices",
+      "set": "framework-vue",
+      "mode": "upstream",
+      "source": {
+        "repo": "vuejs-ai/skills",
+        "sha": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+        "path": "skills/vue-best-practices",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "vue-pinia-best-practices",
+      "set": "framework-vue",
+      "mode": "upstream",
+      "source": {
+        "repo": "vuejs-ai/skills",
+        "sha": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+        "path": "skills/vue-pinia-best-practices",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "vue-router-best-practices",
+      "set": "framework-vue",
+      "mode": "upstream",
+      "source": {
+        "repo": "vuejs-ai/skills",
+        "sha": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+        "path": "skills/vue-router-best-practices",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "vue-testing-best-practices",
+      "set": "framework-vue",
+      "mode": "upstream",
+      "source": {
+        "repo": "vuejs-ai/skills",
+        "sha": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+        "path": "skills/vue-testing-best-practices",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "svelte-code-writer",
+      "set": "framework-svelte",
+      "mode": "upstream",
+      "source": {
+        "repo": "sveltejs/ai-tools",
+        "sha": "5c3ad9bac30f332e3e539d0a36a2c7822c44def2",
+        "path": "tools/skills/svelte-code-writer",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "svelte-core-bestpractices",
+      "set": "framework-svelte",
+      "mode": "upstream",
+      "source": {
+        "repo": "sveltejs/ai-tools",
+        "sha": "5c3ad9bac30f332e3e539d0a36a2c7822c44def2",
+        "path": "tools/skills/svelte-core-bestpractices",
+        "license": "MIT"
+      }
+    },
+    {
+      "name": "skill-creator",
+      "set": "kit-maintenance",
+      "mode": "upstream",
+      "source": {
+        "repo": "anthropics/skills",
+        "sha": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+        "path": "skills/skill-creator",
+        "license": "Apache-2.0 (skills/skill-creator/LICENSE.txt)"
+      }
+    }
+  ]
+}

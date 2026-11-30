@@ -4,3 +4,5 @@
 /.nx/cache
 /.nx/workspace-data
 .nx/self-healing
+# Third-party skills must stay byte-identical to their pinned upstream copies
+skills/vendor

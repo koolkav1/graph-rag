@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Optional local hook. Enable with:  git config core.hooksPath scripts/hooks
+# Runs the deny-list check (needs .private/deny-list.txt) and, if gitleaks is
+# installed, a secret scan of the staged changes.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+node "$root/scripts/check-deny-list.mjs"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner "$root"
+else
+  echo "pre-commit: gitleaks not installed; secret scan skipped (CI still runs it)" >&2
+fi
