@@ -282,3 +282,134 @@ describe('normalize-design (D34)', () => {
     ).toEqual([]);
   });
 });
+
+describe('normalize-design edge cases (review of build step 5b)', () => {
+  const tokens = parseTokens(
+    JSON.stringify({
+      color: {
+        $type: 'color',
+        surface: {
+          $value: '#ffffff',
+          $extensions: { mode: { dark: '#0f172a' } },
+        },
+        text: {
+          $value: '#0f172a',
+          $extensions: { mode: { dark: '#f8fafc' } },
+        },
+        brand: { primary: { $value: '#1d4ed8' } },
+        card: { $value: '{color.surface}' },
+        ink: { $value: '#111111' },
+      },
+      radius: {
+        $type: 'dimension',
+        sm: { $value: '4px' },
+        md: { $value: 8 },
+        lg: { $value: '12px' },
+      },
+      shadow: {
+        $type: 'shadow',
+        card: {
+          $value: {
+            offsetX: '0px',
+            offsetY: '1px',
+            blur: '2px',
+            spread: '0px',
+            color: '{color.ink}',
+          },
+        },
+      },
+    }),
+  ).tokens;
+  const run = (body: string, config = '{}') =>
+    normalizeHtml({
+      html: `<html><head><script src="https://cdn.tailwindcss.com"></script><script>tailwind.config = ${config}</script></head><body>${body}</body></html>`,
+      tokens,
+      themeHref: 'theme.css',
+    });
+
+  it('maps a class by the value the design gave it, not by a matching token name', () => {
+    const r = run(
+      '<div class="bg-brand-primary"></div>',
+      '{ theme: { extend: { colors: { "brand-primary": "#ff00aa" } } } }',
+    );
+    expect(r.report.unmapped).toContainEqual({
+      what: 'colour bg-brand-primary',
+      value: '#ff00aa',
+    });
+  });
+
+  it('maps a v3 radius by its v3 size, and fails a v3 name the theme gives another size', () => {
+    expect(run('<div class="rounded-lg"></div>').html).toContain(
+      'class="rounded-md"',
+    );
+    const r = run('<div class="rounded-md"></div>');
+    expect(r.report.unmapped).toContainEqual({
+      what: 'corner radius md',
+      value: '0.375rem',
+    });
+  });
+
+  it('never maps a dark: class onto a token that switches to another value in dark mode', () => {
+    const r = run('<p class="text-slate-900 dark:text-white"></p>');
+    expect(r.report.unmapped).toContainEqual({
+      what: 'colour dark:text-white',
+      value: '#ffffff',
+    });
+    expect(run('<p class="bg-white dark:bg-slate-900"></p>').html).toContain(
+      'class="bg-card"',
+    );
+  });
+
+  it('keeps a dark: sibling whose opacity differs from its light one', () => {
+    expect(
+      run('<p class="bg-white/50 dark:bg-slate-900/80"></p>').html,
+    ).toContain('class="bg-card/50 dark:bg-card/80"');
+  });
+
+  it('treats class names such as "constructor" as plain names', () => {
+    const r = run('<p class="constructor rounded-constructor"></p>');
+    expect(r.html).toContain('class="constructor rounded-constructor"');
+  });
+
+  it('reads colours in CSS values only, in every colour form, and in SVG attributes and @apply', () => {
+    const r = run(
+      '<style>#fade { color: hsl(0 100% 50%); background: url(#add); } .x { @apply bg-red-500; } a { color: red; }</style><svg fill="#ff00ff"></svg><p style="content: \'&#160;\'"></p>',
+    );
+    const values = r.report.unmapped.map((u) => u.value);
+    expect(values).toEqual(
+      expect.arrayContaining(['hsl(0 100% 50%)', '#ff00ff', 'red', '#ef4444']),
+    );
+    expect(values).not.toContain('#fade');
+    expect(values).not.toContain('#add');
+    expect(values).not.toContain('#160');
+  });
+
+  it('takes provisional tokens from arbitrary values written with underscores', () => {
+    const json = provisionalTokens(['<div class="bg-[rgb(1_2_3)]"></div>']) as {
+      color: Record<string, unknown>;
+    };
+    expect(json.color).toHaveProperty('custom-010203');
+  });
+
+  it('carries an alias its dark value, resolves aliases inside shadows, and gives numbers a unit', () => {
+    expect(tokens.find((t) => t.path === 'color.card')).toMatchObject({
+      value: '#ffffff',
+      dark: '#0f172a',
+    });
+    expect(tokens.find((t) => t.path === 'shadow.card')?.value).toBe(
+      '0px 1px 2px 0px #111111',
+    );
+    expect(tokens.find((t) => t.path === 'radius.md')?.value).toBe('8px');
+  });
+
+  it('makes dark: follow the system setting when no theme is chosen', () => {
+    const css = themeCss(
+      parseTokens(
+        JSON.stringify({ color: { $type: 'color', a: { $value: '#000000' } } }),
+      ),
+      { path: 't.json', provisional: false },
+    );
+    expect(css).toContain('@media (prefers-color-scheme: dark)');
+    expect(css).toContain(':root:not([data-theme])');
+  });
+});

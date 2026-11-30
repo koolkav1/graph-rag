@@ -15,12 +15,15 @@ below; `kit-tools check-chat` fails the pull request if you do.
 
 ## Input
 
+Paths starting `redesign/` are in the capabilities repository (where you
+run `kit-tools`); `layout` paths are in the clone.
+
 - The clone's path (the caller gives it).
 - `redesign/conventions/<repo>.json`: framework and version, packages,
   styling, and `rules` (each `yes`, `no`, `mixed` or `unknown`), plus
   `layout`: `chat_dir`, `mount` (the root component), `config` and
   `environments`.
-- `redesign/chat/designs/<state>/normalized.html` and `screenshot.png`:
+- `redesign/chat/designs/<screen>/normalized.html` and `screenshot.png`:
   the panel's states, already mapped onto the theme tokens.
 - `redesign/theme.css` and `redesign/DESIGN.md`: the token values.
 - `<chat_dir>/chat-client.ts` in the clone: request builders
@@ -30,8 +33,9 @@ below; `kit-tools check-chat` fails the pull request if you do.
 ## Rules
 
 1. **Files.** New files only under `layout.chat_dir`. You may edit only
-   `layout.mount` (to place the panel), `layout.config` (to provide what the
-   panel needs, such as the HTTP client) and the files in
+   `layout.mount` and the template it names in `templateUrl` (to place the
+   panel), `layout.config` (the app config or root NgModule, to provide
+   what the panel needs, such as the HTTP client) and the files in
    `layout.environments` (to add the triage service's address). Never edit
    `chat-client.ts`, `package.json` or a lock file: the panel adds no
    dependency. Import only packages already in `dependencies`.
@@ -59,10 +63,14 @@ below; `kit-tools check-chat` fails the pull request if you do.
 7. **Show answers as text.** Never `innerHTML`, `dangerouslySetInnerHTML`,
    `v-html` or `{@html}`: answers carry reporters' own words.
 8. **No `any`** (including Angular's `$any()`).
-9. **Every state of the design** is reachable: closed, open, loading,
-   what-this-screen-does, error, each outcome (with the question back for
-   unclear). Show what the answer holds; the service already left out what
-   a client may not see.
+9. **No git in the clone.** Never commit, push, create or switch branches
+   in the clone: its `origin` is the real frontend repository. Leave your
+   changes uncommitted; `chat-pr` commits and pushes them on the branch
+   `chat-scaffold` made, and `check-chat` fails if anything else happened.
+10. **Every state of the design** is reachable: closed, open, loading,
+    what-this-screen-does, error, each outcome (with the question back for
+    unclear). Show what the answer holds; the service already left out what
+    a client may not see.
 
 ## Steps
 

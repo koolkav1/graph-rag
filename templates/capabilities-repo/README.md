@@ -85,9 +85,13 @@ how the panel could look, not a specification.
   (W3C Design Tokens JSON; a token's dark value goes in
   `$extensions.mode.dark`), or accept a provisional theme taken from the
   design tool. Set `STITCH_API_KEY` for the agent, or export each screen
-  from Claude Design into `redesign/inputs/claude-design/<state>/` yourself.
-- Before Phase 6: set `chat.targetBranch` in `capabilities.config.yaml` (the
-  frontend branch the draft pull request targets), and give the agent `gh`
-  signed in with a token that may push one branch to the frontend repo. To
+  from Claude Design yourself, as
+  `redesign/inputs/claude-design/<screen key>/index.html` (the `key` of each
+  screen in `redesign/chat/brief.json`).
+- Before Phase 6: set `chat.repo` (the frontend's repo id) and
+  `chat.targetBranch` (the frontend branch the draft pull request targets)
+  in `capabilities.config.yaml`, and give the agent `gh` signed in with a
+  token that may push one branch to the frontend repo. `chat-pr` pushes
+  with `gh`'s sign-in, never with `APP_REPOS_TOKEN`, which stays read-only. To
   use the panel, the triage service needs `CHAT_ALLOWED_ORIGINS` (the app's
   origin) and must accept the app's sign-in.

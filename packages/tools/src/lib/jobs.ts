@@ -113,7 +113,9 @@ export function jobInputs(paths: Paths): JobInputs {
       name: c.name ?? names.get(c.key)?.name ?? null,
       area: c.area ?? names.get(c.key)?.area ?? null,
       roles: sorted(endpoints.flatMap((e) => auth.get(e) ?? [])),
-      open: endpoints.some((e) => !(auth.get(e) ?? []).length),
+      // No endpoints means no sign-in a role could require.
+      open:
+        !endpoints.length || endpoints.some((e) => !(auth.get(e) ?? []).length),
       endpoints: eps,
       screens: sorted(eps.flatMap((e) => e.screens)),
       scenarios,

@@ -283,11 +283,13 @@ code) and the server enforces tenant isolation.
 ## Redesign (Phases 5.5 to 7)
 
 **D30. Frameworks.**
-_Superseded in part, to be rewritten in build step 5c:_ the redesign app will
-not be a nested workspace. The capabilities repo itself becomes the Nx
+_Superseded, to be rewritten in build step 5c:_ the redesign app will not be
+the nested workspace below. The capabilities repo itself becomes the Nx
 workspace and installs the kit as an Nx plugin; the app is generated into
-`apps/redesign-web` (see the change log, "plan for build step 5c"). The
-paragraph below stands until then.
+`apps/redesign-web`, for Angular, React, Vue or Next.js, with Astro and
+Svelte deferred (see the change log, "plan for build step 5c"). Nothing is
+built on the paragraph below; it is kept until 5c replaces it.
+
 Angular, React, Vue, Next.js, Astro and Svelte. The redesign app lives in an
 Nx workspace in `redesign/app/` in the capabilities repo, created
 non-interactively with `create-nx-workspace` and the framework's Nx plugin
@@ -659,7 +661,8 @@ a model use recorded outputs, so the gates are tested without model calls.
 - 2026-11-30, Phases 5.5 and 6 (build step 5b):
   - **Split.** Phases 5.5 to 7 are two pull requests: this one builds 5.5 and
     6; Phase 7 (screen ranking and sign-off, the app scaffold, D30 to D32,
-    D36, the mock API and the Playwright acceptance tests) follows as 5c.
+    D36, the mock API and the Playwright acceptance tests) follows, now as
+    5d after the plugin step 5c (see "plan for build step 5c" below).
     The private plan has one "Redesign with Stitch" phase; D27's split is
     kept.
   - **The Stitch runner lives in kit-graph** (D13, D35): `kit-graph stitch`,
@@ -756,9 +759,9 @@ a model use recorded outputs, so the gates are tested without model calls.
   - **D30 changed (decided by the person running the kit, during 5b):** the
     redesign app is an Nx workspace made by `create-nx-workspace` with the
     framework's Nx plugin, not the framework's own scaffolder, so Nx manages
-    its dependencies. Built in 5c. Open for 5c: Astro and Svelte have no
-    official Nx plugin, so they need a community plugin or a plain Vite app
-    inside the workspace. Phase 6 is unaffected: the chat panel goes into
+    its dependencies. Superseded by the plan for build step 5c below, which
+    makes the capabilities repo itself the workspace and defers Astro and
+    Svelte. Phase 6 is unaffected: the chat panel goes into
     the existing frontend in that app's own setup (D28).
 - 2026-11-30, plan for build step 5c (agreed before 5b was pushed; the
   decisions above are rewritten when 5c is built):
@@ -766,7 +769,8 @@ a model use recorded outputs, so the gates are tested without model calls.
     plugin (`init` and `redesign-web` generators, migrations) that also ships
     `kit-tools` and `kit-graph` as commands, plus the prompts, skills,
     templates, schemas and chat client. Released by `nx release` with npm
-    trusted publishing. Changes D1, D3, D4 and D22.
+    trusted publishing. D1, D3, D4 and D22 change when 5c is built; until
+    then they describe the kit as it is.
   - **Setup is one documented sequence a person runs:** create an empty
     repository; run `create-nx-workspace` with `--preset=apps`,
     `--nxCloud=skip` and `--defaultBase=main`; then run
@@ -793,3 +797,45 @@ a model use recorded outputs, so the gates are tested without model calls.
     first.
   - **Build order:** 5b (Phases 5.5 and 6) is pushed with D30 marked
     superseded; 5c builds the plugin and the switch; 5d builds Phase 7.
+- 2026-11-30, review of build step 5b (fixes before merge):
+  - **normalize-design maps every class by the value the design gave it.** A
+    class named like a token is kept only when the design defines no value
+    of its own; Stitch's v3 `rounded-*` names are read as v3 sizes, and a
+    v3 name the theme gives another size fails. A `dark:` class maps only
+    onto a token with that dark value or one that does not change in dark
+    mode, and keeps its own opacity. Colours are read in CSS declaration
+    values only, in every CSS colour form, in SVG colour attributes and in
+    `@apply`; a single named colour in a colour property fails.
+  - **Tokens.** An alias takes its target's dark value, aliases inside a
+    shadow resolve, and a bare number is a length in px. `dark:` follows
+    the system setting when no theme is chosen, as the tokens do.
+  - **The provisional theme is taken afresh from the designs** on every
+    run, and CI compares `tokens.provisional.json` too. Stitch gets
+    `DESIGN.md` only from company tokens (`DESIGN_TOKENS_PATH`, relative or
+    absolute; a missing file there is an error).
+  - **The Stitch runner** stops the run on a sign-in error; an error the
+    server sends back fails only that screen; a 5xx, a hung call or a broken
+    connection is polled for. After a screen times out the run stops, and a
+    rerun waits until that screen's wait is over, so a late screen is never
+    taken for another. Listing, fetching and downloading retry; a screen
+    whose download failed is fetched again, not generated again. Screens a
+    person exported from Claude Design are skipped.
+  - **check-brief** requires both audiences (D29), fails a client state
+    whose prompt carries a ticket key, ticket text, or names tickets, pull
+    requests, commits or code, and fails a client example whose scenario
+    `client-projection.yaml` does not show to every client. Preflight only
+    warns about missing Stitch credentials until the brief exists.
+  - **Phase 6.** The target branch is fetched and `origin/<branch>` wins
+    over a stale local branch. The clone's remote carries no credentials
+    and `chat-pr` pushes with `gh`'s sign-in, never `APP_REPOS_TOKEN`.
+    `check-chat` fails a clone on another branch or with commits it did
+    not make, symbolic links, and a client whose staged file differs; it
+    reads code with comments blanked out rather than skipping lines that
+    start like one, and lets the root component's `templateUrl` file and a
+    root NgModule be wired. `chat-pr` pushes only its own branch, without
+    tags, and can be run again after a failure. `detect-conventions` keeps
+    sibling apps apart and reads `angular.json`'s `sourceRoot`. A capability
+    with no endpoints counts as open for user jobs.
+  - **Prompts.** The builder never runs git in the clone; the Phase 6
+    prompts and `continue-flow` stop when the work's branch already waits
+    for review; agents never delete a branch.

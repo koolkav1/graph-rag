@@ -27,7 +27,9 @@ Below, `kit` means `node tools/kit/kit-tools.mjs`.
 
 1. **Check.** Read `AGENTS.md`. `kit preflight --phase jobs`. Stop on any
    FAIL and say what it names.
-2. **Branch.** Create `jobs/<snapshot>` from the main branch.
+2. **Branch.** Create `jobs/<snapshot>` from the main branch, where
+   `<snapshot>` is the one `roadmap/signals.json` was made for. If that
+   branch already exists on the remote, a run is waiting for review: stop.
 3. **Inputs.** `kit job-inputs`. It writes `redesign/jobs/inputs.json`.
 4. **Jobs.** Start `job-analyst` in a fresh session with the paths
    `redesign/jobs/inputs.json`, `redesign/jobs/jobs.json` (if it exists, to

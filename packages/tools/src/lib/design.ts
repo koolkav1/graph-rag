@@ -4,7 +4,7 @@
 // so CI recomputes it and compares.
 
 import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { loadConfig } from './config.js';
 import { loadableSnapshots } from './graph-inputs.js';
 import { exists, listFiles, UserError, writeJson, writeText } from './io.js';
@@ -30,6 +30,7 @@ import {
 } from './tokens.js';
 import { scenarioIdOf } from '../commands/ledger.js';
 import {
+  type ClientProjection,
   type DesignBrief,
   type DesignNormalize,
   TRIAGE_OUTCOMES,
@@ -48,14 +49,27 @@ export interface LoadedTokens {
   set: TokenSet;
 }
 
+/** Where the company tokens are: DESIGN_TOKENS_PATH (relative to the repo, or absolute), else inputs/design/tokens.json. */
+export function companyTokensPath(
+  paths: Paths,
+  env: NodeJS.ProcessEnv = {},
+): string {
+  const set = env.DESIGN_TOKENS_PATH?.trim();
+  if (!set) return paths.designTokens;
+  const path = isAbsolute(set) ? set : join(paths.root, set);
+  if (!exists(path))
+    throw new UserError(
+      `DESIGN_TOKENS_PATH is ${set}, but there is no file there; fix it or unset it`,
+    );
+  return path;
+}
+
 /** The company tokens (DESIGN_TOKENS_PATH, default inputs/design/tokens.json), else the provisional ones, else null. */
 export function loadTokens(
   paths: Paths,
   env: NodeJS.ProcessEnv = {},
 ): LoadedTokens | null {
-  const company = env.DESIGN_TOKENS_PATH?.trim()
-    ? join(paths.root, env.DESIGN_TOKENS_PATH.trim())
-    : paths.designTokens;
+  const company = companyTokensPath(paths, env);
   for (const [path, provisional] of [
     [company, false],
     [paths.provisionalTokens, true],
@@ -207,6 +221,32 @@ const REQUIRED_STATES = ['closed', 'open', 'loading', 'answer', 'error'];
 export const loadBrief = (paths: Paths, subject = 'chat') =>
   loadChecked<DesignBrief>(paths.brief(subject), 'design-brief');
 
+/**
+ * What a client-facing prompt must not carry: ticket keys, the text of a
+ * ticket, or the internal records a client never sees. Saying a state shows
+ * "no ticket numbers" is fine; naming them is not.
+ */
+function internalPhrases(
+  issues: Map<string, { summary?: string }>,
+): (prompt: string) => string[] {
+  const summaries = [...issues.values()]
+    .map((i) => i.summary?.trim())
+    .filter((x): x is string => !!x && x.length >= 16)
+    .map((x) => x.toLowerCase());
+  const words =
+    /\b(?:(?:similar|related|linked|matching) (?:tickets?|issues?)|pull requests?|commits?|source code|stack traces?|jira)\b/gi;
+  return (prompt) => {
+    const out = new Set<string>();
+    for (const m of prompt.matchAll(/\b[A-Z][A-Z0-9]{1,9}-\d+\b/g))
+      out.add(`ticket key ${m[0]}`);
+    for (const m of prompt.matchAll(words)) out.add(`"${m[0]}"`);
+    const lower = prompt.toLowerCase();
+    for (const summary of summaries)
+      if (lower.includes(summary)) out.add(`ticket text "${summary}"`);
+    return [...out];
+  };
+}
+
 /** Every problem with redesign/chat/brief.json: states covered, fields real, quotes found, clients shown nothing internal. */
 export function checkBrief(paths: Paths): string[] {
   const brief = loadBrief(paths);
@@ -226,6 +266,19 @@ export function checkBrief(paths: Paths): string[] {
     );
   const scenarios = scenarioIndex(paths, brief.snapshot);
   const issues = exists(paths.issues) ? loadIssues(paths) : new Map();
+
+  // Client mode is built in the same phase as internal mode (D29).
+  for (const a of ['internal', 'client'] as const)
+    if (!brief.audiences.includes(a))
+      problems.push(
+        `the brief's audiences leave out ${a}; the panel serves both staff and clients (D29)`,
+      );
+  const projection = loadOptional<ClientProjection>(
+    join(paths.root, 'client-projection.yaml'),
+    'client-projection',
+    true,
+  );
+  const internalText = internalPhrases(issues);
 
   const keys = new Set<string>();
   for (const s of brief.screens) {
@@ -254,6 +307,11 @@ export function checkBrief(paths: Paths): string[] {
           `${at}: a client sees this state, but "${f}" is internal only`,
         );
     }
+    if (s.audience !== 'internal')
+      for (const hit of internalText(s.prompt))
+        problems.push(
+          `${at}: a client sees this state, but its prompt carries internal detail: ${hit}`,
+        );
     if (
       s.state === 'result' &&
       s.outcome === 'unclear' &&
@@ -266,6 +324,22 @@ export function checkBrief(paths: Paths): string[] {
       if (scenario) {
         if (!quoteIn(q.quote, scenario.text))
           problems.push(`${at}: "${q.quote}" is not in scenario ${q.source}`);
+        if (s.audience !== 'internal') {
+          const shown = projection?.capabilities.find(
+            (c) => c.capability === scenario.capability,
+          );
+          if (!projection)
+            problems.push(
+              `${at}: a client sees this state, but there is no client-projection.yaml to say which scenarios clients may see`,
+            );
+          else if (
+            shown?.tenants !== 'all' ||
+            !projection.statuses.includes(scenario.status)
+          )
+            problems.push(
+              `${at}: a client sees this state, but client-projection.yaml does not show scenario ${q.source} to every client`,
+            );
+        }
       } else if (issue) {
         if (s.audience !== 'internal')
           problems.push(
@@ -367,18 +441,33 @@ export function normalizeSubject(
   results: NormalizedScreen[];
   missing: string[];
   provisionalWritten: boolean;
+  /** The provisional tokens the designs give, when there is no company theme. */
+  provisionalText: string | null;
 } {
   const { found, missing } = designSources(paths, subject, screens);
-  let tokens = loadTokens(paths, env);
+  // Without a company theme, the provisional tokens are always taken afresh
+  // from the current designs, so a regenerated screen never goes unmapped.
+  const hasCompany = exists(companyTokensPath(paths, env));
+  let tokens = hasCompany ? loadTokens(paths, env) : null;
   let provisionalWritten = false;
+  let provisionalText: string | null = null;
   if (!tokens) {
     if (!found.length)
-      return { results: [], missing, provisionalWritten: false };
+      return {
+        results: [],
+        missing,
+        provisionalWritten: false,
+        provisionalText: null,
+      };
     const json = provisionalTokens(
       found.map((f) => readFileSync(f.path, 'utf8')),
     );
     const text = `${JSON.stringify(json, null, 2)}\n`;
-    if (o.write) {
+    provisionalText = text;
+    const current = exists(paths.provisionalTokens)
+      ? readFileSync(paths.provisionalTokens, 'utf8')
+      : null;
+    if (o.write && current !== text) {
       writeText(paths.provisionalTokens, text);
       provisionalWritten = true;
     }
@@ -421,7 +510,7 @@ export function normalizeSubject(
     }
     results.push({ screen: f.screen, html, record });
   }
-  return { results, missing, provisionalWritten };
+  return { results, missing, provisionalWritten, provisionalText };
 }
 
 /** Problems with the normalized files of a subject: missing, unmapped values, or not what the tool gives. */
@@ -432,9 +521,21 @@ export function normalizeDrift(
   screens: string[],
 ): string[] {
   const out: string[] = [];
-  const { results, missing } = normalizeSubject(paths, env, subject, screens, {
-    write: false,
-  });
+  const { results, missing, provisionalText } = normalizeSubject(
+    paths,
+    env,
+    subject,
+    screens,
+    { write: false },
+  );
+  if (
+    provisionalText !== null &&
+    (!exists(paths.provisionalTokens) ||
+      readFileSync(paths.provisionalTokens, 'utf8') !== provisionalText)
+  )
+    out.push(
+      `${rel(paths, paths.provisionalTokens)} differs from what normalize-design takes from the designs; never edit it by hand`,
+    );
   for (const m of missing)
     if (exists(join(paths.designDir(subject, m), 'normalize.json')))
       out.push(

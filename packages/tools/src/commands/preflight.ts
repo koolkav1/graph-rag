@@ -538,7 +538,8 @@ function redesignPreflight(
       (!!ctx.env.STITCH_ACCESS_TOKEN?.trim() &&
         !!ctx.env.GOOGLE_CLOUD_PROJECT?.trim());
     let allExported = false;
-    if (exists(ctx.paths.brief('chat')))
+    const briefExists = exists(ctx.paths.brief('chat'));
+    if (briefExists)
       try {
         allExported = loadBrief(ctx.paths).screens.every((s) =>
           listFiles(ctx.paths.claudeDesign(s.key)).some((f) =>
@@ -557,12 +558,19 @@ function redesignPreflight(
               check: 'stitch',
               detail: 'not configured; every screen has a Claude Design export',
             }
-          : {
-              level: 'fail',
-              check: 'stitch',
-              detail:
-                'set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), or have a person export every screen from Claude Design into redesign/inputs/claude-design/<screen>/',
-            },
+          : !briefExists
+            ? {
+                level: 'warn',
+                check: 'stitch',
+                detail:
+                  'not configured: once the brief is written, a person exports every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html, or STITCH_API_KEY is set',
+              }
+            : {
+                level: 'fail',
+                check: 'stitch',
+                detail:
+                  'set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT), or have a person export every screen from Claude Design into redesign/inputs/claude-design/<screen key>/index.html',
+              },
     );
     if (!exists(join(ctx.paths.root, 'tools', 'kit', 'kit-graph.mjs')))
       findings.push({

@@ -144,8 +144,10 @@ function cssValue(type: string, value: unknown, where: string): string {
     throw new UserError(`${where}: a colour needs a string or a "hex" value`);
   }
   if (type === 'dimension' || type === 'duration') {
-    if (typeof value === 'string' || typeof value === 'number')
-      return String(value);
+    if (typeof value === 'string') return value.trim();
+    // A bare number is a length in px (or ms), never a unitless CSS value.
+    if (typeof value === 'number')
+      return value === 0 ? '0' : `${value}${type === 'duration' ? 'ms' : 'px'}`;
     const v = value as { value?: number; unit?: string };
     if (v && typeof v.value === 'number' && typeof v.unit === 'string')
       return `${v.value}${v.unit}`;
@@ -256,6 +258,25 @@ export function parseTokens(text: string, where = 'tokens.json'): TokenSet {
       throw new UserError(`${where}: ${seen[0]} refers to unknown {${m[1]}}`);
     return resolve(target.value, [...seen, m[1]]);
   };
+  /** Aliases resolved anywhere inside a value, such as a shadow's colour. */
+  const resolveDeep = (v: unknown, seen: string[]): unknown => {
+    const r = resolve(v, seen);
+    if (Array.isArray(r)) return r.map((x) => resolveDeep(x, seen));
+    if (r && typeof r === 'object')
+      return Object.fromEntries(
+        Object.entries(r).map(([k, x]) => [k, resolveDeep(x, seen)]),
+      );
+    return r;
+  };
+  /** A token's dark value: its own, else the dark value of the token it aliases. */
+  const darkOf = (r: Raw, seen: string[] = []): unknown => {
+    if (r.dark != null) return r.dark;
+    const m = typeof r.value === 'string' ? r.value.match(ALIAS) : null;
+    const target = m ? byPath.get(m[1]) : undefined;
+    return target && !seen.includes(m![1])
+      ? darkOf(target, [...seen, m![1]])
+      : null;
+  };
   const typeOf = (r: Raw, seen: string[] = []): string | null => {
     if (r.type) return r.type;
     const m = typeof r.value === 'string' ? r.value.match(ALIAS) : null;
@@ -284,9 +305,12 @@ export function parseTokens(text: string, where = 'tokens.json'): TokenSet {
       continue;
     }
     try {
-      const value = cssValue(type, resolve(r.value, [path]), path);
+      const value = cssValue(type, resolveDeep(r.value, [path]), path);
+      const darkRaw = darkOf(r);
       const dark =
-        r.dark == null ? null : cssValue(type, resolve(r.dark, [path]), path);
+        darkRaw == null
+          ? null
+          : cssValue(type, resolveDeep(darkRaw, [path]), path);
       const category = categoryOf(type, r.path);
       const name = nameOf(category, r.path);
       const cssVar = `${PREFIX[category]}${name}`;
@@ -349,7 +373,16 @@ export function themeCss(set: TokenSet, source: ThemeSource): string {
     ' * Import it after tailwindcss. The light/dark toggle sets data-theme on <html>;',
     ' * with none set, the system setting decides.',
     ' */',
-    '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));',
+    '@custom-variant dark {',
+    '  &:where([data-theme="dark"], [data-theme="dark"] *) {',
+    '    @slot;',
+    '  }',
+    '  @media (prefers-color-scheme: dark) {',
+    '    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {',
+    '      @slot;',
+    '    }',
+    '  }',
+    '}',
     '',
     '@theme {',
     ...set.tokens.map((t) => `  ${t.cssVar}: ${t.value};`),

@@ -138,8 +138,8 @@
       ],
       "examples": [
         {
-          "source": "invoicing.locking.c23d",
-          "quote": "Lock an invoice"
+          "source": "invoicing.credit-notes.1cde",
+          "quote": "Reject a credit note larger than the invoice total"
         }
       ]
     },

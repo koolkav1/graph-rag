@@ -21,8 +21,9 @@ built from them says PROVISIONAL.
 - `[data-theme="dark"] { ... }` and a `prefers-color-scheme: dark` block:
   the dark values. The same class switches colour by itself, so markup never
   needs a `dark:` class for a token colour.
-- `@custom-variant dark`: `dark:` means `data-theme="dark"` on an ancestor,
-  for the rare case that needs it.
+- `@custom-variant dark`: `dark:` applies when `data-theme="dark"` is on an
+  ancestor, or when no `data-theme` is set and the system is dark, matching
+  the tokens. It is for the rare case that needs it.
 
 Import it after Tailwind:
 

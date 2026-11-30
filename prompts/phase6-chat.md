@@ -35,6 +35,9 @@ Below, `kit` means `node tools/kit/kit-tools.mjs`.
 1. **Check.** Read `AGENTS.md`. `kit preflight --phase chat`. Stop on any
    FAIL and say what it names.
 2. **Branch.** Create `chat/panel` in this repository from the main branch.
+   If `chat/panel` already exists on the remote, a run is waiting for
+   review: stop and say so. Never delete a branch here or in the frontend
+   repository.
 3. **Conventions.** `kit detect-conventions`. It reads the frontend at the
    target branch and writes `redesign/conventions/<repo>.json`.
 4. **Clone.** `kit chat-scaffold`. It prints the path of a fresh clone of
@@ -50,7 +53,9 @@ Below, `kit` means `node tools/kit/kit-tools.mjs`.
    where `<model>` is the model `chat-panel-builder` ran on. It commits,
    pushes one branch, opens the draft pull request against the target
    branch with the disclaimer and the conventions in its description, and
-   writes `redesign/chat/pull-request.json`.
+   writes `redesign/chat/pull-request.json`. If it fails, report its message
+   and stop; after a person fixes the cause, run it again on the same clone
+   (it does not commit twice).
 8. **Validate.** `kit validate`.
 9. **Pull request here.** Commit `redesign/conventions/` and
    `redesign/chat/pull-request.json` (and `pull-request.md` if the frontend

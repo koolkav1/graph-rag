@@ -77,6 +77,7 @@ export {
   INTERNAL_FIELDS,
   latestSnapshot,
   loadBrief,
+  companyTokensPath,
   loadTokens,
   scenarioIndex,
 } from './lib/design.js';

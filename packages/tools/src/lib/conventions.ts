@@ -234,6 +234,8 @@ export function detectConventions(
     );
   const root = pkgFile ? posix.dirname(pkgFile).replace(/^\.$/, '') : '';
   const under = (p: string) => (root ? `${root}/${p}` : p);
+  // A trailing slash, so apps/web never matches apps/web-admin.
+  const inRoot = (f: string) => !root || f.startsWith(`${root}/`);
   const depEv = (name: string) =>
     pkgFile
       ? lineOf(
@@ -295,17 +297,48 @@ export function detectConventions(
     language =
       exts.find((e) =>
         files.list.some(
-          (f) => f.startsWith(root) && f.endsWith(`.${e}`) && !SKIP.test(f),
+          (f) => inRoot(f) && f.endsWith(`.${e}`) && !SKIP.test(f),
         ),
       ) ?? null;
   }
+
+  // The application's source folder: angular.json's sourceRoot, else src.
+  let srcRoot = under('src');
+  if (name === 'angular' && angularJson) {
+    try {
+      const ws = JSON.parse(files.read(angularJson)) as {
+        defaultProject?: string;
+        projects?: Record<
+          string,
+          { projectType?: string; root?: string; sourceRoot?: string }
+        >;
+      };
+      const apps = Object.entries(ws.projects ?? {})
+        .filter(([, p]) => p.projectType === 'application')
+        .sort(([a], [b]) => (a < b ? -1 : 1));
+      const chosen =
+        apps.find(([n]) => n === ws.defaultProject) ?? apps[0] ?? null;
+      if (chosen) {
+        const [projectName, p] = chosen;
+        const sr = p.sourceRoot ?? posix.join(p.root ?? '', 'src');
+        srcRoot = under(posix.normalize(sr).replace(/\/$/, ''));
+        if (apps.length > 1)
+          notes.push(
+            `angular.json has ${apps.length} applications (${apps.map(([n]) => n).join(', ')}); the panel goes into ${projectName}`,
+          );
+      }
+    } catch {
+      notes.push(`${angularJson} is not valid JSON`);
+    }
+  }
+  const inSrc = (f: string) => f.startsWith(`${srcRoot}/`);
 
   const appDir =
     name === 'angular'
       ? (files.list
           .find(
             (f) =>
-              f.startsWith(under('src/app/')) &&
+              f.startsWith(`${srcRoot}/app/`) &&
               /app\.(routes|config|component|module)\.ts$|\/app\.ts$/.test(f),
           )
           ?.replace(/\/[^/]+$/, '') ?? null)
@@ -321,9 +354,7 @@ export function detectConventions(
   const mount =
     name === 'angular'
       ? (files.list
-          .filter(
-            (f) => f.startsWith(root) && f.endsWith('.ts') && !SKIP.test(f),
-          )
+          .filter((f) => inSrc(f) && f.endsWith('.ts') && !SKIP.test(f))
           .find((f) => /selector\s*:\s*['"]app-root['"]/.test(files.read(f))) ??
         null)
       : inApp(
@@ -336,7 +367,7 @@ export function detectConventions(
   const environments = files.list
     .filter(
       (f) =>
-        f.startsWith(root) &&
+        (name === 'angular' ? inSrc(f) : inRoot(f)) &&
         /(^|\/)environments\/environment[^/]*\.ts$|(^|\/)\.env(\.[\w-]+)?\.example$/.test(
           f,
         ),
@@ -347,7 +378,7 @@ export function detectConventions(
     name === 'angular'
       ? angularRules(
           files,
-          under('src/'),
+          `${srcRoot}/`,
           version === null ? null : Number(version),
         )
       : [];
@@ -365,7 +396,7 @@ export function detectConventions(
       version,
       evidence: frameworkEv ? [frameworkEv] : [],
     },
-    language: files.list.some((f) => /\.tsx?$/.test(f) && f.startsWith(root))
+    language: files.list.some((f) => /\.tsx?$/.test(f) && inRoot(f))
       ? 'typescript'
       : 'javascript',
     packages,
@@ -377,9 +408,11 @@ export function detectConventions(
     rules,
     layout: {
       app_dir: appDir,
-      chat_dir: `${appDir ?? under('src')}/chat`,
+      chat_dir: `${appDir ?? srcRoot}/chat`,
       mount,
-      config: inApp(/(^|\/)app\.config\.ts$/),
+      // The root NgModule wires the panel in an app without app.config.ts.
+      config:
+        inApp(/(^|\/)app\.config\.ts$/) ?? inApp(/(^|\/)app\.module\.ts$/),
       environments,
     },
     notes,

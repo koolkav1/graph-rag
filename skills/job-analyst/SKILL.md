@@ -19,6 +19,9 @@ support staff.
 
 1. Your only sources are `redesign/jobs/inputs.json`, the scenario files it
    points at (`snapshots/<snapshot>/data/scenarios/`) and `jira/issues.json`.
+   When the caller also gives the existing `redesign/jobs/jobs.json`, read it
+   only to keep each job's `key` where the job is still the same; never copy
+   its quotes or groupings without checking them against the sources.
 2. Capabilities that an accepted roadmap item retires are already left out
    (`excluded`). Capabilities that an accepted merge joins (`roadmap.merges`)
    belong in one job. Nothing else on the roadmap counts.

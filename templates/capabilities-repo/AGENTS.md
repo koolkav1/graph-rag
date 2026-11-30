@@ -27,8 +27,8 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `roadmap/roadmap.json`, `redesign/theme.css`, `redesign/DESIGN.md`,
    `redesign/tokens.provisional.json`, `redesign/*/stitch.json`,
    `redesign/*/designs/**`, `redesign/conventions/**`,
-   `redesign/chat/pull-request.json` and `redesign/jobs/inputs.json`. Change
-   the data and run the tool again.
+   `redesign/chat/pull-request.json`, `redesign/chat/pull-request.md` and
+   `redesign/jobs/inputs.json`. Change the data and run the tool again.
 4. **Copy evidence snippets from the source file.** Never retype, tidy, shorten
    or merge lines. A check re-reads every snippet from git.
 5. **`ids/` is append-only.** Never change, reorder or reuse an id.
@@ -55,43 +55,45 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 
 ## Layout
 
-| Path                                               | Holds                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------ |
-| `capabilities.config.yaml`                         | Source repos, snapshots, Jira settings                       |
-| `snapshots/<label>/manifest.json`                  | The exact commits a snapshot was taken from                  |
-| `snapshots/<label>/inventory/`                     | Extractor output per repo, and `join.json`                   |
-| `snapshots/<label>/capabilities.yaml`              | The approved capability taxonomy                             |
-| `snapshots/<label>/ledger.json`, `run-config.json` | Phase 1 or 2 progress and controls                           |
-| `snapshots/<label>/data/`                          | Evidence, scenarios and verifier verdicts per endpoint       |
-| `snapshots/<label>/diff/`                          | Phase 2: what changed since the previous snapshot            |
-| `snapshots/<label>/data/deltas/`, `delta-verify/`  | Phase 2: scenario deltas and their audits                    |
-| `snapshots/<label>/capabilities/`, `index.md`      | Rendered Markdown (never edit)                               |
-| `snapshots/<label>/changelog.md`, `.json`          | Rendered changelog of a later snapshot (never edit)          |
-| `CHANGELOG.md`                                     | Every changelog, newest first (rendered, never edit)         |
-| `graph/loaded.json`                                | Phase 3: what the graph store holds (written by load)        |
-| `triage/labels.json`                               | Phase 4: hand-labelled triage outcomes (a person's)          |
-| `triage/eval/`                                     | Phase 4: triage evaluation against Jira history              |
-| `client-projection.yaml`                           | What clients may see in client mode (a person's)             |
-| `roadmap/signals.json`                             | Phase 5: gap signals from the graph (written by gaps)        |
-| `roadmap/proposals.json`                           | Phase 5: items the `gap-analyst` role proposes               |
-| `roadmap/roadmap.json`                             | Phase 5: roadmap records; decisions are a person's           |
-| `inputs/traffic.json`                              | Optional requests per endpoint (a person's export)           |
-| `inputs/design/tokens.json`                        | Optional company theme, DTCG JSON (a person's)               |
-| `redesign/theme.css`, `redesign/DESIGN.md`         | Phase 5.5: the theme from the tokens (written by tool)       |
-| `redesign/chat/brief.json`                         | Phase 5.5: what the design tool is asked to draw             |
-| `redesign/chat/designs/<state>/`                   | Phase 5.5: each design and its normalized HTML               |
-| `redesign/inputs/claude-design/<state>/`           | Screens a person exported from Claude Design                 |
-| `redesign/conventions/<repo>.json`                 | Phase 6: the frontend's conventions (written by tool)        |
-| `redesign/chat/pull-request.json`                  | Phase 6: the chat panel's draft pull request                 |
-| `redesign/jobs/`                                   | Phase 6: job inputs (tool) and user jobs (a role)            |
-| `history/`, `jira/`                                | Git history, Jira issues and ticket links                    |
-| `ids/`                                             | Permanent endpoint and scenario ids (append-only)            |
-| `tools/extract-<repo>/`                            | The extractor built for each source repo                     |
-| `tools/kit/kit-tools.mjs`                          | The kit's deterministic commands                             |
-| `tools/kit/kit-graph.mjs`                          | Graph load, MCP server, triage, its evaluation, gaps, Stitch |
-| `tools/kit/chat/chat-client.ts`                    | The chat client Phase 6 copies into the frontend             |
-| `schemas/`                                         | JSON Schema for every data file                              |
-| `prompts/`                                         | What to do, phase by phase                                   |
+| Path                                                | Holds                                                           |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| `capabilities.config.yaml`                          | Source repos, snapshots, Jira settings                          |
+| `snapshots/<label>/manifest.json`                   | The exact commits a snapshot was taken from                     |
+| `snapshots/<label>/inventory/`                      | Extractor output per repo, and `join.json`                      |
+| `snapshots/<label>/capabilities.yaml`               | The approved capability taxonomy                                |
+| `snapshots/<label>/ledger.json`, `run-config.json`  | Phase 1 or 2 progress and controls                              |
+| `snapshots/<label>/data/`                           | Evidence, scenarios and verifier verdicts per endpoint          |
+| `snapshots/<label>/diff/`                           | Phase 2: what changed since the previous snapshot               |
+| `snapshots/<label>/data/deltas/`, `delta-verify/`   | Phase 2: scenario deltas and their audits                       |
+| `snapshots/<label>/capabilities/`, `index.md`       | Rendered Markdown (never edit)                                  |
+| `snapshots/<label>/changelog.md`, `.json`           | Rendered changelog of a later snapshot (never edit)             |
+| `CHANGELOG.md`                                      | Every changelog, newest first (rendered, never edit)            |
+| `graph/loaded.json`                                 | Phase 3: what the graph store holds (written by load)           |
+| `triage/labels.json`                                | Phase 4: hand-labelled triage outcomes (a person's)             |
+| `triage/eval/`                                      | Phase 4: triage evaluation against Jira history                 |
+| `client-projection.yaml`                            | What clients may see in client mode (a person's)                |
+| `roadmap/signals.json`                              | Phase 5: gap signals from the graph (written by gaps)           |
+| `roadmap/proposals.json`                            | Phase 5: items the `gap-analyst` role proposes                  |
+| `roadmap/roadmap.json`                              | Phase 5: roadmap records; decisions are a person's              |
+| `inputs/traffic.json`                               | Optional requests per endpoint (a person's export)              |
+| `inputs/design/tokens.json`                         | Optional company theme, DTCG JSON (a person's)                  |
+| `redesign/theme.css`, `redesign/DESIGN.md`          | Phase 5.5: the theme from the tokens (written by tool)          |
+| `redesign/chat/brief.json`                          | Phase 5.5: what the design tool is asked to draw                |
+| `redesign/chat/designs/<screen>/`                   | Phase 5.5: each design and its normalized HTML                  |
+| `redesign/inputs/claude-design/<screen>/index.html` | A screen a person exported from Claude Design (brief `key`)     |
+| `redesign/chat/stitch.json`                         | Phase 5.5: the Stitch project and each screen (written by tool) |
+| `redesign/tokens.provisional.json`                  | Phase 5.5: a theme taken from the designs (written by tool)     |
+| `redesign/conventions/<repo>.json`                  | Phase 6: the frontend's conventions (written by tool)           |
+| `redesign/chat/pull-request.json`                   | Phase 6: the chat panel's draft pull request                    |
+| `redesign/jobs/`                                    | Phase 6: job inputs (tool) and user jobs (a role)               |
+| `history/`, `jira/`                                 | Git history, Jira issues and ticket links                       |
+| `ids/`                                              | Permanent endpoint and scenario ids (append-only)               |
+| `tools/extract-<repo>/`                             | The extractor built for each source repo                        |
+| `tools/kit/kit-tools.mjs`                           | The kit's deterministic commands                                |
+| `tools/kit/kit-graph.mjs`                           | Graph load, MCP server, triage, its evaluation, gaps, Stitch    |
+| `tools/kit/chat/chat-client.ts`                     | The chat client Phase 6 copies into the frontend                |
+| `schemas/`                                          | JSON Schema for every data file                                 |
+| `prompts/`                                          | What to do, phase by phase                                      |
 
 ## Commands
 

@@ -8,12 +8,12 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkoutPath, loadConfig, repoById, repoPath } from './config.js';
 import { chatRepo, normalizedScreens } from './design.js';
-import { git, resolveRef } from './git.js';
-import { exists, UserError, writeJson, writeText } from './io.js';
+import { git, resolveRef, revParse } from './git.js';
+import { UserError, writeJson, writeText } from './io.js';
 import type { Paths } from './paths.js';
 import { validate } from './schemas.js';
 import { loadChecked } from './snapshot.js';
@@ -50,15 +50,44 @@ export function chatTarget(paths: Paths): { repo: string; branch: string } {
   return { repo: config.chat.repo, branch: config.chat.targetBranch };
 }
 
-/** The commit the target branch points at in the local checkout. */
+/**
+ * The commit the target branch points at. The checkout is fetched first (the
+ * one git command a source checkout allows) and the remote's branch wins over
+ * a local one, which nothing else moves forward.
+ */
 export function targetCommit(paths: Paths): string {
   const config = loadConfig(paths);
   const { repo, branch } = chatTarget(paths);
-  return resolveRef(checkoutPath(paths, repoById(config, repo)), branch);
+  const checkout = checkoutPath(paths, repoById(config, repo));
+  let hasOrigin = true;
+  try {
+    git(checkout, ['remote', 'get-url', 'origin']);
+  } catch {
+    hasOrigin = false;
+  }
+  if (hasOrigin) {
+    try {
+      git(checkout, ['fetch', '--quiet', '--no-tags', 'origin']);
+    } catch (err) {
+      throw new UserError(
+        `could not fetch the frontend checkout ${checkout}: ${String((err as { stderr?: Buffer }).stderr ?? err).trim()}`,
+      );
+    }
+    try {
+      return revParse(checkout, `refs/remotes/origin/${branch}`);
+    } catch {
+      // the remote has no such branch: fall back to a local one
+    }
+  }
+  return resolveRef(checkout, branch);
 }
 
-const branchName = (snapshot: string) =>
+export const chatBranch = (snapshot: string) =>
   `kit/chat-panel-${snapshot.replace(/[^A-Za-z0-9._-]/g, '-')}`;
+
+/** A remote URL without any credentials in it (a clone URL may carry the read-only token). */
+export const withoutCredentials = (url: string) =>
+  url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
 
 /**
  * A clone of the frontend at the target branch, on a new branch, with the
@@ -66,11 +95,11 @@ const branchName = (snapshot: string) =>
  */
 export function chatScaffold(paths: Paths, work?: string): string {
   const config = loadConfig(paths);
-  const { repo: repoId, branch } = chatTarget(paths);
+  const { repo: repoId } = chatTarget(paths);
   const conventions = loadConventions(paths, repoId);
   const repo = repoById(config, repoId);
   const checkout = checkoutPath(paths, repo);
-  const base = resolveRef(checkout, branch);
+  const base = targetCommit(paths);
   const dir = work ? resolve(work) : mkdtempSync(join(tmpdir(), 'kit-chat-'));
   if (existsSync(join(dir, '.git')))
     throw new UserError(
@@ -83,15 +112,11 @@ export function chatScaffold(paths: Paths, work?: string): string {
   } catch {
     // no origin in the checkout: push to the configured url
   }
-  git(dir, ['remote', 'set-url', 'origin', remote]);
-  git(dir, [
-    'checkout',
-    '--quiet',
-    '-b',
-    branchName(conventions.snapshot),
-    base,
-  ]);
+  git(dir, ['remote', 'set-url', 'origin', withoutCredentials(remote)]);
+  const name = chatBranch(conventions.snapshot);
+  git(dir, ['checkout', '--quiet', '-b', name, base]);
   git(dir, ['config', 'kit.chat-base', base]);
+  git(dir, ['config', 'kit.chat-branch', name]);
   writeText(
     join(dir, conventions.layout.chat_dir, CLIENT),
     chatClientSource(paths),
@@ -137,7 +162,54 @@ const packageOf = (spec: string) =>
     ? spec.split('/').slice(0, 2).join('/')
     : spec.split('/')[0];
 
-const code = (line: string) => !/^\s*(\/\/|\*|\/\*)/.test(line);
+/**
+ * The lines with comments blanked out, so the rules see code only. Script
+ * files lose `//` and `/* *\/` comments outside strings; templates lose
+ * `<!-- -->`. A comment never hides code that shares its line.
+ */
+export function stripComments(lines: string[], path: string): string[] {
+  const script = /\.(ts|tsx|js|jsx)$/.test(path);
+  const out: string[] = [];
+  let inBlock = false;
+  for (const line of lines) {
+    let kept = '';
+    let quote: string | null = null;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inBlock) {
+        const end = script ? '*/' : '-->';
+        if (line.startsWith(end, i)) {
+          inBlock = false;
+          i += end.length - 1;
+          kept += ' ';
+        }
+        continue;
+      }
+      if (script && quote) {
+        kept += ch;
+        if (ch === '\\') {
+          kept += line[i + 1] ?? '';
+          i++;
+        } else if (ch === quote) quote = null;
+        continue;
+      }
+      if (script && (ch === '"' || ch === "'" || ch === '`')) {
+        quote = ch;
+        kept += ch;
+        continue;
+      }
+      if (script && line.startsWith('//', i)) break;
+      if (line.startsWith(script ? '/*' : '<!--', i)) {
+        inBlock = true;
+        i += (script ? 2 : 4) - 1;
+        continue;
+      }
+      kept += ch;
+    }
+    out.push(kept);
+  }
+  return out;
+}
 
 interface Forbid {
   re: RegExp;
@@ -212,6 +284,56 @@ function conventionRules(c: Conventions): Forbid[] {
   return out;
 }
 
+function gitConfig(work: string, key: string): string | null {
+  try {
+    return git(work, ['config', key]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function gitShow(work: string, spec: string): string | null {
+  try {
+    return execFileSync('git', ['show', spec], {
+      cwd: work,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    }).toString();
+  } catch {
+    return null;
+  }
+}
+
+/** The mode of every staged file, by path. */
+function stagedModes(work: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const l of git(work, ['ls-files', '--stage', '-z']).split('\0')) {
+    const m = l.match(/^(\d+) [0-9a-f]+ \d+\t(.+)$/);
+    if (m) out.set(m[2], m[1]);
+  }
+  return out;
+}
+
+/**
+ * Files outside the chat folder the panel may change to wire itself in: the
+ * root component and its template, the app config or root NgModule, and the
+ * environment files.
+ */
+export function wiringFiles(
+  work: string,
+  base: string,
+  c: Conventions,
+): string[] {
+  const out = [c.layout.mount, c.layout.config, ...c.layout.environments];
+  if (c.layout.mount) {
+    const source = gitShow(work, `${base}:${c.layout.mount}`) ?? '';
+    const url = source.match(/templateUrl\s*:\s*['"]([^'"]+)['"]/)?.[1];
+    if (url)
+      out.push(posix.normalize(posix.join(posix.dirname(c.layout.mount), url)));
+  }
+  return [...new Set(out.filter((x): x is string => !!x))];
+}
+
 /** Every problem with the panel in a scaffolded clone, judged against the app's conventions. */
 export function checkChat(paths: Paths, work: string): string[] {
   const { repo } = chatTarget(paths);
@@ -223,14 +345,24 @@ export function checkChat(paths: Paths, work: string): string[] {
     return [`${work} was not made by kit-tools chat-scaffold`];
   }
   const problems: string[] = [];
+  const expected = gitConfig(work, 'kit.chat-branch') ?? chatBranch(c.snapshot);
+  const branch = git(work, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  if (branch !== expected)
+    problems.push(
+      `the clone is on "${branch}"; the panel goes on "${expected}", the branch chat-scaffold made. Never create or switch branches in the clone`,
+    );
+  const head = git(work, ['rev-parse', 'HEAD']).trim();
+  if (head !== base && head !== gitConfig(work, 'kit.chat-commit'))
+    problems.push(
+      'the clone has commits chat-pr did not make; never commit in the clone, chat-pr commits the panel',
+    );
   const chatDir = `${c.layout.chat_dir}/`;
-  const wiring = [
-    c.layout.mount,
-    c.layout.config,
-    ...c.layout.environments,
-  ].filter((x): x is string => !!x);
+  const wiring = wiringFiles(work, base, c);
   const changes = changesIn(work, base);
+  const modes = stagedModes(work);
   for (const ch of changes) {
+    if (ch.status !== 'D' && modes.get(ch.path) === '120000')
+      problems.push(`${ch.path}: a symbolic link; the panel adds plain files`);
     if (ch.status === 'D')
       problems.push(`${ch.path}: deleted; the panel only adds`);
     else if (
@@ -245,9 +377,9 @@ export function checkChat(paths: Paths, work: string): string[] {
       );
   }
   const client = `${chatDir}${CLIENT}`;
-  const clientPath = join(work, client);
-  if (!exists(clientPath)) problems.push(`${client} is missing`);
-  else if (readFileSync(clientPath, 'utf8') !== chatClientSource(paths))
+  const staged = gitShow(work, `:${client}`);
+  if (staged === null) problems.push(`${client} is missing`);
+  else if (modes.get(client) !== '100644' || staged !== chatClientSource(paths))
     problems.push(`${client} differs from the kit's; never edit it`);
   const panel = changes.filter(
     (ch) =>
@@ -269,13 +401,14 @@ export function checkChat(paths: Paths, work: string): string[] {
     )
       continue;
     const lines = addedLines(work, base, ch);
+    const code = stripComments(lines, ch.path);
     for (const r of rules) {
       if (r.files && !r.files.test(ch.path)) continue;
       if (r.skip?.includes(ch.path)) continue;
-      const hit = lines.findIndex((l) => code(l) && r.re.test(l));
+      const hit = code.findIndex((l) => r.re.test(l));
       if (hit >= 0) problems.push(`${ch.path}: ${r.why}: ${lines[hit].trim()}`);
     }
-    for (const l of lines.filter(code))
+    for (const l of code)
       for (const m of l.matchAll(IMPORT)) {
         const spec = m[1];
         if (spec.startsWith('.') || spec.startsWith('/')) continue;
@@ -378,18 +511,46 @@ export function chatPr(
     .split('\n')
     .filter(Boolean)
     .sort();
-  const branch = git(work, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  // check-chat has made sure the clone is on this branch.
+  const branch = gitConfig(work, 'kit.chat-branch') ?? chatBranch(c.snapshot);
   const gitEnv = { ...process.env, ...env };
-  execFileSync(
-    'git',
-    ['commit', '--quiet', '-m', 'Add the chat panel (graph-rag kit, Phase 6)'],
-    { cwd: work, env: gitEnv, stdio: ['ignore', 'pipe', 'pipe'] },
-  );
+  // A rerun after a failed push or gh finds the panel committed already.
+  const head = git(work, ['rev-parse', 'HEAD']).trim();
+  if (head === base)
+    execFileSync(
+      'git',
+      [
+        'commit',
+        '--quiet',
+        '-m',
+        'Add the chat panel (graph-rag kit, Phase 6)',
+      ],
+      { cwd: work, env: gitEnv, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
   const commit = git(work, ['rev-parse', 'HEAD']).trim();
+  git(work, ['config', 'kit.chat-commit', commit]);
+  const remote = git(work, ['remote', 'get-url', 'origin']).trim();
+  const gh = env.KIT_GH?.trim() || 'gh';
+  // GitHub HTTPS pushes use gh's sign-in, never a token in the URL.
+  const auth = /^https:\/\/github\.com\//i.test(remote)
+    ? [
+        '-c',
+        'credential.helper=',
+        '-c',
+        `credential.helper=!${JSON.stringify(gh)} auth git-credential`,
+      ]
+    : [];
   try {
     execFileSync(
       'git',
-      ['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`],
+      [
+        ...auth,
+        'push',
+        '--quiet',
+        '--no-follow-tags',
+        'origin',
+        `HEAD:refs/heads/${branch}`,
+      ],
       {
         cwd: work,
         env: gitEnv,
@@ -398,7 +559,7 @@ export function chatPr(
     );
   } catch (err) {
     throw new UserError(
-      `could not push ${branch}: ${String((err as { stderr?: Buffer }).stderr ?? err).trim()}. If a chat panel branch exists already, close its pull request and delete the branch first`,
+      `could not push ${branch}: ${String((err as { stderr?: Buffer }).stderr ?? err).trim()}. Stop and report this: if a chat panel branch exists already, a person closes its pull request and deletes the branch; never do that yourself. After a fix, run chat-pr again on the same clone`,
     );
   }
   const body = chatPrBody(paths, c, files, model);
@@ -407,7 +568,7 @@ export function chatPr(
     const bodyFile = join(mkdtempSync(join(tmpdir(), 'kit-pr-')), 'body.md');
     writeFileSync(bodyFile, body);
     const out = execFileSync(
-      env.KIT_GH?.trim() || 'gh',
+      gh,
       [
         'pr',
         'create',

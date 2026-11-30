@@ -29,22 +29,25 @@ a starting point for a person to judge, not a specification.
    it (pick one from the routes), never a new app.
 3. A client sees capabilities and scenarios only. A state whose `audience`
    is `client` or `both` never shows `changes`, `similar_tickets`,
-   `evidence`, `dropped` or `model`, and quotes scenarios, never tickets.
+   `evidence`, `dropped` or `model`; quotes only scenarios that
+   `client-projection.yaml` shows to every client (`tenants: all`, with a
+   status it lists), never tickets; and its prompt names no ticket key,
+   ticket text, similar tickets, pull requests, commits or code.
 4. Quote scenario titles or steps, or ticket summaries, descriptions or
    acceptance criteria, word for word. Case and spacing may differ; words may
    not. At least 4 characters.
 5. Say nothing about colours, fonts or corner radii in the prompts beyond
    naming the role of a colour ("the bug status colour"). The runner sends
-   `redesign/DESIGN.md` with every prompt, and normalize-design fails any
-   value outside the tokens.
+   the company `redesign/DESIGN.md` with every prompt, and normalize-design
+   fails any value outside the tokens.
 
 ## Steps
 
 1. **Read** the capabilities, the scenarios of one screen the chat will sit
    on (a route with scenarios that name it in `ui_routes`), and three or four
    tickets: one bug, one request, one question if there is one.
-2. **List the states.** For each audience the product needs (`internal`, and
-   `client` when clients will use the panel): `closed`, `open`, `loading`,
+2. **List the states.** For both audiences, `internal` and `client` (staff
+   and clients both use the panel, D29; `audiences` is always both): `closed`, `open`, `loading`,
    `answer` (what this screen does), `error`, and one `result` per outcome:
    `bug`, `regression`, `feature_request`, `works_as_designed`, `unclear`
    (it shows `question`, the question back to the reporter). For clients,

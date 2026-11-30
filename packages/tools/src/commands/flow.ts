@@ -31,6 +31,7 @@ import type {
 } from '../lib/types.js';
 import {
   checkBrief,
+  companyTokensPath,
   latestSnapshot,
   loadBrief,
   normalizeDrift,
@@ -329,7 +330,7 @@ function redesignStatus(ctx: Ctx, done: string, pending: string[]): Status {
       who: 'agent',
       pending,
     };
-  if (!exists(p.designTokens) && exists(p.provisionalTokens))
+  if (!exists(companyTokensPath(p, ctx.env)) && exists(p.provisionalTokens))
     pending.push(
       'The design theme is PROVISIONAL (taken from the design tool): add the company theme as inputs/design/tokens.json and follow prompts/phase55-design.md again',
     );
@@ -582,7 +583,7 @@ export const ciCommand: Command = {
     // Phases 5.5 and 6: everything a tool wrote is what the tool gives now,
     // and every quote a role wrote is found.
     if (
-      exists(ctx.paths.designTokens) ||
+      exists(companyTokensPath(ctx.paths, ctx.env)) ||
       exists(ctx.paths.provisionalTokens) ||
       exists(ctx.paths.theme) ||
       exists(ctx.paths.designMd)

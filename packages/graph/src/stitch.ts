@@ -2,7 +2,8 @@
 // through the Apache-2.0 stitch-sdk. Generation takes minutes and an MCP
 // connection drops sooner, so a dropped call is not a failure: the runner
 // polls the project for the screen it asked for. Rate limits back off and
-// retry; sign-in and validation errors stop at once. redesign/<subject>/
+// retry; an error the server sends back fails the screen, and a sign-in
+// error stops the run. redesign/<subject>/
 // stitch.json records the project, the design system and every screen, so a
 // rerun picks up where the last one stopped and never generates a finished
 // screen twice. The design tool's output is data: normalize-design checks it.
@@ -13,6 +14,7 @@ import { join } from 'node:path';
 import {
   type DesignDevice,
   exists,
+  listFiles,
   loadBrief,
   loadOptional,
   type Paths,
@@ -52,20 +54,29 @@ export interface StitchApi {
   close(): Promise<void>;
 }
 
-const FATAL = [
-  'AUTH_FAILED',
-  'PERMISSION_DENIED',
-  'VALIDATION_ERROR',
-  'NOT_FOUND',
-];
+/** Sign-in errors stop the whole run: every later call would fail the same way. */
+const AUTH = ['AUTH_FAILED', 'PERMISSION_DENIED'];
 
-/** What to do about an error: stop, wait and retry, or poll for the screen. */
-export function classify(err: unknown): 'fatal' | 'rate' | 'dropped' {
+/**
+ * What to do about an error. The SDK reports every error the server sends
+ * back as a code (UNKNOWN_ERROR for a bad model or prompt), so those are
+ * final; a 5xx, a hung call or a broken connection may still produce the
+ * screen, so the runner polls for it.
+ */
+export function classify(err: unknown): 'auth' | 'fatal' | 'rate' | 'dropped' {
   const code = (err as { code?: string })?.code;
-  if (code && FATAL.includes(code)) return 'fatal';
+  const message = String((err as { message?: string })?.message ?? '');
+  if (code && AUTH.includes(code)) return 'auth';
   if (code === 'RATE_LIMITED') return 'rate';
-  return 'dropped';
+  if (code === 'NETWORK_ERROR' || !code) return 'dropped';
+  if (code === 'UNKNOWN_ERROR' && /\bHTTP 5\d\d\b/.test(message))
+    return 'dropped';
+  return 'fatal';
 }
+
+/** The error text a screen keeps when its generation may still finish. */
+export const MAY_STILL_APPEAR =
+  'no screen within the wait; the generation may still finish in Stitch';
 
 export class StitchTimeout extends Error {
   readonly code = 'NETWORK_ERROR';
@@ -93,6 +104,8 @@ function timeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 export interface StitchRunOptions {
   subject: string;
+  /** The company tokens file; DESIGN.md goes to Stitch only when it exists. */
+  companyTokens?: string | null;
   /** Only these screens; every screen of the brief by default. */
   only?: string[];
   model?: string;
@@ -118,11 +131,19 @@ export function stitchPrompt(prompt: string, designMd: string | null): string {
     : prompt.trim();
 }
 
+export interface StitchRunResult {
+  done: string[];
+  skipped: string[];
+  failed: string[];
+  /** Why the run stopped before every screen was tried, if it did. */
+  stopped: string | null;
+}
+
 export async function runStitch(
   paths: Paths,
   api: StitchApi,
   o: StitchRunOptions,
-): Promise<{ done: string[]; skipped: string[]; failed: string[] }> {
+): Promise<StitchRunResult> {
   const sleep =
     o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = o.now ?? (() => new Date());
@@ -134,15 +155,29 @@ export async function runStitch(
   for (const key of o.only ?? [])
     if (!brief.screens.some((s) => s.key === key))
       throw new UserError(`no screen "${key}" in the ${o.subject} brief`);
-  const designMd = exists(paths.designMd)
-    ? readFileSync(paths.designMd, 'utf8')
-    : null;
-  const tokens = exists(paths.designTokens)
-    ? readFileSync(paths.designTokens, 'utf8')
-    : undefined;
+  // Only a company theme goes to Stitch. A provisional DESIGN.md is taken
+  // from Stitch's own output, so sending it back would change every prompt
+  // and regenerate finished screens.
+  const companyTokens = o.companyTokens ?? paths.designTokens;
+  const company = exists(companyTokens);
+  const designMd =
+    company && exists(paths.designMd)
+      ? readFileSync(paths.designMd, 'utf8')
+      : null;
+  const tokens = company ? readFileSync(companyTokens, 'utf8') : undefined;
 
   const recordPath = paths.stitchProject(o.subject);
   let record = loadOptional<StitchProject>(recordPath, 'stitch-project');
+  // A screen that timed out may still land in the project. Until its wait is
+  // over, a new screen could not be told apart from it.
+  for (const [key, e] of Object.entries(record?.screens ?? {}))
+    if (e.error === MAY_STILL_APPEAR && e.finished) {
+      const until = Date.parse(e.finished) + o.maxWaitMs;
+      if (until > now().getTime())
+        throw new UserError(
+          `${key} timed out and may still be generating in Stitch; run again after ${new Date(until).toISOString()}`,
+        );
+    }
   const save = () => {
     const invalid = validate('stitch-project', record);
     if (invalid.length)
@@ -173,100 +208,216 @@ export async function runStitch(
     log(`design system ${id} from DESIGN.md`);
   }
 
-  const done: string[] = [];
-  const skipped: string[] = [];
-  const failed: string[] = [];
-  for (const s of screens) {
+  /** A read call (list, fetch, download) with a few retries; null when it keeps failing. */
+  const read = async <T>(what: string, call: () => Promise<T>) => {
+    let last: unknown;
+    for (let i = 0; i < Math.max(1, o.retries); i++) {
+      try {
+        return {
+          ok: true as const,
+          value: await timeout(call(), o.callTimeoutMs),
+        };
+      } catch (err) {
+        last = err;
+        const kind = classify(err);
+        log(`${what}: ${kind}: ${(err as Error).message}`);
+        if (kind === 'auth' || kind === 'fatal') break;
+        await sleep(o.backoffMs * 2 ** i);
+      }
+    }
+    return { ok: false as const, error: last };
+  };
+
+  const r: StitchRunResult = {
+    done: [],
+    skipped: [],
+    failed: [],
+    stopped: null,
+  };
+  for (const [index, s] of screens.entries()) {
+    const stop = (why: string) => {
+      r.stopped = why;
+      const rest = screens.slice(index + 1).map((x) => x.key);
+      if (rest.length) log(`not tried: ${rest.join(', ')}`);
+    };
     const prompt = stitchPrompt(s.prompt, designMd);
     const promptHash = hash(
       JSON.stringify([prompt, s.device, o.model ?? null]),
     );
     const dir = paths.designDir(o.subject, s.key);
+    if (
+      listFiles(paths.claudeDesign(s.key)).some((f) =>
+        /(^|\/)index\.html?$/i.test(f),
+      )
+    ) {
+      log(`${s.key}: exported from Claude Design; not generated`);
+      r.skipped.push(s.key);
+      continue;
+    }
     const prev = record.screens[s.key];
     if (
       prev?.status === 'done' &&
       prev.prompt_hash === promptHash &&
       exists(join(dir, 'source.html'))
     ) {
-      skipped.push(s.key);
+      r.skipped.push(s.key);
       continue;
     }
+    // A screen generated before whose download failed is fetched, not made again.
+    const known =
+      prev?.screen_id && prev.prompt_hash === promptHash
+        ? prev.screen_id
+        : null;
     const entry: StitchProject['screens'][string] = {
-      screen_id: null,
+      screen_id: known,
       prompt_hash: promptHash,
       status: 'pending',
-      attempts: 0,
+      attempts: prev?.screen_id === known && known ? prev.attempts : 0,
       started: now().toISOString(),
       finished: null,
       error: null,
     };
     record.screens[s.key] = entry;
     save();
-    const deadline = Date.now() + o.maxWaitMs;
+    const fail = (error: string) => {
+      entry.status = 'failed';
+      entry.error = error;
+      entry.finished = now().toISOString();
+      save();
+      r.failed.push(s.key);
+    };
     let result: StitchScreen | null = null;
     let lastError = '';
-    const before = new Set(await api.screenIds(record.project_id));
-    while (!result && entry.attempts < o.retries) {
-      entry.attempts++;
-      try {
-        result = await timeout(
-          api.generate(record.project_id, prompt, {
-            device: s.device,
-            model: o.model,
-          }),
-          o.callTimeoutMs,
+    let authFailed = false;
+    let mayStillAppear = false;
+    if (known) {
+      const got = await read(`${s.key}: fetching ${known}`, () =>
+        api.screen(record!.project_id, known),
+      );
+      if (got.ok) result = got.value;
+      else lastError = (got.error as Error)?.message ?? 'could not fetch';
+    } else {
+      const listed = await read(`${s.key}: listing screens`, () =>
+        api.screenIds(record!.project_id),
+      );
+      if (!listed.ok) {
+        fail(
+          `could not list the project's screens: ${(listed.error as Error)?.message}`,
         );
-      } catch (err) {
-        lastError = (err as Error).message;
-        const kind = classify(err);
-        log(`${s.key}: attempt ${entry.attempts}: ${kind}: ${lastError}`);
-        if (kind === 'fatal') break;
-        if (kind === 'rate') {
-          await sleep(o.backoffMs * 2 ** (entry.attempts - 1));
-          continue;
+        if (classify(listed.error) === 'auth') {
+          stop('Stitch refused the sign-in');
+          break;
         }
-        // Dropped: the screen may still be generating. Poll for it.
-        while (!result && Date.now() < deadline) {
-          await sleep(o.pollMs);
-          let ids: string[] = [];
-          try {
-            ids = await api.screenIds(record.project_id);
-          } catch (e) {
-            log(`${s.key}: polling: ${(e as Error).message}`);
+        continue;
+      }
+      const before = new Set(listed.value);
+      const deadline = Date.now() + o.maxWaitMs;
+      while (!result && entry.attempts < o.retries) {
+        entry.attempts++;
+        try {
+          result = await timeout(
+            api.generate(record.project_id, prompt, {
+              device: s.device,
+              model: o.model,
+            }),
+            o.callTimeoutMs,
+          );
+        } catch (err) {
+          lastError = (err as Error).message;
+          const kind = classify(err);
+          log(`${s.key}: attempt ${entry.attempts}: ${kind}: ${lastError}`);
+          if (kind === 'auth') authFailed = true;
+          if (kind === 'auth' || kind === 'fatal') break;
+          if (kind === 'rate') {
+            await sleep(o.backoffMs * 2 ** (entry.attempts - 1));
             continue;
           }
-          const fresh = ids.find((id) => !before.has(id));
-          if (fresh) result = await api.screen(record.project_id, fresh);
+          // Dropped: the screen may still be generating. Poll for it. Only
+          // one generation is ever outstanding, so a new id is this one's.
+          let fatal = false;
+          while (!result && !fatal && Date.now() < deadline) {
+            await sleep(o.pollMs);
+            try {
+              const ids = await timeout(
+                api.screenIds(record.project_id),
+                o.callTimeoutMs,
+              );
+              const fresh = ids.find((id) => !before.has(id));
+              if (fresh) {
+                entry.screen_id = fresh;
+                save();
+                result = await timeout(
+                  api.screen(record.project_id, fresh),
+                  o.callTimeoutMs,
+                );
+              }
+            } catch (e) {
+              const k = classify(e);
+              log(`${s.key}: polling: ${k}: ${(e as Error).message}`);
+              if (k === 'auth') authFailed = true;
+              if (k === 'auth' || k === 'fatal') {
+                lastError = (e as Error).message;
+                fatal = true;
+              }
+            }
+          }
+          if (fatal) break;
+          if (!result && Date.now() >= deadline) {
+            mayStillAppear = !entry.screen_id;
+            break;
+          }
         }
-        if (!result && Date.now() >= deadline) break;
       }
     }
     if (!result || !result.htmlUrl) {
-      entry.status = 'failed';
-      entry.error = result
-        ? 'the screen has no HTML to download'
-        : lastError || 'gave up';
-      entry.finished = now().toISOString();
-      save();
-      failed.push(s.key);
+      fail(
+        mayStillAppear
+          ? MAY_STILL_APPEAR
+          : result
+            ? 'the screen has no HTML to download'
+            : lastError || 'gave up',
+      );
+      if (authFailed) {
+        stop('Stitch refused the sign-in');
+        break;
+      }
+      if (mayStillAppear) {
+        stop(
+          `${s.key} may still be generating; a later screen could not be told apart from it`,
+        );
+        break;
+      }
       continue;
     }
-    const html = await api.download(result.htmlUrl);
-    const png = result.imageUrl ? await api.download(result.imageUrl) : null;
+    entry.screen_id = result.screenId;
+    save();
+    const html = await read(`${s.key}: downloading the HTML`, () =>
+      api.download(result!.htmlUrl!),
+    );
+    if (!html.ok) {
+      fail(
+        `download failed: ${(html.error as Error)?.message}; a rerun fetches it again`,
+      );
+      continue;
+    }
+    const png = result.imageUrl
+      ? await read(`${s.key}: downloading the screenshot`, () =>
+          api.download(result!.imageUrl!),
+        )
+      : null;
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'source.html'), html);
-    if (png) writeFileSync(join(dir, 'screenshot.png'), png);
+    writeFileSync(join(dir, 'source.html'), html.value);
+    if (png?.ok) writeFileSync(join(dir, 'screenshot.png'), png.value);
     Object.assign(entry, {
-      screen_id: result.screenId,
       status: 'done',
       finished: now().toISOString(),
       error: null,
     });
     save();
-    done.push(s.key);
+    r.done.push(s.key);
     log(`${s.key}: done (${result.screenId})`);
   }
-  return { done, skipped, failed };
+  return r;
 }
 
 /** The SDK behind the StitchApi: STITCH_API_KEY, or STITCH_ACCESS_TOKEN with GOOGLE_CLOUD_PROJECT. */

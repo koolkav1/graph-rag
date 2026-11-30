@@ -15,6 +15,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -1108,7 +1109,7 @@ describe('Phase 5.5: the chat design', () => {
     const r = await runTools('preflight', '--phase', 'design');
     expect(r.code).toBe(1);
     expect(r.out).toContain(
-      'FAIL  stitch: set STITCH_API_KEY (or STITCH_ACCESS_TOKEN and GOOGLE_CLOUD_PROJECT)',
+      'warn  stitch: not configured: once the brief is written, a person exports every screen from Claude Design',
     );
     expect(r.out).toContain(
       'ok    roadmap: every retire and merge item decided',
@@ -1183,7 +1184,9 @@ describe('Phase 5.5: the chat design', () => {
     const api = fakeStitch();
     const r = await runStitch(api, '--max-wait', '60', '--poll', '1');
     expect(r.code).toBe(0);
-    expect(r.out).toContain('stitch: 12 generated, 0 already done, 0 failed');
+    expect(r.out).toContain(
+      'stitch: 12 generated, 0 already done or exported, 0 failed',
+    );
     expect(r.err).toContain(
       'chat-closed: attempt 1: dropped: Connection closed',
     );
@@ -1215,7 +1218,9 @@ describe('Phase 5.5: the chat design', () => {
 
     const again = fakeStitch();
     const r2 = await runStitch(again);
-    expect(r2.out).toContain('stitch: 0 generated, 12 already done, 0 failed');
+    expect(r2.out).toContain(
+      'stitch: 0 generated, 12 already done or exported, 0 failed',
+    );
     expect(again.calls).toEqual([]);
   });
 
@@ -1242,7 +1247,7 @@ describe('Phase 5.5: the chat design', () => {
     // A rerun with the brief as it was generates that one screen again.
     expect(
       (await runStitch(fakeStitch(), '--screens', 'chat-closed')).out,
-    ).toContain('stitch: 1 generated, 0 already done, 0 failed');
+    ).toContain('stitch: 1 generated, 0 already done or exported, 0 failed');
   });
 
   it('normalizes every design onto the tokens; a Claude Design export takes the place of Stitch', async () => {
@@ -1443,12 +1448,61 @@ describe('Phase 6: the chat panel in the existing frontend', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('refuses a clone the builder switched branch or committed in, and a client that is a link', async () => {
+    const dir = (await ok(tools6('chat-scaffold'))).trim();
+    copyPanel(dir);
+    exampleGit(dir, ['checkout', '-q', '-B', 'main']);
+    const moved = await tools6('check-chat', '--work', dir);
+    expect(moved.code).toBe(1);
+    expect(moved.err).toContain(
+      'the clone is on "main"; the panel goes on "kit/chat-panel-1.1"',
+    );
+    exampleGit(dir, ['checkout', '-q', 'kit/chat-panel-1.1']);
+    exampleGit(dir, ['add', '-A']);
+    exampleGit(dir, ['commit', '-q', '-m', 'mine']);
+    const committed = await tools6('check-chat', '--work', dir);
+    expect(committed.code).toBe(1);
+    expect(committed.err).toContain(
+      'the clone has commits chat-pr did not make',
+    );
+    rmSync(dir, { recursive: true, force: true });
+
+    const linked = (await ok(tools6('chat-scaffold'))).trim();
+    copyPanel(linked);
+    const client = join(linked, 'src/app/chat/chat-client.ts');
+    const kitCopy = join(work, 'kit-chat-client.ts');
+    cpSync(client, kitCopy);
+    rmSync(client);
+    symlinkSync(kitCopy, client);
+    const link = await tools6('check-chat', '--work', linked);
+    expect(link.code).toBe(1);
+    expect(link.err).toContain(
+      'src/app/chat/chat-client.ts: a symbolic link; the panel adds plain files',
+    );
+    rmSync(linked, { recursive: true, force: true });
+  });
+
   it('opens one draft pull request against the configured branch, with the disclaimer', async () => {
     const dir = (await ok(tools6('chat-scaffold'))).trim();
     copyPanel(dir);
     expect(await ok(tools6('check-chat', '--work', dir))).toContain(
       'check-chat: ok',
     );
+    // A failed push is reported, and a rerun on the same clone carries on
+    // without a second commit. Local tags never travel with the branch.
+    exampleGit(dir, ['config', 'push.followTags', 'true']);
+    exampleGit(dir, ['tag', '-a', 'local-only', '-m', 'local']);
+    exampleGit(dir, ['remote', 'set-url', 'origin', join(work, 'nowhere.git')]);
+    const failed = await tools6(
+      'chat-pr',
+      '--work',
+      dir,
+      '--model',
+      'recorded-chat-panel-builder',
+    );
+    expect(failed.code).toBe(1);
+    expect(failed.err).toContain('never do that yourself');
+    exampleGit(dir, ['remote', 'set-url', 'origin', origin]);
     expect(
       await ok(
         tools6(
@@ -1480,6 +1534,14 @@ describe('Phase 6: the chat panel in the existing frontend', () => {
     });
     // One branch on the remote, holding the panel; nothing else changed there.
     expect(exampleGit(origin, ['branch', '--list'])).toBe('kit/chat-panel-1.1');
+    expect(exampleGit(origin, ['tag', '--list'])).toBe('');
+    expect(
+      exampleGit(origin, [
+        'rev-list',
+        '--count',
+        `${pr.base_commit}..kit/chat-panel-1.1`,
+      ]),
+    ).toBe('1');
     expect(
       exampleGit(origin, ['log', '-1', '--format=%s', 'kit/chat-panel-1.1']),
     ).toBe('Add the chat panel (graph-rag kit, Phase 6)');

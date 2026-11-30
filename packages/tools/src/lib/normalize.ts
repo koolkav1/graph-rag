@@ -82,6 +82,14 @@ const V4_PREFIX_RENAMES: [string, string][] = [
 ];
 const V4_REMOVED = /^(bg|text|border|divide|ring|placeholder)-opacity-/;
 
+/** An own property only: class names such as "constructor" are not keys. */
+const own = <T>(o: Record<string, T>, k: string): T | undefined =>
+  Object.hasOwn(o, k) ? o[k] : undefined;
+
+/** A CSS colour function or hex literal (hexColor reads only hex and rgb). */
+const COLOR_LITERAL =
+  /^(#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(.*\))$/i;
+
 const COLOR_PREFIXES = [
   'ring-offset',
   'border-x',
@@ -250,6 +258,8 @@ function splitAlpha(rest: string): [string, string] {
 interface Lookups {
   light: Map<string, Token>;
   dark: Map<string, Token>;
+  /** Colours that stay the same in dark mode, for a dark: class. */
+  constant: Map<string, Token>;
   font: Map<string, Token>;
   radius: Map<string, Token>;
   spacing: Map<string, Token>;
@@ -261,6 +271,7 @@ function lookups(tokens: Token[]): Lookups {
   const l: Lookups = {
     light: new Map(),
     dark: new Map(),
+    constant: new Map(),
     font: new Map(),
     radius: new Map(),
     spacing: new Map(),
@@ -276,6 +287,8 @@ function lookups(tokens: Token[]): Lookups {
     if (t.category === 'color') {
       put(l.light, hexColor(t.value), t);
       put(l.dark, t.dark ? hexColor(t.dark) : null, t);
+      if (!t.dark || hexColor(t.dark) === hexColor(t.value))
+        put(l.constant, hexColor(t.value), t);
     }
     if (t.category === 'font') put(l.font, firstFamily(t.value), t);
     if (t.category === 'radius') put(l.radius, lengthPx(t.value), t);
@@ -302,15 +315,25 @@ const unmapped = (ctx: Ctx, what: string, value: string) => {
 /** A class's colour reference, resolved to a value, or null when it is not a colour. */
 function colorValue(ctx: Ctx, rest: string): string | null {
   if (rest.startsWith('[') && rest.endsWith(']')) {
-    const inner = rest.slice(1, -1).replace(/_/g, ' ');
-    return hexColor(inner) ? inner : null;
+    const inner = rest
+      .slice(1, -1)
+      .replace(/_/g, ' ')
+      .replace(/^color:/, '');
+    return COLOR_LITERAL.test(inner.trim()) ? inner : null;
   }
   return ctx.src.colors.get(rest) ?? ctx.palette.get(rest) ?? null;
 }
 
 type Mapped =
   | { kind: 'keep' }
-  | { kind: 'to'; cls: string; token?: Token; key?: string; dark?: boolean };
+  | {
+      kind: 'to';
+      cls: string;
+      token?: Token;
+      key?: string;
+      dark?: boolean;
+      alpha?: string;
+    };
 
 function mapUtility(ctx: Ctx, variants: string[], utility: string): Mapped {
   const lead = utility.match(/^(!?)(-?)(.*?)(!?)$/)!;
@@ -328,8 +351,9 @@ function mapUtility(ctx: Ctx, variants: string[], utility: string): Mapped {
     );
     return { kind: 'keep' };
   }
-  if (V4_RENAMES[body] && !body.startsWith('rounded'))
-    return { kind: 'to', cls: wrap(V4_RENAMES[body]) };
+  const renamed = own(V4_RENAMES, body);
+  if (renamed && !body.startsWith('rounded'))
+    return { kind: 'to', cls: wrap(renamed) };
   for (const [from, to] of V4_PREFIX_RENAMES)
     if (body === from || body.startsWith(`${from}-`))
       return { kind: 'to', cls: wrap(to + body.slice(from.length)) };
@@ -338,13 +362,21 @@ function mapUtility(ctx: Ctx, variants: string[], utility: string): Mapped {
   for (const p of COLOR_PREFIXES) {
     if (!body.startsWith(`${p}-`)) continue;
     const [rest, alpha] = splitAlpha(body.slice(p.length + 1));
-    if (ctx.look.names.get('color')?.has(rest)) return { kind: 'keep' };
+    // A class is mapped by the value the design gave it; a token's name
+    // alone is kept only when the design defines no value of its own.
     const value = colorValue(ctx, rest);
-    if (value == null) break;
+    if (value == null) {
+      if (ctx.look.names.get('color')?.has(rest)) return { kind: 'keep' };
+      break;
+    }
     const hex = hexColor(value);
-    const token =
-      (isDark && hex ? ctx.look.dark.get(hex) : undefined) ??
-      (hex ? ctx.look.light.get(hex) : undefined);
+    // A dark: class needs a token with that dark value, or one that does
+    // not change in dark mode; a light-only match would switch with the theme.
+    const token = !hex
+      ? undefined
+      : isDark
+        ? (ctx.look.dark.get(hex) ?? ctx.look.constant.get(hex))
+        : ctx.look.light.get(hex);
     if (!token) {
       unmapped(
         ctx,
@@ -359,6 +391,7 @@ function mapUtility(ctx: Ctx, variants: string[], utility: string): Mapped {
       token,
       key: [...key, p].join(':'),
       dark: isDark && hex ? ctx.look.dark.get(hex) === token : false,
+      alpha,
     };
   }
 
@@ -387,18 +420,28 @@ function mapUtility(ctx: Ctx, variants: string[], utility: string): Mapped {
   if (radius) {
     const side = radius[1] ?? '';
     const name = radius[2] ?? 'DEFAULT';
-    if (ctx.look.names.get('radius')?.has(name)) return { kind: 'keep' };
+    const radiusNames = ctx.look.names.get('radius');
     const fromConfig = ctx.src.radius.get(name);
     const arbitrary = name.startsWith('[') ? name.slice(1, -1) : undefined;
-    const value = fromConfig ?? arbitrary ?? V3_RADIUS[name];
-    if (value === undefined) return { kind: 'keep' };
+    // Stitch writes Tailwind v3, so a bare rounded-lg means v3's 0.5rem.
+    const value = fromConfig ?? arbitrary ?? own(V3_RADIUS, name);
+    if (value === undefined) return { kind: 'keep' }; // a token's own name, or not a radius
     const token = ctx.look.radius.get(lengthPx(value) ?? value);
     if (token) return { kind: 'to', cls: wrap(`rounded${side}-${token.name}`) };
-    if (fromConfig !== undefined || arbitrary !== undefined) {
+    const v4 = own(
+      V4_RENAMES,
+      `rounded${name === 'DEFAULT' ? '' : `-${name}`}`,
+    );
+    const v4Name = (v4 ?? `rounded-${name}`).replace(/^rounded-?/, '');
+    if (
+      fromConfig !== undefined ||
+      arbitrary !== undefined ||
+      radiusNames?.has(v4Name || 'DEFAULT')
+    ) {
+      // A theme value no token holds, or a v3 name the theme gives another size.
       unmapped(ctx, `corner radius ${name}`, value);
       return { kind: 'keep' };
     }
-    const v4 = V4_RENAMES[`rounded${name === 'DEFAULT' ? '' : `-${name}`}`];
     if (v4)
       return {
         kind: 'to',
@@ -454,14 +497,18 @@ function mapClassList(ctx: Ctx, list: string): string {
   const base = new Map<string, string>();
   for (const { m } of mapped)
     if (m.kind === 'to' && m.token && m.key && !m.dark)
-      base.set(m.key, m.token.cssVar);
+      base.set(m.key, `${m.token.cssVar}${m.alpha ?? ''}`);
   const out: string[] = [];
   for (const { cls, m } of mapped) {
     if (m.kind === 'keep') {
       out.push(cls);
       continue;
     }
-    if (m.dark && m.key && base.get(m.key) === m.token?.cssVar) {
+    if (
+      m.dark &&
+      m.key &&
+      base.get(m.key) === `${m.token?.cssVar}${m.alpha ?? ''}`
+    ) {
       ctx.report.dropped.push(cls);
       continue;
     }
@@ -475,17 +522,81 @@ function mapClassList(ctx: Ctx, list: string): string {
   return out.join(' ');
 }
 
-/** Colour literals in inline styles and <style> blocks become token variables. */
+/** Property values in which a bare word is a named colour. */
+const COLOR_PROPERTY =
+  /^(color|background(-color)?|border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-color)?|outline(-color)?|fill|stroke|caret-color|accent-color|text-decoration(-color)?|column-rule(-color)?)$/i;
+const NOT_A_COLOR = new Set([
+  'transparent',
+  'currentcolor',
+  'inherit',
+  'initial',
+  'unset',
+  'revert',
+  'none',
+  'auto',
+  'solid',
+  'dashed',
+  'dotted',
+  'double',
+  'hidden',
+  'thin',
+  'medium',
+  'thick',
+  'no-repeat',
+  'repeat',
+  'center',
+  'cover',
+  'contain',
+]);
+
+/** One CSS value's colours become token variables; anything else is left alone. */
+function mapCssValue(
+  ctx: Ctx,
+  value: string,
+  where: string,
+  property = '',
+): string {
+  // A value that is one bare word, in a colour property, is a named colour.
+  const word = value.trim().toLowerCase();
+  if (
+    /^[a-z]+$/.test(word) &&
+    COLOR_PROPERTY.test(property) &&
+    !NOT_A_COLOR.has(word)
+  ) {
+    unmapped(ctx, `colour in ${where}`, word);
+    return value;
+  }
+  return value.replace(
+    /url\([^)]*\)|var\([^)]*\)|&#x?[0-9a-f]+;?|#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/gi,
+    (literal) => {
+      if (/^(url\(|var\(|&)/i.test(literal)) return literal;
+      const hex = hexColor(literal);
+      const token = hex ? ctx.look.light.get(hex) : undefined;
+      if (!token) {
+        unmapped(ctx, `colour in ${where}`, literal);
+        return literal;
+      }
+      return `var(${token.cssVar})`;
+    },
+  );
+}
+
+/**
+ * Colours in inline styles and <style> blocks become token variables. Only
+ * declaration values are read, so selectors such as #fade are not colours;
+ * `@apply` lists are mapped like class lists.
+ */
 function mapCss(ctx: Ctx, css: string, where: string): string {
-  return css.replace(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g, (literal) => {
-    const hex = hexColor(literal);
-    const token = hex ? ctx.look.light.get(hex) : undefined;
-    if (!token) {
-      unmapped(ctx, `colour in ${where}`, literal);
-      return literal;
-    }
-    return `var(${token.cssVar})`;
-  });
+  return css
+    .replace(
+      /@apply\s+([^;{}]+)/g,
+      (_, list: string) => `@apply ${mapClassList(ctx, list.trim())}`,
+    )
+    .replace(
+      /([\w-]+)(\s*:\s*)([^;{}]+)(?=[;}]|$)/g,
+      (_, prop: string, colon: string, value: string) =>
+        `${prop}${colon}${mapCssValue(ctx, value, where, prop)}`,
+    );
 }
 
 export interface NormalizeInput {
@@ -558,6 +669,11 @@ export function normalizeHtml(input: NormalizeInput): {
       `${pre}${q}${mapCss(ctx, css, 'a style attribute')}${q}`,
   );
   html = html.replace(
+    /(\s(?:fill|stroke|stop-color|bgcolor|color)\s*=\s*)(["'])([^"']*)\2/gi,
+    (_, pre: string, q: string, value: string) =>
+      `${pre}${q}${mapCssValue(ctx, value, 'an attribute', 'color')}${q}`,
+  );
+  html = html.replace(
     /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi,
     (_, open: string, css: string, close: string) =>
       `${open}${mapCss(ctx, css, 'a <style> block')}${close}`,
@@ -626,10 +742,10 @@ export function provisionalTokens(htmls: string[]): Record<string, unknown> {
         for (const p of COLOR_PREFIXES) {
           if (!utility.startsWith(`${p}-`)) continue;
           const [rest] = splitAlpha(utility.slice(p.length + 1));
-          const arbitrary =
-            rest.startsWith('[') && hexColor(rest.slice(1, -1))
-              ? hexColor(rest.slice(1, -1))
-              : null;
+          const inner = rest.startsWith('[')
+            ? rest.slice(1, -1).replace(/_/g, ' ')
+            : '';
+          const arbitrary = inner ? hexColor(inner) : null;
           const value =
             arbitrary ??
             (palette.has(rest) && !src.colors.has(rest)

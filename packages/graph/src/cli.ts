@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { parseArgs, parseEnv, type ParseArgsOptionsConfig } from 'node:util';
 import {
   type Changelog,
+  companyTokensPath,
   exists,
   loadableSnapshots,
   loadConfig,
@@ -533,6 +534,7 @@ const stitchCmd: Command = {
     try {
       const r = await runStitch(ctx.paths, api, {
         subject: str(ctx, 'subject') ?? 'chat',
+        companyTokens: companyTokensPath(ctx.paths, ctx.env),
         only: str(ctx, 'screens')
           ?.split(',')
           .map((x) => x.trim())
@@ -547,9 +549,9 @@ const stitchCmd: Command = {
         log: ctx.err,
       });
       ctx.out(
-        `stitch: ${r.done.length} generated, ${r.skipped.length} already done, ${r.failed.length} failed${r.failed.length ? ` (${r.failed.join(', ')})` : ''}`,
+        `stitch: ${r.done.length} generated, ${r.skipped.length} already done or exported, ${r.failed.length} failed${r.failed.length ? ` (${r.failed.join(', ')})` : ''}${r.stopped ? `; stopped: ${r.stopped}` : ''}`,
       );
-      return r.failed.length ? 1 : 0;
+      return r.failed.length || r.stopped ? 1 : 0;
     } finally {
       if (!ctx.deps.stitch) await api.close();
     }
