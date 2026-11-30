@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/gap-signals.schema.json",
+  "title": "roadmap/signals.json",
+  "description": "Phase 5 gap signals, computed from the graph by kit-graph gaps. Tool-written: never edit. The gap-analyst role reads it and proposes roadmap items that cite its signals.",
+  "type": "object",
+  "$defs": {
+    "label": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "endpoint": {
+      "type": "string",
+      "pattern": "^EP-[0-9]{4,}$"
+    },
+    "scenario": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+\\.[0-9a-f]{4,6}$"
+    },
+    "strings": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "nullableString": {
+      "type": ["string", "null"]
+    },
+    "footprint": {
+      "type": "object",
+      "properties": {
+        "endpoints": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "symbols": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "db_objects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "components": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "screens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scenarios": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "endpoints",
+        "symbols",
+        "db_objects",
+        "components",
+        "screens",
+        "files",
+        "scenarios"
+      ]
+    }
+  },
+  "properties": {
+    "snapshot": {
+      "$ref": "#/$defs/label"
+    },
+    "graph": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "match_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "duplicate_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "traffic": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["source", "from", "to"]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["match_score", "duplicate_score", "traffic"]
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/$defs/capability"
+          },
+          "name": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "area": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "endpoints": {
+            "$ref": "#/$defs/strings"
+          },
+          "scenarios": {
+            "$ref": "#/$defs/strings"
+          },
+          "roles": {
+            "$ref": "#/$defs/strings"
+          },
+          "requesters": {
+            "$ref": "#/$defs/strings"
+          },
+          "clients": {
+            "$ref": "#/$defs/strings"
+          },
+          "footprint": {
+            "$ref": "#/$defs/footprint"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "name",
+          "area",
+          "endpoints",
+          "scenarios",
+          "roles",
+          "requesters",
+          "clients",
+          "footprint"
+        ]
+      }
+    },
+    "tickets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "status": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "resolution": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "client": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "summary": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "ask": {
+            "enum": ["done", "declined", "parked", "works_as_designed", null]
+          },
+          "capabilities": {
+            "$ref": "#/$defs/strings"
+          },
+          "via": {
+            "enum": ["code", "triage", "nearest", null]
+          },
+          "score": {
+            "type": ["number", "null"]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "status",
+          "resolution",
+          "client",
+          "summary",
+          "ask",
+          "capabilities",
+          "via",
+          "score"
+        ]
+      }
+    },
+    "scenarios": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "capability": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "endpoint_id": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "status": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["title", "capability", "endpoint_id", "status", "steps"]
+      }
+    },
+    "endpoints": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "entry_class": {
+            "type": "string"
+          },
+          "capability": {
+            "$ref": "#/$defs/nullableString"
+          },
+          "frontend": {
+            "enum": ["component", "service", "none"]
+          },
+          "screens": {
+            "$ref": "#/$defs/strings"
+          },
+          "requests": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "call",
+          "entry_class",
+          "capability",
+          "frontend",
+          "screens",
+          "requests"
+        ]
+      }
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z_]+:.+$"
+          },
+          "kind": {
+            "enum": [
+              "repeated_ask",
+              "declined",
+              "parked",
+              "asymmetry",
+              "single_client",
+              "orphan",
+              "duplicate"
+            ]
+          },
+          "capability": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/capability"
+              }
+            ]
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tickets": {
+            "$ref": "#/$defs/strings"
+          },
+          "clients": {
+            "$ref": "#/$defs/strings"
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/scenario"
+            },
+            "uniqueItems": true
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/endpoint"
+            },
+            "uniqueItems": true
+          },
+          "resource": {
+            "type": "string"
+          },
+          "ops_present": {
+            "$ref": "#/$defs/strings"
+          },
+          "ops_missing": {
+            "$ref": "#/$defs/strings"
+          },
+          "also_reported_by": {
+            "$ref": "#/$defs/strings"
+          },
+          "similarity": {
+            "type": "number"
+          },
+          "nearest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scenario": {
+                  "$ref": "#/$defs/scenario"
+                },
+                "capability": {
+                  "$ref": "#/$defs/nullableString"
+                },
+                "score": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["scenario", "capability", "score"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "capability",
+          "why",
+          "tickets",
+          "clients",
+          "scenarios",
+          "endpoints"
+        ]
+      }
+    },
+    "kept": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "$ref": "#/$defs/endpoint"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["endpoint_id", "reason"]
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "traffic": {
+          "type": ["string", "null"]
+        },
+        "triage": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["traffic", "triage"]
+    },
+    "unmatched_traffic": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "verb": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": ["requests"],
+        "description": "Name the endpoint by endpoint_id, or by verb and route; kit-graph gaps fails on an entry with neither."
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "snapshot",
+    "graph",
+    "settings",
+    "capabilities",
+    "tickets",
+    "scenarios",
+    "endpoints",
+    "signals",
+    "kept",
+    "inputs",
+    "unmatched_traffic",
+    "notes"
+  ]
+}

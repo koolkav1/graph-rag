@@ -25,6 +25,7 @@ import {
   loadVerify,
 } from '../lib/snapshot.js';
 import { loadChanges } from '../lib/phase2.js';
+import { checkRoadmapPr, type DeciderRules } from '../lib/roadmap.js';
 import {
   deltaContext,
   deltaProblems,
@@ -78,6 +79,10 @@ export function schemaFor(
     [/^triage\/eval\/report\.json$/, 'triage-eval-report'],
     [/^triage\/eval\/context\/[^/]+\.json$/, 'triage-context'],
     [/^triage\/eval\/judgements\/[^/]+\.json$/, 'triage-judgement'],
+    [/^roadmap\/signals\.json$/, 'gap-signals'],
+    [/^roadmap\/proposals\.json$/, 'roadmap-proposals'],
+    [/^roadmap\/roadmap\.json$/, 'roadmap'],
+    [/^inputs\/traffic\.json$/, 'traffic'],
   ];
   for (const [re, schema, yaml] of rules)
     if (re.test(path)) return { schema, yaml: !!yaml };
@@ -517,7 +522,11 @@ export const checkCoverageCommand: Command = {
 // ---------------------------------------------------------------------------
 
 /** Rules about what a pull request may change, judged against the base branch. */
-export function checkPr(root: string, base: string): string[] {
+export function checkPr(
+  root: string,
+  base: string,
+  rules: DeciderRules = {},
+): string[] {
   const problems: string[] = [];
   const changed = git(root, ['diff', '--name-only', `${base}...HEAD`])
     .split('\n')
@@ -606,19 +615,43 @@ export function checkPr(root: string, base: string): string[] {
       }
     }
   }
+
+  // 4. Roadmap decisions are a person's, set in a pull request of their own.
+  problems.push(...checkRoadmapPr(root, base, changed, rules));
   return problems;
+}
+
+/** Who may set roadmap decisions: the pull request's author (--author) and ROADMAP_DECIDERS. */
+export function deciderRules(ctx: {
+  opts: Record<string, unknown>;
+  env: NodeJS.ProcessEnv;
+}): DeciderRules {
+  const author =
+    typeof ctx.opts.author === 'string' && ctx.opts.author.trim()
+      ? ctx.opts.author.trim()
+      : undefined;
+  const deciders = (ctx.env.ROADMAP_DECIDERS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return { author, deciders };
 }
 
 export const checkPrCommand: Command = {
   name: 'check-pr',
   summary:
-    'Pull request rules: ids append-only, rendered files only with data, frozen inventories',
-  usage: '--base <ref>',
-  options: { base: { type: 'string' } },
+    'Pull request rules: ids append-only, rendered files only with data, frozen inventories, roadmap decisions only in a pull request of their own',
+  usage:
+    '--base <ref> [--author <login>]   env: ROADMAP_DECIDERS (comma-separated logins allowed to set roadmap decisions)',
+  options: { base: { type: 'string' }, author: { type: 'string' } },
   run(ctx) {
     const base = required(ctx, 'base');
     if (!git(ctx.paths.root, ['rev-parse', '--verify', base]).trim())
       throw new UserError(`unknown base ${base}`);
-    return report(ctx, 'check-pr', checkPr(ctx.paths.root, base));
+    return report(
+      ctx,
+      'check-pr',
+      checkPr(ctx.paths.root, base, deciderRules(ctx)),
+    );
   },
 };

@@ -1,5 +1,5 @@
-// kit-graph: Phase 3 (load the graph) and Phase 4 (serve it over MCP, triage,
-// and evaluate triage against Jira history). Bundled into one file with no
+// kit-graph: Phase 3 (load the graph), Phase 4 (serve it over MCP, triage,
+// and evaluate triage against Jira history) and Phase 5 (gap signals). Bundled into one file with no
 // dependencies to install; bootstrap copies it to tools/kit/kit-graph.mjs.
 
 import { readFileSync } from 'node:fs';
@@ -25,6 +25,7 @@ import {
 } from './auth.js';
 import type { EmbedText } from './build.js';
 import { evalContexts, evalJudge, evalPlan, evalScore } from './eval.js';
+import { writeGaps } from './gaps.js';
 import { loadJudgeSkill } from './judge.js';
 import { loadGraph } from './load.js';
 import { Neo4jStore, neo4jSettingsFromEnv } from './neo4j-store.js';
@@ -451,6 +452,52 @@ const evalScoreCmd: Command = {
   },
 };
 
+function score(ctx: Ctx, opt: string, env: string): number | undefined {
+  const raw = str(ctx, opt) ?? ctx.env[env];
+  if (raw == null || raw === '') return undefined;
+  const n = Number(raw);
+  if (!(n >= 0 && n <= 1))
+    throw new UserError(`--${opt} (or ${env}) must be a number from 0 to 1`);
+  return n;
+}
+
+const gaps: Command = {
+  name: 'gaps',
+  summary:
+    'Phase 5: compute the gap signals from the graph (repeated asks, declined and parked tickets, asymmetry, single-client capabilities, orphans, duplicates): roadmap/signals.json',
+  usage:
+    '[--snapshot <label>] [--match-score 0.75] [--duplicate-score 0.92]   env: GRAPH_STORE, NEO4J_*, GAP_MATCH_SCORE, GAP_DUPLICATE_SCORE',
+  options: {
+    snapshot: { type: 'string' },
+    'match-score': { type: 'string' },
+    'duplicate-score': { type: 'string' },
+  },
+  async run(ctx) {
+    const signals = await withStore(ctx, (s) =>
+      writeGaps(s, ctx.paths, {
+        snapshot: str(ctx, 'snapshot'),
+        matchScore: score(ctx, 'match-score', 'GAP_MATCH_SCORE'),
+        duplicateScore: score(ctx, 'duplicate-score', 'GAP_DUPLICATE_SCORE'),
+      }),
+    );
+    const counts = new Map<string, number>();
+    for (const x of signals.signals)
+      counts.set(x.kind, (counts.get(x.kind) ?? 0) + 1);
+    ctx.out(
+      `gaps: ${signals.signals.length} signals at ${signals.snapshot}` +
+        (counts.size
+          ? ` (${[...counts].map(([k, n]) => `${n} ${k.replace('_', ' ')}`).join(', ')})`
+          : '') +
+        `; ${signals.kept.length} endpoints kept off the retire list`,
+    );
+    if (!signals.settings.traffic)
+      ctx.err(
+        'warning: no inputs/traffic.json; orphans say their traffic was not checked',
+      );
+    return 0;
+  },
+};
+
 export const COMMANDS: Command[] = [
   ping,
   load,
@@ -460,6 +507,7 @@ export const COMMANDS: Command[] = [
   evalContextCmd,
   evalJudgeCmd,
   evalScoreCmd,
+  gaps,
 ];
 
 function help(): string {

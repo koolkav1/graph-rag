@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/roadmap-proposals.schema.json",
+  "title": "roadmap/proposals.json",
+  "description": "Roadmap items the gap-analyst role proposes from roadmap/signals.json. Every item cites signals, and only evidence those signals hold, with quotes that kit-tools check-roadmap finds in Jira and in the scenarios. Every signal is either cited or listed in not_proposed.",
+  "type": "object",
+  "$defs": {
+    "item": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Stable name of the item; reuse the key of an item in roadmap/roadmap.json when proposing the same thing again."
+        },
+        "type": { "enum": ["build", "generalise", "merge", "retire"] },
+        "title": { "type": "string", "minLength": 1 },
+        "capability": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+            }
+          ]
+        },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "rationale": { "type": "string", "minLength": 1 },
+        "size": { "enum": ["S", "M", "L", "XL"] },
+        "size_reason": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "type",
+        "title",
+        "capability",
+        "evidence",
+        "rationale",
+        "size",
+        "size_reason"
+      ]
+    },
+    "ids": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "signals": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "tickets": { "$ref": "#/$defs/ids" },
+        "clients": { "$ref": "#/$defs/ids" },
+        "scenarios": { "$ref": "#/$defs/ids" },
+        "endpoints": { "$ref": "#/$defs/ids" },
+        "quotes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": { "type": "string", "minLength": 1 },
+              "quote": { "type": "string", "minLength": 4 }
+            },
+            "additionalProperties": false,
+            "required": ["source", "quote"]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "signals",
+        "tickets",
+        "clients",
+        "scenarios",
+        "endpoints",
+        "quotes"
+      ]
+    }
+  },
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "not_proposed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "signal": { "type": "string", "minLength": 1 },
+          "why": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false,
+        "required": ["signal", "why"]
+      }
+    },
+    "model": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "items", "not_proposed", "model"]
+}

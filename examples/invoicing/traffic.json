@@ -1,0 +1,10 @@
+{
+  "source": "API gateway access logs (invented)",
+  "from": "2026-03-01",
+  "to": "2026-03-31",
+  "endpoints": [
+    { "verb": "GET", "route": "/api/invoices/{invoiceId}", "requests": 412 },
+    { "endpoint_id": "EP-0002", "requests": 57 },
+    { "verb": "GET", "route": "/health", "requests": 8928 }
+  ]
+}

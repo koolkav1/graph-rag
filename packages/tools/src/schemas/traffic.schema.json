@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/traffic.schema.json",
+  "title": "inputs/traffic.json",
+  "description": "Requests per endpoint over a window, exported by a person from access logs or an API gateway. Optional: without it, Phase 5 orphans say their traffic was not checked. An endpoint is named by its id, or by verb and route as the logs show them (parameter names are ignored).",
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "from": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "to": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "verb": {
+            "type": "string",
+            "minLength": 1
+          },
+          "route": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": ["requests"],
+        "description": "Name the endpoint by endpoint_id, or by verb and route; kit-graph gaps fails on an entry with neither."
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["source", "from", "to", "endpoints"]
+}

@@ -98,4 +98,22 @@ export class Paths {
   changelogData(label: string) {
     return join(this.snapshotDir(label), 'changelog.json');
   }
+
+  // Phase 5
+  get roadmapDir() {
+    return join(this.root, 'roadmap');
+  }
+  get gapSignals() {
+    return join(this.roadmapDir, 'signals.json');
+  }
+  get roadmapProposals() {
+    return join(this.roadmapDir, 'proposals.json');
+  }
+  get roadmap() {
+    return join(this.roadmapDir, 'roadmap.json');
+  }
+  /** Optional requests per endpoint, exported from logs by a person. */
+  get traffic() {
+    return join(this.root, 'inputs', 'traffic.json');
+  }
 }

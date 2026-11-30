@@ -584,3 +584,206 @@ export interface TriageEvalReport {
   missing: { ticket: string; reason: string }[];
   unmeasured: TriageOutcome[];
 }
+
+// ---------------------------------------------------------------------------
+// Phase 5
+// ---------------------------------------------------------------------------
+
+/** Requests per endpoint over a window, from access logs a person exports. Optional. */
+export interface Traffic {
+  source: string;
+  from: string;
+  to: string;
+  endpoints: {
+    endpoint_id?: string;
+    verb?: string;
+    route?: string;
+    requests: number;
+  }[];
+}
+
+export type SignalKind =
+  | 'repeated_ask'
+  | 'declined'
+  | 'parked'
+  | 'asymmetry'
+  | 'single_client'
+  | 'orphan'
+  | 'duplicate';
+
+export const SIGNAL_KINDS: SignalKind[] = [
+  'repeated_ask',
+  'declined',
+  'parked',
+  'asymmetry',
+  'single_client',
+  'orphan',
+  'duplicate',
+];
+
+export interface Footprint {
+  endpoints: number;
+  symbols: number;
+  db_objects: number;
+  components: number;
+  screens: number;
+  files: number;
+  scenarios: number;
+}
+
+/** What became of a ticket that asks for something. */
+export type AskState = 'done' | 'declined' | 'parked' | 'works_as_designed';
+
+export interface GapSignal {
+  id: string;
+  kind: SignalKind;
+  capability: string | null;
+  why: string;
+  tickets: string[];
+  clients: string[];
+  scenarios: string[];
+  endpoints: string[];
+  /** asymmetry: the resource and its operations. */
+  resource?: string;
+  ops_present?: string[];
+  ops_missing?: string[];
+  /** single_client: clients whose other tickets land on the capability. */
+  also_reported_by?: string[];
+  /** duplicate: the vector score of the pair. */
+  similarity?: number;
+  /** declined, parked: the closest scenarios, none close enough to match. */
+  nearest?: { scenario: string; capability: string | null; score: number }[];
+}
+
+export interface GapSignals {
+  snapshot: string;
+  /** graph/loaded.json units when the signals were computed. */
+  graph: Record<string, string>;
+  /** Hashes of the other inputs: inputs/traffic.json and triage/. */
+  inputs: { traffic: string | null; triage: string | null };
+  settings: {
+    match_score: number;
+    duplicate_score: number;
+    traffic: { source: string; from: string; to: string } | null;
+  };
+  capabilities: {
+    key: string;
+    name: string | null;
+    area: string | null;
+    endpoints: string[];
+    scenarios: string[];
+    roles: string[];
+    requesters: string[];
+    clients: string[];
+    footprint: Footprint;
+  }[];
+  tickets: Record<
+    string,
+    {
+      type: string | null;
+      status: string | null;
+      resolution: string | null;
+      client: string | null;
+      summary: string | null;
+      ask: AskState | null;
+      capabilities: string[];
+      via: 'code' | 'triage' | 'nearest' | null;
+      /** via nearest: the vector score of the scenario it was placed by. */
+      score: number | null;
+    }
+  >;
+  scenarios: Record<
+    string,
+    {
+      title: string;
+      capability: string | null;
+      endpoint_id: string | null;
+      status: string | null;
+      steps: string[];
+    }
+  >;
+  endpoints: Record<
+    string,
+    {
+      call: string;
+      entry_class: string;
+      capability: string | null;
+      frontend: 'component' | 'service' | 'none';
+      screens: string[];
+      requests: number | null;
+    }
+  >;
+  signals: GapSignal[];
+  /** Endpoints never offered for retirement, and why. */
+  kept: { endpoint_id: string; reason: string }[];
+  /** Traffic entries that fit no endpoint of the snapshot. */
+  unmatched_traffic: Traffic['endpoints'];
+  /** What the signals could not judge, for the person reading them. */
+  notes: string[];
+}
+
+export type RoadmapType = 'build' | 'generalise' | 'merge' | 'retire';
+export type RoadmapSize = 'S' | 'M' | 'L' | 'XL';
+export type Verdict = 'pending' | 'accept' | 'reject' | 'defer';
+
+export interface RoadmapEvidence {
+  signals: string[];
+  tickets: string[];
+  clients: string[];
+  scenarios: string[];
+  endpoints: string[];
+  /** source: a ticket key or a scenario id cited above. */
+  quotes: { source: string; quote: string }[];
+}
+
+export interface RoadmapProposal {
+  key: string;
+  type: RoadmapType;
+  title: string;
+  capability: string | null;
+  evidence: RoadmapEvidence;
+  rationale: string;
+  size: RoadmapSize;
+  size_reason: string;
+}
+
+export interface RoadmapProposals {
+  snapshot: string;
+  items: RoadmapProposal[];
+  not_proposed: { signal: string; why: string }[];
+  model: string;
+}
+
+export interface RoadmapDecision {
+  verdict: Verdict;
+  by: string | null;
+  date: string | null;
+  note: string | null;
+  /**
+   * The item's evidence_hash, copied by the person who decides: what they
+   * decided on. Null while pending. A decision on other evidence does not count.
+   */
+  evidence_hash: string | null;
+  /** A decision reset because the evidence changed after it was made. */
+  previous: {
+    verdict: Verdict;
+    by: string | null;
+    date: string | null;
+    note: string | null;
+  } | null;
+}
+
+export interface RoadmapItem extends RoadmapProposal {
+  id: string;
+  status: 'proposed' | 'withdrawn';
+  first_seen: string;
+  footprint: Footprint | null;
+  evidence_hash: string;
+  model: string;
+  decision: RoadmapDecision;
+}
+
+export interface Roadmap {
+  snapshot: string;
+  items: RoadmapItem[];
+}

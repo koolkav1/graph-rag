@@ -64,6 +64,7 @@ const PHASES = [
   'graph',
   'triage-eval',
   'serve',
+  'roadmap',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -213,9 +214,15 @@ export async function preflight(
     return findings;
   }
 
-  if (phase === 'graph' || phase === 'triage-eval' || phase === 'serve') {
+  if (
+    phase === 'graph' ||
+    phase === 'triage-eval' ||
+    phase === 'serve' ||
+    phase === 'roadmap'
+  ) {
     graphPreflight(ctx, config, phase, findings);
-    if (phase === 'triage-eval') checkModels(ctx.env, findings);
+    if (phase === 'triage-eval' || phase === 'roadmap')
+      checkModels(ctx.env, findings);
     return findings;
   }
 
@@ -328,11 +335,11 @@ export async function preflight(
   return findings;
 }
 
-/** Phases 3 and 4 read the capabilities repo and the graph store; the source repos are not needed. */
+/** Phases 3 to 5 read the capabilities repo and the graph store; the source repos are not needed. */
 function graphPreflight(
   ctx: Ctx,
   config: Config,
-  phase: 'graph' | 'triage-eval' | 'serve',
+  phase: 'graph' | 'triage-eval' | 'serve' | 'roadmap',
   findings: Finding[],
 ) {
   const env = ctx.env;
@@ -381,7 +388,32 @@ function graphPreflight(
               : 'not loaded; follow prompts/phase3-graph.md',
           },
     );
-    if (phase === 'triage-eval')
+    if (phase === 'roadmap') {
+      const report = join(ctx.paths.root, 'triage', 'eval', 'report.json');
+      findings.push(
+        exists(report)
+          ? {
+              level: 'ok',
+              check: 'triage evaluation',
+              detail: 'triage/eval/report.json',
+            }
+          : {
+              level: 'fail',
+              check: 'triage evaluation',
+              detail:
+                'triage/eval/report.json missing; follow prompts/phase4-triage-eval.md first (Phase 5 places asks by their triage)',
+            },
+        exists(ctx.paths.traffic)
+          ? { level: 'ok', check: 'traffic', detail: 'inputs/traffic.json' }
+          : {
+              level: 'warn',
+              check: 'traffic',
+              detail:
+                'inputs/traffic.json not found: orphan endpoints will say their traffic was not checked',
+            },
+      );
+    }
+    if (phase === 'triage-eval' || phase === 'roadmap')
       findings.push(
         exists(ctx.paths.issues)
           ? { level: 'ok', check: 'jira issues', detail: 'jira/issues.json' }
@@ -445,7 +477,7 @@ export const preflightCommand: Command = {
   summary:
     'Check everything a phase needs before it starts; fails with a named reason',
   usage:
-    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve [--snapshot <label>]',
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap [--snapshot <label>]',
   options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
   async run(ctx) {
     const phase = required(ctx, 'phase') as Phase;

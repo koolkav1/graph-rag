@@ -19,7 +19,9 @@ export default defineConfig(() => ({
     environment: 'node',
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],
-    testTimeout: 30_000,
+    // A real Neo4j (NEO4J_TEST_URI) can take well over 30s on its first
+    // load, while a freshly started server builds its indexes.
+    testTimeout: process.env.NEO4J_TEST_URI ? 120_000 : 30_000,
     // A real Neo4j (NEO4J_TEST_URI) is shared and cleared by each test file.
     fileParallelism: !process.env.NEO4J_TEST_URI,
     coverage: {

@@ -48,6 +48,11 @@ import {
 } from './commands/ledger.js';
 import { checkSkillsCommand, preflightCommand } from './commands/preflight.js';
 import {
+  checkRoadmapCommand,
+  roadmapCommand,
+  roadmapReportCommand,
+} from './commands/roadmap.js';
+import {
   batchReportCommand,
   checkRenderCommand,
   renderCommand,
@@ -118,6 +123,10 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     ],
   },
   {
+    group: 'Phase 5 (roadmap)',
+    commands: [roadmapCommand, roadmapReportCommand],
+  },
+  {
     group: 'Checks',
     commands: [
       validateCommand,
@@ -128,6 +137,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkCoverageCommand,
       checkMatchesCommand,
       checkDeltasCommand,
+      checkRoadmapCommand,
       checkPrCommand,
       ciCommand,
     ],

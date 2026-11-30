@@ -11,6 +11,7 @@ import config from '../schemas/config.schema.json' with { type: 'json' };
 import delta from '../schemas/delta.schema.json' with { type: 'json' };
 import deltaVerify from '../schemas/delta-verify.schema.json' with { type: 'json' };
 import evidence from '../schemas/evidence.schema.json' with { type: 'json' };
+import gapSignals from '../schemas/gap-signals.schema.json' with { type: 'json' };
 import graphLoaded from '../schemas/graph-loaded.schema.json' with { type: 'json' };
 import idsEndpoints from '../schemas/ids-endpoints.schema.json' with { type: 'json' };
 import idsScenarios from '../schemas/ids-scenarios.schema.json' with { type: 'json' };
@@ -20,11 +21,14 @@ import join from '../schemas/join.schema.json' with { type: 'json' };
 import ledger from '../schemas/ledger.schema.json' with { type: 'json' };
 import manifest from '../schemas/manifest.schema.json' with { type: 'json' };
 import matches from '../schemas/matches.schema.json' with { type: 'json' };
+import roadmap from '../schemas/roadmap.schema.json' with { type: 'json' };
+import roadmapProposals from '../schemas/roadmap-proposals.schema.json' with { type: 'json' };
 import pullRequests from '../schemas/pull-requests.schema.json' with { type: 'json' };
 import runConfig from '../schemas/run-config.schema.json' with { type: 'json' };
 import scenarios from '../schemas/scenarios.schema.json' with { type: 'json' };
 import taxonomy from '../schemas/taxonomy.schema.json' with { type: 'json' };
 import ticketLinks from '../schemas/ticket-links.schema.json' with { type: 'json' };
+import traffic from '../schemas/traffic.schema.json' with { type: 'json' };
 import triageContext from '../schemas/triage-context.schema.json' with { type: 'json' };
 import triageEvalPlan from '../schemas/triage-eval-plan.schema.json' with { type: 'json' };
 import triageEvalReport from '../schemas/triage-eval-report.schema.json' with { type: 'json' };
@@ -41,6 +45,7 @@ export const SCHEMAS = {
   delta,
   'delta-verify': deltaVerify,
   evidence,
+  'gap-signals': gapSignals,
   'graph-loaded': graphLoaded,
   'ids-endpoints': idsEndpoints,
   'ids-scenarios': idsScenarios,
@@ -51,10 +56,13 @@ export const SCHEMAS = {
   manifest,
   matches,
   'pull-requests': pullRequests,
+  roadmap,
+  'roadmap-proposals': roadmapProposals,
   'run-config': runConfig,
   scenarios,
   taxonomy,
   'ticket-links': ticketLinks,
+  traffic,
   'triage-context': triageContext,
   'triage-eval-plan': triageEvalPlan,
   'triage-eval-report': triageEvalReport,

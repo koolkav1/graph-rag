@@ -1,0 +1,132 @@
+{
+  "snapshot": "1.1",
+  "items": [
+    {
+      "key": "month-end-locking",
+      "type": "build",
+      "title": "Allow locking only after month end",
+      "capability": "invoicing.locking",
+      "evidence": {
+        "signals": ["repeated_ask:invoicing.locking"],
+        "tickets": ["INV-12", "INV-16"],
+        "clients": ["Client A", "Client B"],
+        "scenarios": ["invoicing.locking.c23d"],
+        "endpoints": [],
+        "quotes": [
+          {
+            "source": "INV-12",
+            "quote": "I expected locking to be possible only after month end"
+          },
+          {
+            "source": "INV-16",
+            "quote": "only be able to lock an invoice after month end"
+          },
+          {
+            "source": "invoicing.locking.c23d",
+            "quote": "When the user locks an invoice by id"
+          }
+        ]
+      },
+      "rationale": "Two clients expect locking to wait for month end: Client B reported mid-month locking as a fault, and Client A asks for it again. The scenario locks by id at any time.",
+      "size": "S",
+      "size_reason": "invoicing.locking is one endpoint and three symbols; the change is a date check in the lock handler and a scenario for the rejected case."
+    },
+    {
+      "key": "invoice-export",
+      "type": "build",
+      "title": "Export the invoice list",
+      "capability": null,
+      "evidence": {
+        "signals": ["declined:INV-9", "parked:INV-15"],
+        "tickets": ["INV-9", "INV-15"],
+        "clients": ["Client A", "Client C"],
+        "scenarios": [],
+        "endpoints": [],
+        "quotes": [
+          { "source": "INV-9", "quote": "Export the invoice list as CSV" },
+          {
+            "source": "INV-15",
+            "quote": "the invoice list in a spreadsheet"
+          }
+        ]
+      },
+      "rationale": "Two clients asked for the invoice list as a file: Client C's request was declined and Client A's is parked. No scenario lists invoices at all.",
+      "size": "M",
+      "size_reason": "Nothing lists invoices yet: it needs a list endpoint and an export beside invoicing.invoices (one endpoint, three symbols, no screen)."
+    },
+    {
+      "key": "credit-note-history",
+      "type": "build",
+      "title": "Show the credit notes issued against an invoice",
+      "capability": "invoicing.credit-notes",
+      "evidence": {
+        "signals": [
+          "asymmetry:invoicing-backend:api/invoices/{}/credit-notes"
+        ],
+        "tickets": [],
+        "clients": [],
+        "scenarios": ["invoicing.credit-notes.b7cc"],
+        "endpoints": ["EP-0002"],
+        "quotes": [
+          {
+            "source": "invoicing.credit-notes.b7cc",
+            "quote": "Then the credit note is added to the invoice"
+          }
+        ]
+      },
+      "rationale": "Credit notes can be issued but never read back. Editing them is not proposed: an issued credit note is a financial record.",
+      "size": "S",
+      "size_reason": "invoicing.credit-notes is one endpoint, four symbols and one screen; a read endpoint and a list on that screen."
+    },
+    {
+      "key": "lock-endpoint",
+      "type": "retire",
+      "title": "Retire the unused lock endpoint",
+      "capability": "invoicing.locking",
+      "evidence": {
+        "signals": ["orphan:EP-0004"],
+        "tickets": [],
+        "clients": [],
+        "scenarios": ["invoicing.locking.c23d"],
+        "endpoints": ["EP-0004"],
+        "quotes": [
+          {
+            "source": "invoicing.locking.c23d",
+            "quote": "the invoice status is set to \"Locked\""
+          }
+        ]
+      },
+      "rationale": "No screen calls POST api/invoices/{id}/lock and no requests reached it in March. If month-end locking is accepted, the endpoint needs a screen instead; reject this item then.",
+      "size": "S",
+      "size_reason": "One endpoint and three symbols, with no screen to change."
+    },
+    {
+      "key": "locking-for-all-clients",
+      "type": "generalise",
+      "title": "Make invoice locking a setting any client can turn on",
+      "capability": "invoicing.locking",
+      "evidence": {
+        "signals": ["single_client:invoicing.locking"],
+        "tickets": ["INV-7", "INV-12"],
+        "clients": ["Client A", "Client B"],
+        "scenarios": ["invoicing.locking.c23d"],
+        "endpoints": ["EP-0004"],
+        "quotes": [
+          {
+            "source": "INV-7",
+            "quote": "Admins lock an invoice so it cannot change"
+          },
+          {
+            "source": "INV-12",
+            "quote": "I locked an invoice on the 12th"
+          }
+        ]
+      },
+      "rationale": "Only Client A asked for locking, but Client B uses it too. Make it a per-client setting with the month-end rule, rather than behaviour built for one client.",
+      "size": "M",
+      "size_reason": "One endpoint and three symbols, plus a client setting the capability does not have yet."
+    }
+  ],
+  "not_proposed": [],
+  "model": "recorded-fixture"
+}
