@@ -120,7 +120,7 @@ Schemas, checks, renderer, ID registry, ledger, sampler, Jira fetcher, git
 history miner, graph loader and MCP server are written once in this kit as
 tested Nx packages, and installed into each capabilities repo at a pinned
 version: `kit-tools` (packages/tools) and `kit-graph` (packages/graph: graph
-loader, MCP server, triage and its evaluation), each bundled into one file
+loader, MCP server, triage and its evaluation, gap signals), each bundled into one file
 with nothing to install. Agents never write the code that enforces their own
 gates.
 
@@ -146,7 +146,7 @@ scripts that any CI can call. Only a GitHub Actions workflow ships.
 
 **D17. Agent roles are portable skills.**
 Each role (backend explorer, frontend explorer, taxonomy, decipher, verifier,
-delta writer, delta verifier, ticket matcher) is a skill with its instructions,
+delta writer, delta verifier, ticket matcher, triage judge, gap analyst) is a skill with its instructions,
 output schema and self-check. Small per-harness wrapper files carry the model
 setting and point at the skill: `.cursor/agents/`, `.claude/agents/`,
 `.github/agents/*.agent.md`. "Subagent missing" falls back to "load the skill".
@@ -191,7 +191,7 @@ capabilities repo.
 
 Written by this kit (later steps): `preflight`, `git-history-mine`,
 `jira-fetch`, `commit-ticket-linker`, `capability-taxonomy`, the role skills
-(D17), `graph-load`, `triage-judge`, `design-brief`, `continue-flow`, `ngrx-signalstore`,
+(D17), `graph-load`, `triage-judge`, `gap-analyst`, `design-brief`, `continue-flow`, `ngrx-signalstore`,
 `tailwind-v4-tokens`, `astro-app` and one `frontend-rules-<framework>` per
 framework.
 
@@ -562,3 +562,57 @@ a model use recorded outputs, so the gates are tested without model calls.
     phases `graph`, `triage-eval` and `serve`. The example gained four bug
     reports (INV-11 to INV-14), hand labels and recorded judgements, so every
     outcome is measured end to end.
+- 2026-11-30, Phase 5 (build step 5a):
+  - **Signals by script, judgement by a role.** `kit-graph gaps` computes the
+    plan's signals from the graph, written once above `GraphStore`, into
+    `roadmap/signals.json`. The `gap-analyst` role (reader tier) groups asks,
+    names, types and sizes items into `roadmap/proposals.json`, citing its
+    signals and quoting tickets and scenarios. `kit-tools check-roadmap`
+    rejects evidence that none of an item's signals holds, quotes not found
+    in Jira or the scenario files, a type without a signal that supports it,
+    and any signal neither cited nor set aside with a reason.
+    `kit-tools roadmap` writes `roadmap/roadmap.json`. The checks live in
+    kit-tools so `ci` runs them; only the graph queries live in kit-graph.
+  - **How each signal is read.** Asks are feature tickets, plus reports
+    judged works as designed. An ask is placed in a capability by a code link
+    from the changelog, else by its Phase 4 triage, else by its nearest
+    scenario at `GAP_MATCH_SCORE` (default 0.75). A repeated ask is two or
+    more clients with unmet asks in one capability. Declined and parked are
+    asks placed nowhere. Single-client means the code-linked asks come from
+    one client; other clients' tickets on the capability are listed as
+    `also_reported_by`. Duplicates are scenario versions in different
+    capabilities scoring `GAP_DUPLICATE_SCORE` (default 0.92) on their stored
+    embeddings; `GraphStore` gained `embedding(label, key)` for this.
+  - **Departures.** Asymmetry is read from verbs and routes per resource: a
+    POST with a request body creates, and a resource with no list, read or
+    update is flagged. "Export or bulk" actions are not inferred. There is
+    no role-asymmetry signal, because the graph knows only each endpoint's
+    auth and cannot tell which roles are "similar"; roles are listed per
+    capability as context. Traffic comes from an optional `inputs/traffic.json`
+    that a person exports, not from log access. Without it, orphans say
+    their traffic was not checked. Baseline capabilities have no code-linked
+    tickets (Phase 1 links none), so single-client signals start from the
+    first walked snapshot.
+  - **Nothing in use is retired.** Only `ui` endpoints can be orphans.
+    Endpoints classed `public_api`, `partner_api`, `webhook`, `job`,
+    `message`, `health` or `unknown`, and endpoints with traffic, are listed
+    in `kept` with the reason. `check-roadmap` also refuses a retire item on
+    any of them, or on a single-client signal that other clients report
+    against.
+  - **Sign-off.** Each record holds a `decision` (pending, accept, reject or
+    defer, with `by` and `date`) bound to the item's evidence hash: type,
+    capability, size and cited ids, not wording. A new rule in `check-pr`
+    says a pull request that sets a decision changes nothing else under
+    `roadmap/`, and one that changes the roadmap cannot set a decision.
+    Items keep their ids, and an item no longer proposed is kept as
+    withdrawn. When the evidence changes, `kit-tools roadmap` puts the
+    decision back to pending and keeps the old one under `previous`.
+    `approvedRoadmap()` is the only way downstream phases read the roadmap:
+    accepted items, on current evidence.
+  - **Flow.** `status` names `phase5-roadmap` once the triage evaluation
+    exists, and again when the graph changes after the gap analysis. The
+    person is named while any retire or merge item is undecided; build and
+    generalise items are listed as pending. Preflight gained the phase
+    `roadmap`. The example gained two later tickets (INV-15, INV-16), a
+    traffic export and recorded proposals; it has no duplicate scenarios,
+    which unit tests cover instead.

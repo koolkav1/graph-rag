@@ -72,6 +72,8 @@ describe('bootstrap', () => {
       '.cursor/skills/decipher/SKILL.md',
       '.claude/skills/triage-judge/SKILL.md',
       '.claude/agents/triage-judge.md',
+      '.claude/agents/gap-analyst.md',
+      'prompts/phase5-roadmap.md',
       '.claude/agents/verifier.md',
       '.github/agents/backend-explorer.agent.md',
       'skills-lock.json',

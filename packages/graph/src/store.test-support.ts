@@ -197,6 +197,12 @@ export function storeContract(
       );
       expect(near).toHaveLength(1);
       expect(near[0].node.key).toBe('invoicing.locking.ab12#1');
+      // A stored vector reads back, so one node can search for its neighbours.
+      expect(await store.embedding('Ticket', 'INV-7')).toEqual(vec(0, 1, 0));
+      expect(
+        await store.embedding('ScenarioVersion', 'invoicing.locking.ab12#1'),
+      ).toEqual(vec(1, 0, 0));
+      expect(await store.embedding('Ticket', 'INV-404')).toBeNull();
       expect(near[0].score).toBeGreaterThan(0.9);
       expect(near[0].score).toBeLessThanOrEqual(1);
       const words = await store.fulltextSearch(

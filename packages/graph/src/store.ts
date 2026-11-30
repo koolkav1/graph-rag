@@ -56,6 +56,9 @@ export interface GraphStore {
     rows: { key: string; vector: number[] }[],
   ): Promise<void>;
 
+  /** A node's stored vector, or null when it has none (from any model). */
+  embedding(label: EmbeddedLabel, key: string): Promise<number[] | null>;
+
   node(label: Label, key: string): Promise<GraphNode | null>;
 
   /** Nodes of a label whose properties equal every value in `where`. */

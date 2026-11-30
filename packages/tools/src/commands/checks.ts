@@ -25,6 +25,7 @@ import {
   loadVerify,
 } from '../lib/snapshot.js';
 import { loadChanges } from '../lib/phase2.js';
+import { checkRoadmapPr } from '../lib/roadmap.js';
 import {
   deltaContext,
   deltaProblems,
@@ -78,6 +79,10 @@ export function schemaFor(
     [/^triage\/eval\/report\.json$/, 'triage-eval-report'],
     [/^triage\/eval\/context\/[^/]+\.json$/, 'triage-context'],
     [/^triage\/eval\/judgements\/[^/]+\.json$/, 'triage-judgement'],
+    [/^roadmap\/signals\.json$/, 'gap-signals'],
+    [/^roadmap\/proposals\.json$/, 'roadmap-proposals'],
+    [/^roadmap\/roadmap\.json$/, 'roadmap'],
+    [/^inputs\/traffic\.json$/, 'traffic'],
   ];
   for (const [re, schema, yaml] of rules)
     if (re.test(path)) return { schema, yaml: !!yaml };
@@ -606,13 +611,16 @@ export function checkPr(root: string, base: string): string[] {
       }
     }
   }
+
+  // 4. Roadmap decisions are a person's, set in a pull request of their own.
+  problems.push(...checkRoadmapPr(root, base, changed));
   return problems;
 }
 
 export const checkPrCommand: Command = {
   name: 'check-pr',
   summary:
-    'Pull request rules: ids append-only, rendered files only with data, frozen inventories',
+    'Pull request rules: ids append-only, rendered files only with data, frozen inventories, roadmap decisions only in a pull request of their own',
   usage: '--base <ref>',
   options: { base: { type: 'string' } },
   run(ctx) {

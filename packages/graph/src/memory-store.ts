@@ -130,6 +130,11 @@ export class MemoryStore implements GraphStore {
     }
   }
 
+  async embedding(label: EmbeddedLabel, key: string) {
+    const v = this.nodes.get(id({ label, key }))?.embedding?.vector;
+    return v ? [...v] : null;
+  }
+
   private view(n: StoredNode): GraphNode {
     return {
       label: n.label,

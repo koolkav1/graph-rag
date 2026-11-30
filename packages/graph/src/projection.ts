@@ -254,6 +254,12 @@ export class ProjectedStore implements GraphStore {
     return Promise.reject(new Error('the client projection is read-only'));
   }
 
+  async embedding(label: EmbeddedLabel, key: string) {
+    return (await this.node(label, key))
+      ? this.inner.embedding(label, key)
+      : null;
+  }
+
   async node(label: Label, key: string): Promise<GraphNode | null> {
     return this.visible(await this.inner.node(label, key));
   }

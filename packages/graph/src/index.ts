@@ -11,6 +11,7 @@ export * from './retrieve.js';
 export * from './triage.js';
 export * from './judge.js';
 export * from './eval.js';
+export * from './gaps.js';
 export * from './auth.js';
 export * from './mcp.js';
 export * from './server.js';

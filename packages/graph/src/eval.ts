@@ -46,11 +46,11 @@ export const evalPaths = (p: Paths) => {
   };
 };
 
-const DONE = /^(done|fixed|resolved|complete|completed|implemented)$/i;
-const AS_DESIGNED =
+export const DONE = /^(done|fixed|resolved|complete|completed|implemented)$/i;
+export const AS_DESIGNED =
   /(works as designed|working as (designed|intended)|as designed|by design|not a bug)/i;
-const BUG = /^(bug|defect|incident|problem)$/i;
-const FEATURE =
+export const BUG = /^(bug|defect|incident|problem)$/i;
+export const FEATURE =
   /^(story|user story|improvement|new feature|feature|feature request|enhancement|epic)$/i;
 
 /** The outcome Jira records for a ticket, or why it records none. */

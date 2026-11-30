@@ -37,6 +37,14 @@ tickets closed with no code, and where a ticket and the code disagree.
    request, works as designed or unclear, with the evidence. A model only
    reads the report against the scenarios; code decides, and
    `triage/eval/report.md` measures it against Jira history.
+7. `kit-graph gaps` reads the graph for gaps: asks several clients repeat,
+   declined or parked tickets nothing answers, things that can be created but
+   never read back, capabilities only one client asked for, UI endpoints no
+   screen calls and no traffic reaches, and near-identical scenarios. An agent
+   proposes roadmap items from them with quoted evidence, `kit-tools` checks
+   every quote, and `roadmap/roadmap.json` holds each item with a person's
+   decision. Nothing downstream retires or merges anything a person has not
+   accepted.
 
 ## Run it
 
@@ -51,3 +59,8 @@ tickets closed with no code, and where a ticket and the code disagree.
 - Protect the main branch and make the `checks` workflow a required check.
 - Turn on automatic deletion of merged branches; `next-batch` treats an open
   `batch/*` branch as a batch waiting for review.
+- Optionally, add `roadmap/roadmap.json` to `CODEOWNERS`, so the people who
+  decide the roadmap review every change to it.
+- Optionally, export requests per endpoint from your logs or API gateway into
+  `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
+  endpoints in use are never offered for retirement.

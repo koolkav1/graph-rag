@@ -9,11 +9,12 @@ against your own repositories; it writes everything to a private
 **capabilities repo** through pull requests that you review. Nothing about your
 product ever comes back to this repo.
 
-> **Status:** Phases 0 to 4 are ready: bootstrap, extractors, git and Jira
+> **Status:** Phases 0 to 5 are ready: bootstrap, extractors, git and Jira
 > history, the capability taxonomy, evidence-backed scenarios, the walk from
-> release to release with a changelog per release, the knowledge graph, and
-> the MCP server and triage service with an evaluation against Jira history.
-> Later phases land in order. See [docs/DECISIONS.md](docs/DECISIONS.md) for
+> release to release with a changelog per release, the knowledge graph, the
+> MCP server and triage service with an evaluation against Jira history, and
+> the gap analysis with a roadmap a person signs off. Later phases land in
+> order. See [docs/DECISIONS.md](docs/DECISIONS.md) for
 > the design.
 
 ## How it works
@@ -102,12 +103,13 @@ installed and from where.
 | `phase3-graph`        | The knowledge graph, loaded from the catalogue's records                    |
 | `phase4-triage-eval`  | The triage measured against Jira history                                    |
 | `phase4-serve`        | The MCP server for your agents, and the client projection for a person      |
+| `phase5-roadmap`      | Gap signals from the graph, and roadmap items for a person to decide        |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
 requests after reading the sample each one lists, decides every
 medium-confidence ticket match, hand-labels the triage outcomes Jira cannot
-express, and decides what clients may see.
+express, decides what clients may see, and decides every roadmap item.
 
 ## Using the graph (Phases 3 and 4)
 
@@ -134,6 +136,31 @@ behind any OIDC provider; tenant and role come from the token, never from
 model input. A client mode serves only the capabilities and approved
 scenarios a person allowed for each tenant. Recipes for AWS, Azure and
 Google Cloud are in [docs/deploy/](docs/deploy/README.md).
+
+## Gap analysis and roadmap (Phase 5)
+
+A graph of what exists cannot list what is missing by itself, so
+`kit-graph gaps` reads six signals against it, all computed by a script:
+
+| Signal                     | From                                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| Repeated asks              | Unmet feature asks and works-as-designed reports placed in one capability, from two or more clients |
+| Declined or parked tickets | Asks resolved without being done, or still open, that no scenario matches                           |
+| Asymmetry                  | A resource that can be created but never read back or edited                                        |
+| Single-client capabilities | Capabilities whose tickets all come from one client                                                 |
+| Orphans                    | UI endpoints no screen calls and no traffic reaches (traffic from an optional export of your logs)  |
+| Duplicates                 | Near-identical scenarios in different capabilities                                                  |
+
+Webhooks, jobs, partner and public APIs and health checks have no screen by
+design: their entry-point class keeps them off the retire list, and so do
+endpoints your logs show traffic for. A `gap-analyst` agent groups the asks,
+names each roadmap item, types it (build, generalise, merge or retire) and
+sizes it from the code the capability touches, quoting the tickets and
+scenarios it relies on; a script checks every citation and quote. A person
+then accepts, rejects or defers each item in a pull request of their own,
+and a decision counts only for the evidence it was made on. Market needs,
+competitors and strategy stay outside the graph: that is the product owner's
+judgement, with the roadmap as the evidence.
 
 ## Harness support
 
@@ -178,7 +205,7 @@ not as a specification. The generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order (next: Phase 5, gap analysis)
+- Phase prompts and tools, in phase order (next: Phase 5.5, the chat panel designs)
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.

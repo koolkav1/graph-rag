@@ -7,6 +7,7 @@ import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
 import { graphState } from '../lib/graph-inputs.js';
 import { exists } from '../lib/io.js';
+import { checkProposals, roadmapDrift, roadmapState } from '../lib/roadmap.js';
 import {
   dataIds,
   loadEvidence,
@@ -15,7 +16,13 @@ import {
   loadVerify,
 } from '../lib/snapshot.js';
 import { historyGaps, loadMatches } from '../lib/phase2.js';
-import type { Config, Ledger, Manifest, RunConfig } from '../lib/types.js';
+import type {
+  Config,
+  GraphLoaded,
+  Ledger,
+  Manifest,
+  RunConfig,
+} from '../lib/types.js';
 import { checkMatchesStep, checkDeltasStep } from './delta-checks.js';
 import {
   checkEvidenceFiles,
@@ -238,9 +245,54 @@ function graphStatus(
       who: 'agent',
       pending,
     };
+  pending.push(
+    'Read every disagreement in triage/eval/report.md and set the accuracy target; to use the graph, follow prompts/phase4-serve.md',
+  );
+  return roadmapStatus(
+    ctx,
+    loaded,
+    'Phase 4 complete: graph loaded, triage evaluated',
+    pending,
+  );
+}
+
+/** Phase 5: gap signals, roadmap proposals, then a person decides every retire and merge item. */
+function roadmapStatus(
+  ctx: Ctx,
+  loaded: GraphLoaded,
+  done: string,
+  pending: string[],
+): Status {
+  const { signals, roadmap, gated, open } = roadmapState(ctx.paths);
+  if (!signals || !roadmap)
+    return {
+      stage: `${done}; Phase 5: gap analysis`,
+      next: 'Follow prompts/phase5-roadmap.md',
+      who: 'agent',
+      pending,
+    };
+  if (JSON.stringify(signals.graph) !== JSON.stringify(loaded.units))
+    return {
+      stage: 'Phase 5: the graph changed since the gap analysis',
+      next: 'Follow prompts/phase5-roadmap.md',
+      who: 'agent',
+      pending,
+    };
+  if (open.length)
+    pending.push(
+      `Decide the build and generalise items ${open.map((i) => i.id).join(', ')} in roadmap/roadmap.json`,
+    );
+  if (gated.length)
+    return {
+      stage: `Phase 5: ${gated.length} retire or merge items wait for a person`,
+      next: `Decide ${gated.map((i) => i.id).join(', ')} in roadmap/roadmap.json: set decision.verdict to accept, reject or defer, with by and date, in a pull request that changes nothing else under roadmap/. Nothing downstream retires or merges anything until then`,
+      who: 'person',
+      pending,
+    };
   return {
-    stage: 'Phase 4 complete: graph loaded, triage evaluated',
-    next: 'Read every disagreement in triage/eval/report.md and set the accuracy target. To use the graph, follow prompts/phase4-serve.md. Phase 5 prompts arrive in a later kit release',
+    stage:
+      'Phase 5 complete: roadmap proposed, every retire and merge item decided',
+    next: 'Phase 5.5 prompts arrive in a later kit release',
     who: 'person',
     pending,
   };
@@ -423,6 +475,10 @@ export const ciCommand: Command = {
         step(`check-render ${label}`, renderDiff(ctx.paths, label));
     }
     step('check-render CHANGELOG.md', rootChangelogDiff(ctx.paths));
+    if (exists(ctx.paths.roadmapProposals)) {
+      step('check-roadmap', checkProposals(ctx.paths));
+      step('check-render roadmap', roadmapDrift(ctx.paths));
+    }
     return report(ctx, 'ci', problems, 'all gates passed');
   },
 };

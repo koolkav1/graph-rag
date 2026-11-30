@@ -46,3 +46,19 @@ export {
 } from './lib/graph-inputs.js';
 export { scenarioIdOf } from './commands/ledger.js';
 export type { Changelog } from './commands/changelog.js';
+export {
+  applyRoadmap,
+  approvedRoadmap,
+  checkProposals,
+  decided,
+  evidenceHash,
+  GATED_TYPES,
+  loadProposals,
+  loadRoadmap,
+  loadSignals,
+  PROTECTED_ENTRY_CLASSES,
+  quoteIn,
+  roadmapDrift,
+  roadmapMarkdown,
+  roadmapState,
+} from './lib/roadmap.js';

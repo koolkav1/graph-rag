@@ -7,9 +7,9 @@ description: Checks that everything a phase needs is in place before the phase s
 
 Run the check for the phase you are about to start:
 
-    node tools/kit/kit-tools.mjs preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve> [--snapshot <label>]
+    node tools/kit/kit-tools.mjs preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap> [--snapshot <label>]
 
-The graph phases (`graph`, `triage-eval`, `serve`) need no source clones; they
+The graph phases (`graph`, `triage-eval`, `serve`, `roadmap`) need no source clones; they
 check the graph store, the embedding model and, through
 `tools/kit/kit-graph.mjs ping`, that both answer.
 
@@ -38,3 +38,5 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `kit-graph`                      | `tools/kit/kit-graph.mjs` is missing: upgrade the kit                                              |
 | `client projection`              | Run `kit-graph propose-projection`; a person decides it before client mode starts                  |
 | `triage model`                   | A warning only: without `LLM_*` the service is off, and the `triage-judge` role judges instead     |
+| `triage evaluation`              | Phase 5 places asks by their triage: follow `prompts/phase4-triage-eval.md` first                  |
+| `traffic`                        | A warning only: a person may export `inputs/traffic.json` from the logs; never write it yourself   |

@@ -281,6 +281,15 @@ export class Neo4jStore implements GraphStore {
       );
   }
 
+  async embedding(l: EmbeddedLabel, key: string): Promise<number[] | null> {
+    const rows = await this.run(
+      `MATCH (n:${label(l)} {key: $key}) RETURN n.embedding AS v`,
+      { key },
+    );
+    const v = rows[0]?.get('v') as number[] | null | undefined;
+    return v ? v.map(Number) : null;
+  }
+
   async node(l: Label, key: string): Promise<GraphNode | null> {
     const rows = await this.run(`MATCH (n:${label(l)} {key: $key}) RETURN n`, {
       key,

@@ -26,7 +26,11 @@ import {
   SignJWT,
 } from 'jose';
 import { main as tools } from '@graph-rag-kit/tools';
-import { EXAMPLE, examplePipeline } from '@graph-rag-kit/tools/testing';
+import {
+  EXAMPLE,
+  exampleGit,
+  examplePipeline,
+} from '@graph-rag-kit/tools/testing';
 import { createVerifier } from './auth.js';
 import { main as graph } from './cli.js';
 import { HashingEmbedder } from './fakes.js';
@@ -35,7 +39,7 @@ import { MemoryStore } from './memory-store.js';
 import { Neo4jStore } from './neo4j-store.js';
 import type { GraphStore } from './store.js';
 import { loadProjection } from './projection.js';
-import { Paths } from '@graph-rag-kit/tools/lib';
+import { approvedRoadmap, Paths } from '@graph-rag-kit/tools/lib';
 import type { ChatModel } from './providers.js';
 import { createHttpServer, retrieverFor, type ServeDeps } from './server.js';
 
@@ -679,5 +683,303 @@ describe('Phase 4: triage evaluation against Jira history', () => {
       'Phase 4 complete: graph loaded, triage evaluated',
     );
     expect(status).not.toContain('Hand-label');
+  });
+});
+
+describe('Phase 5: gap analysis and roadmap', () => {
+  // The hashing stand-in embedder scores on a lower scale than real models.
+  const MATCH = ['--match-score', '0.68'];
+  const RECORDED5 = join(EXAMPLE, 'recorded', 'roadmap');
+  const signalIds = () =>
+    readJson('roadmap/signals.json').signals.map((s: { id: string }) => s.id);
+  const writeCaps = (rel: string, data: unknown) =>
+    writeFileSync(join(caps, rel), JSON.stringify(data, null, 2) + '\n');
+  const proposals = () => readJson('roadmap/proposals.json');
+  const roadmapFile = () => readJson('roadmap/roadmap.json');
+  const git = (...args: string[]) => exampleGit(caps, args);
+  const commit = (message: string) => {
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+  };
+  const approved = () => approvedRoadmap(new Paths(caps)).map((i) => i.id);
+
+  it('is named by status once the triage evaluation exists', async () => {
+    const out = await ok(runTools('status'));
+    expect(out).toContain('Phase 4 complete: graph loaded, triage evaluated');
+    expect(out).toContain('Phase 5: gap analysis');
+    expect(out).toContain('next (agent): Follow prompts/phase5-roadmap.md');
+  });
+
+  it('works from a graph that holds the tickets filed since', async () => {
+    cpSync(
+      join(EXAMPLE, 'jira', 'later.csv'),
+      join(caps, 'inputs', 'jira', 'later.csv'),
+    );
+    await ok(runTools('jira-import', '--input', 'inputs/jira'));
+    expect(await ok(runTools('status'))).toContain(
+      'Follow prompts/phase3-graph.md',
+    );
+    expect(await ok(runGraph(['load']))).toContain(
+      '1 units loaded, 2 unchanged, 0 removed, 2 texts embedded',
+    );
+  });
+
+  it('computes the signals from the graph; without traffic, orphans say it was not checked', async () => {
+    const r = await runGraph(['gaps', ...MATCH]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain('no inputs/traffic.json');
+    expect(signalIds()).toContain('orphan:EP-0001');
+    const orphan = readJson('roadmap/signals.json').signals.find(
+      (s: { id: string }) => s.id === 'orphan:EP-0004',
+    );
+    expect(orphan.why).toContain('traffic was not checked');
+  });
+
+  it('keeps endpoints with traffic, and live integrations, off the retire list', async () => {
+    cpSync(join(EXAMPLE, 'traffic.json'), join(caps, 'inputs', 'traffic.json'));
+    expect(await ok(runGraph(['gaps', ...MATCH]))).toContain(
+      'gaps: 6 signals at 1.1 (1 repeated ask, 1 declined, 1 parked, 1 asymmetry, 1 single client, 1 orphan); 2 endpoints kept off the retire list',
+    );
+    expect(signalIds()).toEqual([
+      'repeated_ask:invoicing.locking',
+      'declined:INV-9',
+      'parked:INV-15',
+      'asymmetry:invoicing-backend:api/invoices/{}/credit-notes',
+      'single_client:invoicing.locking',
+      'orphan:EP-0004',
+    ]);
+    const signals = readJson('roadmap/signals.json');
+    const byId = Object.fromEntries(
+      signals.signals.map((s: { id: string }) => [s.id, s]),
+    );
+    expect(signals.kept).toEqual([
+      {
+        endpoint_id: 'EP-0001',
+        reason: expect.stringContaining('412 requests reached it'),
+      },
+      {
+        endpoint_id: 'EP-0003',
+        reason: 'entry class health: has no screen by design',
+      },
+    ]);
+    // INV-12 is placed by its triage, INV-16 by its nearest scenario.
+    expect(byId['repeated_ask:invoicing.locking']).toMatchObject({
+      tickets: ['INV-12', 'INV-16'],
+      clients: ['Client A', 'Client B'],
+    });
+    expect(signals.tickets['INV-12'].via).toBe('triage');
+    expect(signals.tickets['INV-16'].via).toBe('nearest');
+    expect(byId['declined:INV-9'].nearest[0].score).toBeLessThan(0.68);
+    expect(byId['single_client:invoicing.locking']).toMatchObject({
+      also_reported_by: ['Client B'],
+    });
+    expect(
+      byId['asymmetry:invoicing-backend:api/invoices/{}/credit-notes'],
+    ).toMatchObject({
+      endpoints: ['EP-0002'],
+      ops_present: ['create'],
+      ops_missing: ['list', 'read', 'update'],
+    });
+    expect(
+      signals.capabilities.find(
+        (c: { key: string }) => c.key === 'invoicing.credit-notes',
+      ).footprint,
+    ).toEqual({
+      endpoints: 1,
+      symbols: 4,
+      db_objects: 0,
+      components: 1,
+      screens: 1,
+      files: 3,
+      scenarios: 3,
+    });
+    expect(await ok(runTools('validate'))).toContain('validate: ok');
+  });
+
+  it('checks proposals: evidence from their signals, quotes in Jira and the scenarios, nothing in use retired', async () => {
+    cpSync(
+      join(RECORDED5, 'proposals.json'),
+      join(caps, 'roadmap', 'proposals.json'),
+    );
+    expect(await ok(runTools('check-roadmap'))).toContain('check-roadmap: ok');
+    const good = proposals();
+    const failsWith = async (
+      edit: (p: typeof good) => void,
+      ...expected: string[]
+    ) => {
+      const p = structuredClone(good);
+      edit(p);
+      writeCaps('roadmap/proposals.json', p);
+      const r = await runTools('check-roadmap');
+      expect(r.code).toBe(1);
+      for (const e of expected) expect(r.err).toContain(e);
+    };
+    await failsWith(
+      (p) =>
+        (p.items[0].evidence.quotes[1].quote =
+          'lock an invoice whenever they like'),
+      '"lock an invoice whenever they like" is not in INV-16',
+    );
+    await failsWith(
+      (p) => p.items[1].evidence.tickets.push('INV-1'),
+      'cites ticket INV-1, which none of its signals holds',
+    );
+    await failsWith(
+      (p) => (p.items[4].type = 'retire'),
+      'single_client:invoicing.locking cannot support retiring: tickets from Client B also land on it',
+    );
+    await failsWith(
+      (p) => p.items.splice(2, 1),
+      'asymmetry:invoicing-backend:api/invoices/{}/credit-notes is neither cited by an item nor listed in not_proposed',
+    );
+    writeCaps('roadmap/proposals.json', good);
+  });
+
+  it('writes the roadmap with permanent ids; the retire item waits for a person', async () => {
+    expect(await ok(runTools('roadmap'))).toContain(
+      'roadmap: 5 items (5 new: RM-0001, RM-0002, RM-0003, RM-0004, RM-0005), 0 decisions reset by changed evidence, 0 withdrawn',
+    );
+    const items = roadmapFile().items;
+    expect(
+      items.map(
+        (i: { id: string; type: string; key: string }) =>
+          `${i.id} ${i.type} ${i.key}`,
+      ),
+    ).toEqual([
+      'RM-0001 build month-end-locking',
+      'RM-0002 build invoice-export',
+      'RM-0003 build credit-note-history',
+      'RM-0004 retire lock-endpoint',
+      'RM-0005 generalise locking-for-all-clients',
+    ]);
+    expect(items[0].footprint).toMatchObject({ endpoints: 1, symbols: 3 });
+    expect(items[1].footprint).toBeNull();
+    expect(
+      items.every(
+        (i: { decision: { verdict: string } }) =>
+          i.decision.verdict === 'pending',
+      ),
+    ).toBe(true);
+    expect(await ok(runTools('validate'))).toContain('validate: ok');
+
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'stage: Phase 5: 1 retire or merge items wait for a person',
+    );
+    expect(status).toContain(
+      'next (person): Decide RM-0004 in roadmap/roadmap.json',
+    );
+    expect(status).toContain(
+      'Decide the build and generalise items RM-0001, RM-0002, RM-0003, RM-0005',
+    );
+    expect(approved()).toEqual([]);
+
+    const report = await ok(runTools('roadmap-report'));
+    expect(report).toContain(
+      '| RM-0004 | retire | Retire the unused lock endpoint | invoicing.locking | - | S | pending |',
+    );
+    expect(report).toContain(
+      '- INV-16: "only be able to lock an invoice after month end"',
+    );
+    expect(report).toContain(
+      '- EP-0003: entry class health: has no screen by design',
+    );
+  });
+
+  it('takes decisions only from a pull request that changes nothing else', async () => {
+    commit('Phase 5: roadmap proposals');
+    git('checkout', '-q', '-b', 'decide');
+    const decide = (
+      rm: { decision: Record<string, unknown> },
+      verdict: string,
+      note: string | null = null,
+    ) =>
+      Object.assign(rm.decision, {
+        verdict,
+        by: 'Pat Doe',
+        date: '2026-04-02',
+        note,
+      });
+    const roadmap = roadmapFile();
+    decide(roadmap.items[0], 'accept');
+    decide(roadmap.items[1], 'accept');
+    decide(roadmap.items[2], 'defer');
+    decide(
+      roadmap.items[3],
+      'reject',
+      'Clients want locking; build the screen (RM-0001)',
+    );
+    decide(roadmap.items[4], 'accept');
+    writeCaps('roadmap/roadmap.json', roadmap);
+    commit('Decide the roadmap');
+    expect(await ok(runTools('check-pr', '--base', 'main'))).toContain(
+      'check-pr: ok',
+    );
+
+    // The same decisions alongside a changed proposal are refused.
+    const p = proposals();
+    p.items[0].rationale += ' Agreed.';
+    writeCaps('roadmap/proposals.json', p);
+    commit('Reword and decide');
+    const mixed = await runTools('check-pr', '--base', 'main');
+    expect(mixed.code).toBe(1);
+    expect(mixed.err).toContain(
+      'decisions on RM-0001, RM-0002, RM-0003, RM-0004, RM-0005 are set in a pull request that also changes the roadmap',
+    );
+    git('reset', '-q', '--hard', 'HEAD~1');
+
+    // A decision names who made it.
+    const unsigned = roadmapFile();
+    unsigned.items[0].decision.by = null;
+    writeCaps('roadmap/roadmap.json', unsigned);
+    expect((await runTools('validate')).code).toBe(1);
+    git('checkout', '-q', '--', '.');
+
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 5 complete: roadmap proposed, every retire and merge item decided',
+    );
+    expect(approved()).toEqual(['RM-0001', 'RM-0002', 'RM-0005']);
+  });
+
+  it('sends a decision back to pending when its evidence changes, and never lets the agent decide', async () => {
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'decide');
+    git('checkout', '-q', '-b', 'rerun');
+    const p = proposals();
+    p.items[0].size = 'M';
+    p.items[0].size_reason =
+      'A date check, and a client setting for when the month ends.';
+    writeCaps('roadmap/proposals.json', p);
+    expect(await ok(runTools('roadmap'))).toContain(
+      '1 decisions reset by changed evidence (RM-0001)',
+    );
+    const rm1 = roadmapFile().items[0];
+    expect(rm1.decision).toMatchObject({
+      verdict: 'pending',
+      by: null,
+      previous: { verdict: 'accept', by: 'Pat Doe', date: '2026-04-02' },
+    });
+    expect(approved()).toEqual(['RM-0002', 'RM-0005']);
+    commit('Rerun the roadmap');
+    expect(await ok(runTools('check-pr', '--base', 'main'))).toContain(
+      'check-pr: ok',
+    );
+
+    // The agent's pull request cannot decide what it proposed.
+    const r = roadmapFile();
+    Object.assign(r.items[0].decision, {
+      verdict: 'accept',
+      by: 'agent',
+      date: '2026-04-03',
+    });
+    writeCaps('roadmap/roadmap.json', r);
+    commit('Accept my own proposal');
+    const own = await runTools('check-pr', '--base', 'main');
+    expect(own.code).toBe(1);
+    expect(own.err).toContain(
+      'decisions on RM-0001 are set in a pull request that also changes the roadmap',
+    );
+    git('reset', '-q', '--hard', 'HEAD~1');
   });
 });

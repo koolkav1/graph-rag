@@ -10,7 +10,7 @@
       "default": true
     },
     "graph": {
-      "description": "Graph loading, the triage judge, and Neo4j modelling, ontology and Graph RAG (Phase 3 onwards).",
+      "description": "Graph loading, the triage judge, the gap analyst, and Neo4j modelling, ontology and Graph RAG (Phase 3 onwards).",
       "default": true
     },
     "jira": {
@@ -155,6 +155,15 @@
       "agent": {
         "tier": "reader",
         "description": "Reads one problem report against the scenario versions retrieved for it and writes a quoted judgement of what the reporter saw and expected; code decides the outcome. One report per call, in a fresh session. Used by the Phase 4 triage evaluation and the triage MCP tools."
+      }
+    },
+    {
+      "name": "gap-analyst",
+      "set": "graph",
+      "mode": "local",
+      "agent": {
+        "tier": "reader",
+        "description": "Reads the Phase 5 gap signals and proposes roadmap items (build, generalise, merge, retire), each citing its signals with quoted evidence and a rough size; a script checks them and a person decides. Used only by the Phase 5 roadmap run."
       }
     },
     {

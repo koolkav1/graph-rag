@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "kit-graph: the Phase 3 graph loader and the Phase 4 MCP server and triage service, over a GraphStore interface (Neo4j adapter).",
+  "description": "kit-graph: the Phase 3 graph loader, the Phase 4 MCP server and triage service, and the Phase 5 gap signals, over a GraphStore interface (Neo4j adapter).",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
