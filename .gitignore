@@ -48,3 +48,13 @@ Thumbs.db
 .nx/polygraph
 .nx/self-healing
 .nx/migrate-runs
+# Kit: private values never enter this public repo
+.env
+.env.*
+!.env.example
+.private/
+vitest.config.*.timestamp*
+.vitest
+
+# kit-tools bundle (built by nx run tools:build)
+packages/tools/bundle

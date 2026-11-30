@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/pull-requests.schema.json",
+  "title": "history/<repo-id>.pull-requests.json",
+  "description": "Merged pull requests of one repo, from the git host's API. Branch names survive squash merges here.",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "source": {
+      "enum": ["github"]
+    },
+    "pull_requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "merge_commit_sha": {
+            "type": ["string", "null"]
+          },
+          "merged_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "type": "string"
+          },
+          "ticket_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "title",
+          "body",
+          "branch",
+          "base",
+          "merge_commit_sha",
+          "merged_at",
+          "author",
+          "ticket_keys"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["repo", "source", "pull_requests"]
+}

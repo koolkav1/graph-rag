@@ -1,0 +1,21 @@
+{
+  "matches": [],
+  "untracked": [
+    {
+      "change_ref": "EP-0001",
+      "nearest_ticket": null,
+      "why_not": "no ticket in scope names the lookup or its message"
+    },
+    {
+      "change_ref": "U1",
+      "nearest_ticket": null,
+      "why_not": "touches only NOTES.md"
+    },
+    {
+      "change_ref": "U2",
+      "nearest_ticket": null,
+      "why_not": "an empty commit; it changes no files"
+    }
+  ],
+  "model": "recorded-fixture"
+}

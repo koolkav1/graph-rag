@@ -1,0 +1,482 @@
+# Decisions
+
+This file records what the kit is, how it works and why. Each decision has a
+number so prompts, skills and issues can cite it (for example "per D12").
+
+To change a decision, edit it here in the same pull request as the change it
+causes, and add a line to the change log at the end.
+
+## What the kit is
+
+**D1. A public kit that sets up a private capabilities repo.**
+This repo is public, MIT-licensed and specific to no company. It holds prompts,
+skills, tools and documentation. Running it against your own source repos and
+Jira produces a private _capabilities repo_: an evidence-backed catalogue of
+what your product does, which then feeds a Graph RAG, a triage assistant, a gap
+analysis and AI-generated redesign samples.
+
+**D2. Nothing private enters this repo.**
+No company, product or client names, Jira project keys, internal hosts or real
+repo URLs. Those live in `.env` (gitignored) or in `capabilities.config.yaml` in
+the private capabilities repo. CI scans the full history with gitleaks and runs
+a deny-list check whose terms come from a repository secret; findings print the
+file and term number, never the term. Examples in the kit use an invented
+invoicing domain.
+
+**D3. Repository layout.**
+
+| Path        | Holds                                                                         |
+| ----------- | ----------------------------------------------------------------------------- |
+| `prompts/`  | Numbered phase prompts, plus `continue-flow`                                  |
+| `skills/`   | Skills this kit writes, `manifest.json`, and `vendor/` for third-party skills |
+| `packages/` | Deterministic tools as Nx TypeScript packages                                 |
+| `scripts/`  | Skill vendoring and installation, hygiene checks, git hooks                   |
+| `examples/` | An invented sample product used to test the pipeline end to end               |
+| `docs/`     | This file and the phase documentation                                         |
+
+## How it runs
+
+**D4. Version 2 of the original plan only.**
+All state lives in the capabilities repo, checks run as required CI status
+checks, and each batch of work arrives as one pull request. There is no
+local-folder mode. A "local run" means running the same prompts in an IDE agent
+with the repos cloned side by side.
+
+**D5. Rules carried over unchanged from the original plan.**
+
+1. Compilers and parsers extract facts. Models only turn facts into prose and
+   scenarios.
+2. Every claim cites an evidence item. A script re-reads each quoted snippet
+   from git at the recorded commit; one mismatch rejects the whole file.
+3. Scenarios are `observed` (from code) or `intended` (stated in a ticket).
+   Phase 1 produces only `observed`.
+4. The orchestrator only routes. Explorer, decipher and verifier roles each run
+   in a fresh context and see file paths, never another agent's summary.
+5. One repair round at most. Then the item is `needs_human`.
+6. The ledger in git decides what runs next, so every run can be restarted.
+7. One batch is one pull request. Nothing reaches the main branch any other way.
+8. Files in `ids/` are append-only.
+9. Source repos are read-only, except the Phase 6 draft PR (D27).
+10. Agents keep no memory between runs. Cursor's `MEMORIES.md` is neither read
+    nor written; the repository is the only state.
+
+**D6. Three ways to trigger a run.**
+The batch prompts read the ledger to decide what to do, so they do not depend
+on what started them:
+
+1. a Cursor Automation (cloud agent; triggered by a merged PR plus a daily
+   schedule),
+2. a GitHub Actions workflow shipped by the kit, running a command-line agent,
+3. by hand: "Follow `prompts/continue-flow.md`" in any IDE agent.
+
+Harnesses without subagents use the fallback from the original plan: the agent
+prints `DISPATCH <role> <inputs>` lines and a person replies `DONE` or `FAILED`.
+
+**D7. Secrets.**
+Cursor cloud agents read Cursor secrets; everything else reads a local `.env`.
+The `preflight` skill runs first in every phase, checks every source the phase
+needs (repos, Jira, push access to the capabilities repo, models, design
+tools) and stops with a named reason instead of failing halfway.
+
+## Sources and snapshots
+
+**D8. Any number of source repos, each with a role.**
+Repos are a list in config: role (`backend`, `frontend`, `database`, `shared`),
+languages, frameworks and a permalink template. Tools and prompts are first
+tested on one backend plus one frontend.
+
+**D9. Snapshots replace hard-coded versions and release branches.**
+A snapshot is a label plus a ref (tag, branch or commit) per repo. `.env`
+gives an ordered list, `SNAPSHOTS=1.0=release/1.0,...,1.2=main`, which applies
+the same ref to every repo when branches are created in sync. The first entry,
+or `BASELINE_SNAPSHOT`, is the baseline; later snapshots are reached by diff.
+
+**D10. When repos release differently.**
+`capabilities.config.yaml` can give each repo its own ref in a snapshot. A repo
+missing from a snapshot keeps its previous ref (an empty diff, which is
+correct). When nobody knows which refs belong together, the `propose-pairing`
+tool pairs them by release date and proposes the result in a pull request for
+a person to approve. Phase 0 reports the frontend-to-backend join rate for
+every snapshot; a sudden drop flags a wrong pairing.
+
+**D11. Ticket keys in branch names are a first-class link.**
+Ticket branches are expected to carry the Jira key in both frontend and backend
+repos. On GitHub the history miner reads merged pull requests' branch names
+through the API, because squash merges drop them from git; elsewhere it falls
+back to merge commit messages.
+
+**D12. Jira access order.**
+The Atlassian MCP server first, then the REST API with an API token, then a
+CSV or JSON export dropped into `inputs/jira/`. Jira Data Center is supported
+through REST (the official MCP server is Cloud only). Unattended runs should
+rely on the API token: when an automation's MCP credentials fail, Cursor
+continues without the server, so preflight must fail loudly instead. Jira is
+read in Phase 0, because the history walk needs it.
+
+## Extraction and tools
+
+**D13. The kit ships the deterministic tools.**
+Schemas, checks, renderer, ID registry, ledger, sampler, Jira fetcher, git
+history miner, graph loader and MCP server are written once in this kit as
+tested Nx packages, and installed into each capabilities repo at a pinned
+version. Agents never write the code that enforces their own gates.
+
+**D14. Extractors per stack, behind a schema contract.**
+The inventory schemas (`backend.json`, `frontend.json`, `database.json`,
+`join.json`) are the contract. Each stack's extractor is built inside the
+capabilities repo from a prompt template plus a stack profile document
+(language, framework, compiler API to use). Profiles cover common stacks;
+SCIP indexers are listed as an option in them. A compiler or parser extracts;
+a model never does.
+
+**D15. One runtime for the kit's tools.**
+TypeScript on Node. `engines` is `>=24`; CI tests on Node 24 and 26. The git
+miner parses `git log` itself rather than depend on a Python library. Stack
+extractors may use whatever SDK their stack needs.
+
+**D16. Git host.**
+GitHub is fully supported: checks workflow, permalinks, read token. Other hosts
+work through a per-repo permalink template; the checks are plain `npm run`
+scripts that any CI can call. Only a GitHub Actions workflow ships.
+
+## Skills and agents
+
+**D17. Agent roles are portable skills.**
+Each role (backend explorer, frontend explorer, taxonomy, decipher, verifier,
+delta writer, delta verifier, ticket matcher) is a skill with its instructions,
+output schema and self-check. Small per-harness wrapper files carry the model
+setting and point at the skill: `.cursor/agents/`, `.claude/agents/`,
+`.github/agents/*.agent.md`. "Subagent missing" falls back to "load the skill".
+
+**D18. Where skills are installed.**
+`scripts/install-skills.sh` copies skills, as real files, into the target
+repo's `.agents/skills` (master copy) and identical copies in `.claude/skills`,
+`.cursor/skills` and `.github/skills`. Reasons: Claude Code reads only
+`.claude/skills`; Codex, Gemini CLI and OpenCode read `.agents/skills`; Copilot
+reads `.github/skills`; Cursor automation runs load only skills committed
+under `.cursor/skills`, and not symlinks. The installer writes
+`skills-lock.json` (each skill's source and content hash) and `kit.lock` (kit
+repo and commit), removes skills it installed earlier that are no longer
+chosen, and refuses to overwrite a skill it did not install.
+`install-skills --check` fails on any drift.
+
+**D19. Vendored versus upstream skills.**
+A third-party skill is copied into this public kit (`skills/vendor/`) only when
+its repo has a LICENSE file. Each copy keeps the licence as `LICENSE.upstream`
+and is listed in `skills/vendor/NOTICE.md`, with any change the kit made. CI
+fails if a copy differs from its pinned upstream commit. Skills whose licence is
+stated only in frontmatter or a README are never redistributed: the installer
+fetches them from upstream at a pinned commit straight into the private
+capabilities repo.
+
+**D20. Skills adopted.**
+
+| Set               | Skills                                                                                                                                             | Mode     |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| core              | `domain-modeling`, `grill-with-docs`, `research`, `writing-for-agents`, `handoff` (mattpocock/skills, MIT)                                         | vendored |
+| core              | `domain-analysis`, `coupling-analysis` (tech-leads-club, MIT)                                                                                      | vendored |
+| graph             | `neo4j-modeling-skill`, `neo4j-ontology-skill`, `neo4j-graphrag-skill` (neo4j, MIT)                                                                | vendored |
+| jira              | `triage-issue` (Atlassian, Apache-2.0)                                                                                                             | vendored |
+| design            | `design-md`, `stitch-extract-design-md` (Google Stitch, Apache-2.0)                                                                                | vendored |
+| framework-angular | `angular-developer`, `angular-new-app`                                                                                                             | upstream |
+| framework-react   | `vercel-react-best-practices`, `vercel-composition-patterns`, `web-design-guidelines`                                                              | upstream |
+| framework-next    | `next-dev-loop`, `next-cache-components-adoption`, `next-bundle-optimizer`                                                                         | upstream |
+| framework-vue     | `vue-best-practices`, `vue-pinia-best-practices`, `vue-router-best-practices`, `vue-testing-best-practices` (experimental, not yet in the Vue org) | upstream |
+| framework-svelte  | `svelte-code-writer`, `svelte-core-bestpractices`                                                                                                  | upstream |
+| framework-astro   | none official; Astro docs MCP server plus the kit's own `astro-app`                                                                                | —        |
+| kit-maintenance   | `skill-creator` (Anthropic), for people working on the kit only                                                                                    | upstream |
+
+Written by this kit (later steps): `preflight`, `git-history-mine`,
+`jira-fetch`, `commit-ticket-linker`, `capability-taxonomy`, the role skills
+(D17), `graph-load`, `design-brief`, `continue-flow`, `ngrx-signalstore`,
+`tailwind-v4-tokens`, `astro-app` and one `frontend-rules-<framework>` per
+framework.
+
+Not adopted: GitNexus (non-commercial licence), Serena and code-maat (GPL-3.0;
+fine to run as tools, not to redistribute), hercules (unmaintained).
+
+**D21. Only the chosen framework's skills are installed.**
+`REDESIGN_FRAMEWORK` picks the framework set for Phase 7; Phase 6 also installs
+the set for the existing frontend's framework.
+
+**D22. Kit releases.**
+Semver tags via `nx release`. Each capabilities repo pins a tag in `kit.lock`.
+`kit upgrade` (run from `continue-flow`) opens a pull request showing what
+changed in skills and tools.
+
+## Models
+
+**D23. Model tiers, not model names.**
+Prompts and skills name a tier: `builder` (writes tools, runs extractors,
+collects evidence), `reader` (evidence to capabilities and scenarios) or
+`verifier` (audits the reader; a different model family where the harness
+allows). `.env` maps tiers to model ids, with optional per-harness overrides.
+Every pull request records the model each role actually ran on.
+
+**D24. Recommended models, dated.**
+Roles that need judgement (taxonomy, decipher, verifier, delta writer and
+verifier, ticket matcher, design briefs) should run on strong models. The README
+keeps a dated recommendation list, separate from config; `.env.example` model
+defaults stay blank so nobody silently runs on an outdated choice. Skills are
+still written so the weakest supported model can follow them: numbered steps,
+a "done when" check, scripts for anything deterministic, schema-validated
+output. Preflight warns, without blocking, when a judgement role uses a model
+not on the list.
+
+## Graph RAG
+
+**D25. Neo4j first, behind interfaces.**
+The loader, retrievers and MCP server use a `GraphStore` interface and an
+`EmbeddingProvider` interface. All Cypher lives in the Neo4j adapter, the only
+adapter built now. Neo4j runs on AWS, Azure and GCP (AuraDB or self-hosted).
+Other stores (Neptune, Cosmos DB, Spanner Graph) are on the README roadmap:
+open an issue to ask for one. The graph stays schema-first: nodes and edges are
+loaded from the records in the capabilities repo, never extracted from prose by
+a model.
+
+**D26. Vendor neutrality.**
+A provider layer for models and embeddings (Bedrock, Azure Foundry, Vertex,
+OpenAI-compatible, local). `EMBEDDING_PROVIDER` has no default and Phase 3 fails
+until it is set. The MCP server and triage service ship as one container image,
+with a deployment recipe per cloud (ECS Fargate, Container Apps, Cloud Run) and
+that cloud's secret store and identity. The MCP server runs over stdio locally
+and over HTTP with generic OIDC when hosted; tenant and role come from the
+token, never from model input.
+
+## Phases
+
+**D27. Phases.**
+
+| Phase | Output                                                                                                          |
+| ----- | --------------------------------------------------------------------------------------------------------------- |
+| 0     | Foundations: extractors, git and Jira history, snapshot pairing                                                 |
+| 1     | Baseline capabilities and scenarios for the baseline snapshot                                                   |
+| 2     | Snapshot walk: ticket matching, deltas and a changelog per snapshot                                             |
+| 3     | Knowledge graph                                                                                                 |
+| 4     | MCP retrieval server and triage service (bug, regression, feature request, works as designed, unclear)          |
+| 5     | Gap analysis, roadmap, and retire or merge candidates, each signed off by a person                              |
+| 5.5   | Stitch designs the chat and query interface for the existing app                                                |
+| 6     | The chat built into the existing frontend as a draft PR, plus use cases and user jobs derived from capabilities |
+| 7     | Redesign: the first 5 screens as a working sample app                                                           |
+
+**D28. Phase 6 touches the existing frontend only.**
+One draft pull request against a branch named in config, merged by a person.
+The backend is untouched: the chat panel talks to the Phase 4 triage service.
+The panel follows the existing app's own conventions (version, state library,
+styling), recorded by a `detect-conventions` step before any code is written;
+the redesign rules (D31) do not apply to it.
+
+**D29. Chat audience.**
+`CHAT_AUDIENCE=internal` first: staff, full internal graph. `client` mode is
+built straight after in the same phase: it reads a restricted projection
+(capabilities and approved scenarios only; no tickets, client names, PRs or
+code) and the server enforces tenant isolation.
+
+## Redesign (Phases 5.5 to 7)
+
+**D30. Frameworks.**
+Angular, React, Vue, Next.js, Astro and Svelte. The redesign app lives in
+`redesign/app/` in the capabilities repo, created with the framework's own
+scaffolder run non-interactively, as a standalone project with its own CI job.
+`REDESIGN_REPO_URL` can move it out later.
+
+**D31. Code rules enforced by lint.**
+One `frontend-rules-<framework>` skill per framework. For Angular: NgRx
+SignalStore, standalone components, signal inputs, `@if`/`@for`, OnPush, no
+`any`, a size limit per component, and token-only Tailwind classes. Wherever a
+lint rule can enforce a rule, it does (`eslint-plugin-better-tailwindcss`
+banning arbitrary values, plus each framework's own ESLint plugin); a rule only
+in prose is advice.
+
+**D32. Default state management.**
+Angular: NgRx SignalStore. React: built-ins plus TanStack Query. Next.js: Server
+Components with `"use cache"`, React built-ins on the client. Vue: Pinia.
+Svelte: runes in `.svelte.ts` modules. Astro: islands plus Nano Stores.
+`REDESIGN_STATE` overrides.
+
+**D33. Theme tokens.**
+Optional input in W3C Design Tokens (DTCG) JSON at `inputs/design/tokens.json`.
+The kit turns it into a Tailwind v4 `@theme` with light and dark CSS variables
+and into the `DESIGN.md` both design tools take. Without tokens, the design
+tool's palette is used and marked provisional.
+
+**D34. One route from design to code.**
+Every design starts as HTML: Stitch's export, or Claude Design's HTML export.
+A deterministic `normalize-design` tool converts Stitch's inline Tailwind v3
+config to a v4 `@theme`, maps values onto the tokens (failing on any it cannot
+map) and removes the CDN script. The framework conversion skill then writes
+components. Stitch's officially documented exports are HTML/CSS and Figma;
+other export formats are not relied on.
+
+**D35. Stitch automated, Claude Design by hand.**
+Stitch runs through a kit script on the Apache-2.0 `stitch-sdk`, with polling
+and retries, since generation takes minutes and MCP connections drop sooner.
+The Stitch MCP server stays available for interactive use. Claude Design has no
+API, so its output is exported by a person into
+`redesign/inputs/claude-design/<screen>/` and follows the same route.
+
+**D36. The first 5 screens.**
+An agent ranks user jobs (groups of capabilities) by Jira ticket volume, the
+number of clients asking and entry points covered, and proposes 5 screens. A
+person approves or swaps them before any design runs. Phase 7 is done when the
+screens have routes and navigation, a light/dark toggle defaulting to the
+system setting, and build, lint, unit tests and a Playwright smoke test pass in
+both themes. Data comes from a mock API generated from the inventory's request
+and response types, behind an API client that one environment flag can point
+at the real backend later. The capabilities' Gherkin scenarios become
+Playwright acceptance tests.
+
+**D37. Disclaimers.**
+Stitch can hallucinate, and these designs will not be perfect: the first 5
+screens are a starting point for how the new app could look, not a
+specification. This is said in the README, the Phase 5.5 and 7 documents, every
+design pull request description, and a banner in the generated app that
+`REDESIGN_SHOW_DISCLAIMER_BANNER=false` removes.
+
+## Quality
+
+**D38. The kit tests itself on an invented product.**
+`examples/` holds a tiny invoicing product (backend, frontend, Jira export, two
+snapshots). CI runs every step that calls no model against it; steps that call
+a model use recorded outputs, so the gates are tested without model calls.
+
+**D39. Licence.** MIT for the kit. Vendored skills keep their own licences.
+
+## Change log
+
+- 2026-11-30: D1 to D39 agreed.
+- 2026-11-30, while building the skill installer:
+  - Atlassian's `dependency-map` and `how-it-works` were dropped from D20. Their
+    renderers need a third skill (`atlassian-design`, about 90 files) beside
+    them, and HTML Jira maps add little to this pipeline. `triage-issue` stays.
+  - All framework sets install from upstream, including Svelte, so they update
+    by bumping a pin instead of re-vendoring. The Next.js set takes 3 of its 6
+    skills; the partial-prefetching pair can be added when wanted.
+  - Stitch's `stitch::extract-design-md` is vendored as
+    `stitch-extract-design-md`, because the original name breaks the
+    agentskills.io naming rule. Only the frontmatter `name` changed.
+- 2026-11-30, Phases 0 and 1 (build step 2):
+  - **Data contract.** Every file agents and tools exchange has a strict JSON
+    Schema in `packages/tools/src/schemas/`, installed into each capabilities
+    repo as `schemas/`. Version 2's shapes became multi-repo: one inventory
+    per repo (`inventory/<repo-id>.json`), evidence items carry their `repo`,
+    the manifest pins a commit per repo, and `versions/` became `snapshots/`.
+    Capabilities are qualified as `<area>.<capability>`.
+  - **kit-tools.** One TypeScript CLI, bundled by esbuild into a single
+    dependency-free `kit-tools.mjs` that bootstrap copies to
+    `tools/kit/`. Beyond Version 2's checks it adds commands so an
+    orchestrator decides nothing a script can decide: `status` (names the next
+    prompt), `next-batch`, `update-ledger` (marks verified only when the
+    files prove it, and pauses the snapshot when the pilot capability is
+    finished), `compare-second`, `batch-report` (the pull request
+    description), `run-extractors`, `clone-sources`, `pin-sources`,
+    `assign-endpoint-ids`, `join`, `apply-taxonomy`, `ci` and `check-pr`.
+  - **Endpoint ids are assigned by the kit, not by extractors**, so no stack's
+    extractor implements id or rename logic (D14). Rename candidates are
+    reported, never applied.
+  - **The join scores matches**: a shared literal segment beats a parameter,
+    and a parameter matched against a parameter beats one matched against a
+    literal. Ties stay ambiguous. A base URL prefix on the frontend is matched
+    by suffix and needs a shared literal.
+  - **Only the baseline snapshot gets a ledger.** Later snapshots get an
+    inventory only; Phase 2 walks them by diff. (Superseded in Phase 2: every
+    walked snapshot gets a ledger.)
+  - **Evidence ids**: backend `E1` to `E99`, frontend from `E101`, so the
+    two explorers never clash.
+  - **D20 changes.** The commit-to-ticket linker is the `link-tickets`
+    command, used by the `git-history-mine` skill, rather than a skill of its
+    own. `continue-flow` is a prompt backed by the `status` command. The
+    stack profiles (D14) ship inside the `build-extractor` skill as
+    `references/`, so cloud agents have them without the kit checked out.
+  - **D38 change.** The kit ships no reference extractor. The end-to-end test
+    runs `run-extractors` with a stand-in that replays recorded inventories;
+    every later step runs for real against git repositories built from
+    `examples/invoicing`.
+  - **D6 detail.** The `agent-continue` workflow runs Claude Code through
+    `anthropics/claude-code-action@v1` and is off until the variable
+    `AGENT_RUNS_ENABLED` is `true`. It needs `AGENT_GITHUB_TOKEN`, because
+    pull requests opened with the default `GITHUB_TOKEN` do not trigger the
+    `checks` workflow and would never be gated.
+  - **`.env` quoting.** In `.env` files an unquoted `#` starts a comment, which
+    silently cut permalink templates short. Templates are quoted in
+    `.env.example`, and `config-from-env` rejects a template missing its
+    placeholders.
+  - **Extractor conventions** (set in `skills/build-extractor/references/README.md`,
+    the contract every stack profile follows): routes without a leading slash
+    and with `{name}` parameters; frontend route paths with `:name`; non-HTTP
+    entry points as verbs `JOB`, `MESSAGE`, `HUB`, `GRPC` and `ACTION` with
+    fixed route forms; flags as `feature:<key>` and `config:<key>`;
+    `symbols[].hash` as `sha256:` plus the digest of the symbol's lines; HTTP
+    call ids `HC-<n>` in file and line order.
+  - **Tool changes found while writing the profiles.** One handler serving
+    several routes keeps one `action_symbol`; `assign-endpoint-ids` tells the
+    endpoints apart by verb and route. `join` reads endpoints and calls from
+    every repo whatever its role, so full-stack repos (Next.js, Nuxt,
+    SvelteKit) lose neither half. Handlers with verb `ANY` link when no
+    handler for the call's own verb matches; catch-all routes match the rest
+    of the path but must share a literal segment; SvelteKit `?/name` form
+    actions match as a final segment.
+- 2026-11-30, Phase 2 (build step 3):
+  - **Deltas are written per endpoint, not per ticket.** The original plan
+    gave each ticket a work item, so two tickets touching one endpoint needed
+    ordering and a rerun. One delta per endpoint has nothing to order, keeps
+    each model call small, and reuses the Phase 1 batch machinery
+    (`next-batch`, `update-ledger`, `render`). The changelog groups the deltas
+    by ticket afterwards (below).
+  - **Every walked snapshot gets a ledger**, marked with `from`, and each row
+    with `change`: `added`, `changed` or `carried`. `plan-deltas` writes it.
+    Carried endpoints keep their status, and their evidence, scenarios and
+    verdicts are copied forward with each snippet moved to its new lines by
+    git's line mapping, so `check-evidence` re-reads them like any other.
+    Removed endpoints need no agent: `plan-deltas` records their scenarios as
+    removed. Rename candidates are reported, never applied.
+  - **What counts as changed** is decided by `diff`, not a model: a changed
+    inventory field, a changed symbol hash of the handler or anything in its
+    `calls`, a changed frontend call linked to it, or a previous evidence
+    snippet whose lines changed. Extractors that emit no symbols fall back to
+    the handler's own lines. The commits behind a change come from
+    `git log -L` on those lines; a commit inherits the ticket keys of the
+    merge or pull request that brought it in.
+  - **The change explorer role is dropped.** The Phase 1 explorers collect
+    fresh evidence at the new snapshot; `mark-changes` then marks which
+    evidence items changed and by which commits, and `check-deltas`
+    recomputes that from git.
+  - **Ticket matching is checked by script.** Signal `a` (the ticket names
+    something in the change) and `d` (the subject restates the summary) carry
+    quotes that `check-matches` finds in Jira and in `git show`; `b`
+    (author is assignee) and `c` (date inside the ticket's span) are checked
+    from the data. The script recomputes confidence: three or more signal
+    types including `a` is high and accepted; two including `a` is medium and
+    waits for a person (`decision: pending`); anything less is untracked.
+    Tickets closed as done with no linked change are found by the kit, not
+    the matcher.
+  - **The taxonomy is only extended in Phase 2.** `extend-taxonomy` copies the
+    previous snapshot's, drops removed endpoints, and parks new ones for the
+    taxonomy role in extend mode; moving or renaming anything that was there
+    fails `extend-taxonomy --check`. A regrouping is a change of its own.
+  - **Scenario ids survive a retitle.** A changed scenario names the id it
+    continues (`was`); `register-ids` appends its new title to that row's
+    `aliases`. Rows in `ids/scenarios.json` may gain aliases, as endpoint rows
+    may; nothing else in them changes.
+  - **Changelog.** `render` writes `changelog.json` (the record Phase 3
+    loads) and `changelog.md` per walked snapshot, and a root `CHANGELOG.md`,
+    newest first. A changed or added scenario is attributed to the tickets of
+    the commits behind the changed lines it cites, else to the endpoint's
+    tickets, else it is listed as untracked. Sections: one per ticket
+    (with ticket and code mismatches), untracked changes, tickets with no
+    code, removed endpoints, commits that touch no endpoint, open items.
+  - **Config.** A snapshot may list the Jira `fixVersions` that mean it; the
+    label is the default.
+  - **No pilot pause in Phase 2.** A walked snapshot's `run-config.json`
+    starts unpaused; a person can pause it.
+  - **Review fixes.** Lines deleted or shrunk between snapshots are followed
+    to where the change landed (a deleted block by the two lines around it;
+    a block deleted at the end of a file by git's pickaxe on its longest
+    line), and `git log -L` never falls back to every commit on a file.
+    Diff headers are read with git's path quoting and only before a file's
+    first hunk. A rejected match leaves its change to be listed as
+    untracked. Code quotes in matches are compared with the commit's diff
+    without its `+`, `-` and space prefixes, and against a merge's first
+    parent. Delta-verify quotes need at least 4 characters. Removed
+    endpoints' deltas are checked to remove every scenario they had, and
+    `check-deltas` without `--ids` covers every verified row.

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/ticket-links.schema.json",
+  "title": "jira/links.json",
+  "description": "Tickets linked to code by a literal key in a commit, branch or pull request title. Never by similarity.",
+  "type": "object",
+  "properties": {
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          },
+          "prs": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "snapshots": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            }
+          },
+          "known": {
+            "type": "boolean",
+            "description": "The key exists in jira/issues.json."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ticket",
+          "repo",
+          "commits",
+          "prs",
+          "branches",
+          "snapshots",
+          "known"
+        ]
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "commits": {
+            "type": "integer"
+          },
+          "with_ticket_key": {
+            "type": "integer"
+          },
+          "share": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["commits", "with_ticket_key", "share"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["links", "stats"]
+}

@@ -1,23 +1,42 @@
 {
-  "name": "@org/source",
+  "name": "graph-rag-kit",
   "version": "0.0.0",
+  "description": "Kit for building an evidence-backed capability graph and vendor-neutral Graph RAG from git and Jira history.",
   "license": "MIT",
-  "scripts": {},
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test:scripts": "node --test \"scripts/test/*.test.mjs\"",
+    "check:vendor": "node scripts/vendor-skills.mjs --check",
+    "check:deny-list": "node scripts/check-deny-list.mjs",
+    "vendor-skills": "node scripts/vendor-skills.mjs",
+    "install-skills": "bash scripts/install-skills.sh"
+  },
   "dependencies": {},
   "devDependencies": {
+    "@nx/esbuild": "24.0.0",
     "@nx/js": "24.0.0",
+    "@nx/vitest": "24.0.0",
     "@swc-node/register": "1.11.1",
     "@swc/core": "1.15.8",
     "@swc/helpers": "0.5.18",
     "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "~5.0.1",
+    "esbuild": "^0.27.0",
     "nx": "24.0.0",
     "prettier": "^3.8.1",
     "tslib": "^2.3.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0",
+    "vitest": "~5.0.1"
   },
   "workspaces": [
     "packages/*"
   ],
-  "packageManager": "npm@11.20.0"
+  "packageManager": "npm@11.20.0",
+  "nx": {
+    "name": "kit"
+  }
 }

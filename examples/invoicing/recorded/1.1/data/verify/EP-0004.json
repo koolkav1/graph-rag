@@ -1,0 +1,37 @@
+{
+  "endpoint_id": "EP-0004",
+  "snapshot": "1.1",
+  "scenario_verdicts": [
+    {
+      "local_key": "s1",
+      "verdict": "pass",
+      "steps": [
+        {
+          "index": 0,
+          "result": "supported",
+          "quote": "@Roles('Finance.Admin')",
+          "extra_claim": ""
+        },
+        {
+          "index": 1,
+          "result": "supported",
+          "quote": "async lockInvoice(@Param('id') id: string) {",
+          "extra_claim": ""
+        },
+        {
+          "index": 2,
+          "result": "supported",
+          "quote": "return this.repo.setStatus(id, 'Locked');",
+          "extra_claim": ""
+        }
+      ]
+    }
+  ],
+  "coverage_gaps": [],
+  "evidence_requests": [],
+  "summary": {
+    "pass": 1,
+    "fail": 0
+  },
+  "model": "recorded-fixture"
+}

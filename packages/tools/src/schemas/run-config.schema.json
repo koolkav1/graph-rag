@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/run-config.schema.json",
+  "title": "snapshots/<label>/run-config.json",
+  "description": "Controls Phase 1 batches for one snapshot.",
+  "type": "object",
+  "properties": {
+    "paused": {
+      "type": "boolean"
+    },
+    "batch_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "pilot_capability": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+    }
+  },
+  "additionalProperties": false,
+  "required": ["paused", "batch_size", "pilot_capability"]
+}

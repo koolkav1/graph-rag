@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/manifest.schema.json",
+  "title": "snapshots/<label>/manifest.json",
+  "description": "The exact commits a snapshot was extracted from. Every later run checks out these commits.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "repos": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "enum": ["backend", "frontend", "database", "shared"]
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "detected": {
+            "type": "object",
+            "description": "Facts the extractor detected, such as target frameworks or framework version."
+          }
+        },
+        "additionalProperties": false,
+        "required": ["url", "role", "ref", "commit"]
+      }
+    },
+    "kit": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "type": ["string", "null"]
+        },
+        "tag": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["commit", "tag"]
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "repos", "kit"]
+}

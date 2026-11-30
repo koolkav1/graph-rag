@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/config.schema.json",
+  "title": "capabilities.config.yaml",
+  "description": "Configuration of a capabilities repo. Written by config-from-env, then edited by people.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "repos": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "enum": ["backend", "frontend", "database", "shared"]
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permalink": {
+            "type": "string",
+            "description": "Line-range link template with {repo} {commit} {path} {start} {end}."
+          },
+          "checkout": {
+            "type": "string",
+            "description": "Path of the local clone, relative to the capabilities repo. Default ../<repo name>."
+          },
+          "extractor": {
+            "type": ["string", "null"],
+            "description": "Command that writes this repo's inventory; set by prompt 0.2."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "url",
+          "role",
+          "languages",
+          "frameworks",
+          "permalink"
+        ]
+      }
+    },
+    "snapshots": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "refs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Ref per repo id. A repo left out keeps the ref of the previous snapshot."
+          },
+          "fixVersions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Jira fix versions that mean this snapshot. Default: the label."
+          }
+        },
+        "additionalProperties": false,
+        "required": ["label", "refs"]
+      }
+    },
+    "baseline": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "ticketKeyPattern": {
+      "type": "string",
+      "minLength": 1
+    },
+    "jira": {
+      "type": "object",
+      "properties": {
+        "access": {
+          "enum": ["auto", "mcp", "rest", "export"]
+        },
+        "deployment": {
+          "enum": ["cloud", "datacenter"]
+        },
+        "baseUrl": {
+          "type": "string"
+        },
+        "jql": {
+          "type": "string"
+        },
+        "exportPath": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "object",
+          "properties": {
+            "acceptanceCriteria": {
+              "type": ["string", "null"]
+            },
+            "client": {
+              "type": ["string", "null"]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["acceptanceCriteria", "client"]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "access",
+        "deployment",
+        "baseUrl",
+        "jql",
+        "exportPath",
+        "fields"
+      ]
+    },
+    "batchSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "repos",
+    "snapshots",
+    "baseline",
+    "ticketKeyPattern",
+    "jira",
+    "batchSize"
+  ]
+}

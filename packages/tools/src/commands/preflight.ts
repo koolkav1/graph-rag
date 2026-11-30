@@ -1,0 +1,399 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  checkoutPath,
+  loadConfig,
+  previousSnapshot,
+  snapshotRefs,
+} from '../lib/config.js';
+import { type Command, type Ctx, report, required } from '../lib/command.js';
+import { historyGaps } from '../lib/phase2.js';
+import { git, resolveRef } from '../lib/git.js';
+import { exists, listFiles, readJson } from '../lib/io.js';
+import type { Config } from '../lib/types.js';
+
+/**
+ * Models recommended for the judgement roles (reader, verifier), as of the
+ * date below. Matching ignores case and punctuation, so "claude-opus-5-5"
+ * matches "Opus 5.5". Keep in step with "Choosing models" in the kit README.
+ */
+export const RECOMMENDED_MODELS = {
+  asOf: '2026-11',
+  names: [
+    'Fable 5.2',
+    'Opus 5.5',
+    'Gemini Argon',
+    'Gemini Neo',
+    'Gemini Carbon',
+    'Astra',
+    'Sol',
+    'Muse Wonder Full',
+    'Kimi K3.1 Pro',
+    'Qwen 4 Max',
+  ],
+};
+
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export function isRecommended(model: string): boolean {
+  const m = squash(model);
+  return RECOMMENDED_MODELS.names.some(
+    (n) =>
+      m.includes(squash(n)) || m.includes(squash(n.replace(/^Gemini /, ''))),
+  );
+}
+
+type Level = 'ok' | 'warn' | 'fail';
+interface Finding {
+  level: Level;
+  check: string;
+  detail: string;
+}
+
+const PHASES = [
+  'bootstrap',
+  'extract',
+  'history',
+  'taxonomy',
+  'phase1',
+  'phase2-changes',
+  'phase2',
+] as const;
+type Phase = (typeof PHASES)[number];
+
+function checkModels(env: NodeJS.ProcessEnv, findings: Finding[]) {
+  for (const tier of ['BUILDER', 'READER', 'VERIFIER']) {
+    const value = env[`MODEL_${tier}`];
+    if (!value) {
+      findings.push({
+        level: 'warn',
+        check: `MODEL_${tier}`,
+        detail: 'not set; the harness default will run and be recorded',
+      });
+    } else if (tier !== 'BUILDER' && !isRecommended(value)) {
+      findings.push({
+        level: 'warn',
+        check: `MODEL_${tier}`,
+        detail: `"${value}" is not on the recommended list (as of ${RECOMMENDED_MODELS.asOf}); judgement roles need a strong model`,
+      });
+    } else
+      findings.push({ level: 'ok', check: `MODEL_${tier}`, detail: value });
+  }
+  if (env.MODEL_READER && env.MODEL_READER === env.MODEL_VERIFIER) {
+    findings.push({
+      level: 'warn',
+      check: 'verifier',
+      detail:
+        'same model as the reader; a different model family gives an independent read',
+    });
+  }
+}
+
+async function checkJira(config: Config, ctx: Ctx, findings: Finding[]) {
+  const access = config.jira.access;
+  const exportDir = join(ctx.paths.root, config.jira.exportPath);
+  const hasExport = listFiles(exportDir).some((f) => /\.(csv|json)$/.test(f));
+  const hasToken =
+    !!ctx.env.JIRA_API_TOKEN &&
+    (config.jira.deployment === 'datacenter' || !!ctx.env.JIRA_EMAIL);
+
+  if ((access === 'rest' || access === 'auto') && hasToken) {
+    const base = config.jira.baseUrl.replace(/\/$/, '');
+    const api = config.jira.deployment === 'cloud' ? '3' : '2';
+    const auth =
+      config.jira.deployment === 'cloud'
+        ? `Basic ${Buffer.from(`${ctx.env.JIRA_EMAIL}:${ctx.env.JIRA_API_TOKEN}`).toString('base64')}`
+        : `Bearer ${ctx.env.JIRA_API_TOKEN}`;
+    try {
+      const res = await fetch(`${base}/rest/api/${api}/myself`, {
+        headers: { authorization: auth, accept: 'application/json' },
+      });
+      findings.push(
+        res.ok
+          ? { level: 'ok', check: 'jira', detail: `REST reachable at ${base}` }
+          : {
+              level: access === 'rest' ? 'fail' : 'warn',
+              check: 'jira',
+              detail: `REST answered ${res.status} at ${base}`,
+            },
+      );
+      if (res.ok) return;
+    } catch (err) {
+      findings.push({
+        level: access === 'rest' ? 'fail' : 'warn',
+        check: 'jira',
+        detail: `REST unreachable: ${(err as Error).message}`,
+      });
+    }
+    if (access === 'rest') return;
+  } else if (access === 'rest') {
+    findings.push({
+      level: 'fail',
+      check: 'jira',
+      detail:
+        'access is rest but JIRA_API_TOKEN (and JIRA_EMAIL for Cloud) is not set',
+    });
+    return;
+  }
+  if (hasExport) {
+    findings.push({
+      level: 'ok',
+      check: 'jira',
+      detail: `export files found in ${config.jira.exportPath}`,
+    });
+  } else if (access === 'export') {
+    findings.push({
+      level: 'fail',
+      check: 'jira',
+      detail: `access is export but ${config.jira.exportPath} has no .csv or .json files`,
+    });
+  } else {
+    findings.push({
+      level: 'warn',
+      check: 'jira',
+      detail:
+        'no API token and no export: only the Atlassian MCP server is left, which this script cannot test. ' +
+        'The jira-fetch skill tests it first; unattended runs should use an API token',
+    });
+  }
+}
+
+export async function preflight(
+  ctx: Ctx,
+  phase: Phase,
+  snapshot?: string,
+): Promise<Finding[]> {
+  const findings: Finding[] = [];
+  const major = Number(process.versions.node.split('.')[0]);
+  findings.push({
+    level: major >= 24 ? 'ok' : 'fail',
+    check: 'node',
+    detail: `v${process.versions.node} (needs 24 or newer)`,
+  });
+
+  try {
+    const remote = git(ctx.paths.root, ['remote', 'get-url', 'origin']).trim();
+    findings.push({
+      level: 'ok',
+      check: 'capabilities repo',
+      detail: `origin ${remote.replace(/\/\/[^@/]+@/, '//')}`,
+    });
+  } catch {
+    findings.push({
+      level: 'fail',
+      check: 'capabilities repo',
+      detail: 'not a git repository with an origin remote',
+    });
+  }
+  if (phase === 'bootstrap') {
+    checkModels(ctx.env, findings);
+    return findings;
+  }
+
+  let config: Config;
+  try {
+    config = loadConfig(ctx.paths);
+    findings.push({
+      level: 'ok',
+      check: 'config',
+      detail: `${config.repos.length} repos, ${config.snapshots.length} snapshots`,
+    });
+  } catch (err) {
+    findings.push({
+      level: 'fail',
+      check: 'config',
+      detail: (err as Error).message,
+    });
+    return findings;
+  }
+
+  const label = snapshot ?? config.baseline;
+  for (const repo of config.repos) {
+    const dir = checkoutPath(ctx.paths, repo);
+    if (!exists(join(dir, '.git'))) {
+      findings.push({
+        level: 'fail',
+        check: `repo ${repo.id}`,
+        detail: `no clone at ${dir}`,
+      });
+      continue;
+    }
+    findings.push({ level: 'ok', check: `repo ${repo.id}`, detail: dir });
+    if (phase === 'extract' || phase === 'history') {
+      const labels =
+        phase === 'history' ? config.snapshots.map((s) => s.label) : [label];
+      for (const l of labels) {
+        const ref = snapshotRefs(config, l)[repo.id];
+        try {
+          resolveRef(dir, ref);
+        } catch {
+          findings.push({
+            level: 'fail',
+            check: `ref ${repo.id}@${l}`,
+            detail: `"${ref}" not found; git fetch, or fix the snapshot ref`,
+          });
+        }
+      }
+    }
+    if (phase === 'extract' && !repo.extractor) {
+      findings.push({
+        level: 'fail',
+        check: `extractor ${repo.id}`,
+        detail: 'no extractor configured; run prompt 0.2 for this repo first',
+      });
+    }
+  }
+
+  if (phase === 'history') await checkJira(config, ctx, findings);
+  if (phase === 'phase1' || phase === 'taxonomy') {
+    const needed: [string, string][] = [
+      ['manifest', ctx.paths.manifest(label)],
+      ['ledger', ctx.paths.ledger(label)],
+    ];
+    if (phase === 'phase1')
+      needed.push(['taxonomy', ctx.paths.taxonomy(label)]);
+    for (const [what, path] of needed) {
+      findings.push(
+        exists(path)
+          ? {
+              level: 'ok',
+              check: what,
+              detail: path.slice(ctx.paths.root.length + 1),
+            }
+          : {
+              level: 'fail',
+              check: what,
+              detail: `${path.slice(ctx.paths.root.length + 1)} missing`,
+            },
+      );
+    }
+  }
+  if (phase === 'phase2-changes' || phase === 'phase2') {
+    const from = previousSnapshot(config, label);
+    const needed: [string, string][] = [];
+    if (!from || !snapshot)
+      findings.push({
+        level: 'fail',
+        check: 'snapshot',
+        detail: '--snapshot must name a snapshot after the first one',
+      });
+    else if (phase === 'phase2-changes') {
+      needed.push(
+        [`ledger ${from}`, ctx.paths.ledger(from)],
+        [`taxonomy ${from}`, ctx.paths.taxonomy(from)],
+        [`manifest ${from}`, ctx.paths.manifest(from)],
+        [`manifest ${label}`, ctx.paths.manifest(label)],
+        [`join ${label}`, ctx.paths.join(label)],
+        ['jira issues', ctx.paths.issues],
+        ...config.repos.map(
+          (r) =>
+            [`history ${r.id}`, ctx.paths.commits(r.id)] as [string, string],
+        ),
+      );
+    } else {
+      needed.push(
+        ['changes', ctx.paths.changes(label)],
+        ['ledger', ctx.paths.ledger(label)],
+        ['taxonomy', ctx.paths.taxonomy(label)],
+      );
+    }
+    for (const [what, path] of needed)
+      findings.push({
+        level: exists(path) ? 'ok' : 'fail',
+        check: what,
+        detail: `${path.slice(ctx.paths.root.length + 1)}${exists(path) ? '' : ' missing'}`,
+      });
+    const gaps =
+      phase === 'phase2-changes' ? historyGaps(ctx.paths, config, label) : [];
+    if (gaps.length)
+      findings.push({
+        level: 'fail',
+        check: 'history',
+        detail: `history of ${gaps.join(', ')} does not reach ${label}; follow prompts/phase0-history.md again`,
+      });
+  }
+  if (phase !== 'history') checkModels(ctx.env, findings);
+  return findings;
+}
+
+export const preflightCommand: Command = {
+  name: 'preflight',
+  summary:
+    'Check everything a phase needs before it starts; fails with a named reason',
+  usage:
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2 [--snapshot <label>]',
+  options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
+  async run(ctx) {
+    const phase = required(ctx, 'phase') as Phase;
+    if (!PHASES.includes(phase))
+      throw new Error(`--phase must be one of ${PHASES.join(', ')}`);
+    const findings = await preflight(
+      ctx,
+      phase,
+      typeof ctx.opts.snapshot === 'string' ? ctx.opts.snapshot : undefined,
+    );
+    const mark = { ok: 'ok  ', warn: 'warn', fail: 'FAIL' };
+    for (const f of findings)
+      ctx.out(`${mark[f.level]}  ${f.check}: ${f.detail}`);
+    const failed = findings.filter((f) => f.level === 'fail');
+    if (failed.length) {
+      ctx.err(
+        `preflight: ${failed.length} check${failed.length === 1 ? '' : 's'} failed; fix them before starting the phase`,
+      );
+      return 1;
+    }
+    ctx.out('preflight: ready');
+    return 0;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// check-skills
+// ---------------------------------------------------------------------------
+
+const HARNESS_DIRS: Record<string, string> = {
+  agents: '.agents/skills',
+  claude: '.claude/skills',
+  cursor: '.cursor/skills',
+  github: '.github/skills',
+};
+
+/** Same algorithm as the kit's installer: path and bytes of every file, sorted. */
+export function hashDir(dir: string): string {
+  const hash = createHash('sha256');
+  for (const file of listFiles(dir)) {
+    hash.update(file);
+    hash.update('\0');
+    hash.update(readFileSync(join(dir, file)));
+    hash.update('\0');
+  }
+  return `sha256-${hash.digest('hex')}`;
+}
+
+export function checkSkills(root: string): string[] {
+  const lockPath = join(root, 'skills-lock.json');
+  if (!exists(lockPath))
+    return ['skills-lock.json not found; install skills with the kit'];
+  const lock = readJson<{
+    harnesses: string[];
+    skills: Record<string, { hash: string }>;
+  }>(lockPath);
+  const problems: string[] = [];
+  for (const [name, entry] of Object.entries(lock.skills)) {
+    for (const h of lock.harnesses) {
+      const dir = join(root, HARNESS_DIRS[h], name);
+      if (!exists(dir)) problems.push(`${HARNESS_DIRS[h]}/${name}: missing`);
+      else if (hashDir(dir) !== entry.hash)
+        problems.push(`${HARNESS_DIRS[h]}/${name}: changed since install`);
+    }
+  }
+  return problems;
+}
+
+export const checkSkillsCommand: Command = {
+  name: 'check-skills',
+  summary: 'Fail if an installed skill differs from skills-lock.json',
+  usage: '',
+  run: (ctx) => report(ctx, 'check-skills', checkSkills(ctx.paths.root)),
+};

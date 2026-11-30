@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/changes.schema.json",
+  "title": "snapshots/<label>/diff/changes.json",
+  "description": "What changed since the previous snapshot, per endpoint, with the commits and literal ticket keys behind each change. Written by kit-tools diff; never edited.",
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "to": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "repos": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "from_commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "to_commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["from_commit", "to_commit"]
+      }
+    },
+    "endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "change": {
+            "enum": ["added", "changed", "removed", "carried"]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          },
+          "ticket_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rename_candidate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "endpoint_id": {
+                    "type": "string",
+                    "pattern": "^EP-[0-9]{4,}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": ["endpoint_id", "reason"]
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "endpoint_id",
+          "repo",
+          "change",
+          "reasons",
+          "commits",
+          "ticket_keys",
+          "rename_candidate"
+        ]
+      }
+    },
+    "unattached": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^U[0-9]+$"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ticket_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["id", "repo", "commits", "files", "ticket_keys"]
+      }
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "date": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "pr": {
+            "type": ["integer", "null"]
+          },
+          "branch": {
+            "type": ["string", "null"]
+          },
+          "ticket_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "sha",
+          "repo",
+          "date",
+          "author",
+          "subject",
+          "pr",
+          "branch",
+          "ticket_keys"
+        ]
+      }
+    },
+    "tickets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["key", "why"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "from",
+    "to",
+    "repos",
+    "endpoints",
+    "unattached",
+    "commits",
+    "tickets"
+  ]
+}

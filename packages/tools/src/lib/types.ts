@@ -1,0 +1,448 @@
+// Types mirroring the JSON schemas in ../schemas. The schemas are the source of
+// truth; keep these in step with them.
+
+export type Role = 'backend' | 'frontend' | 'database' | 'shared';
+
+export interface RepoConfig {
+  id: string;
+  url: string;
+  role: Role;
+  languages: string[];
+  frameworks: string[];
+  permalink: string;
+  checkout?: string;
+  extractor?: string | null;
+}
+
+export interface SnapshotConfig {
+  label: string;
+  refs: Record<string, string>;
+  /** Jira fix versions that mean this snapshot; the label when absent. */
+  fixVersions?: string[];
+}
+
+export interface Config {
+  version: 1;
+  repos: RepoConfig[];
+  snapshots: SnapshotConfig[];
+  baseline: string;
+  ticketKeyPattern: string;
+  jira: {
+    access: 'auto' | 'mcp' | 'rest' | 'export';
+    deployment: 'cloud' | 'datacenter';
+    baseUrl: string;
+    jql: string;
+    exportPath: string;
+    fields: { acceptanceCriteria: string | null; client: string | null };
+  };
+  batchSize: number;
+}
+
+export interface Manifest {
+  snapshot: string;
+  repos: Record<
+    string,
+    {
+      url: string;
+      role: Role;
+      ref: string;
+      commit: string;
+      detected?: Record<string, unknown>;
+    }
+  >;
+  kit: { commit: string | null; tag: string | null };
+}
+
+export type EntryClass =
+  | 'ui'
+  | 'public_api'
+  | 'partner_api'
+  | 'webhook'
+  | 'job'
+  | 'message'
+  | 'health'
+  | 'unknown';
+
+export interface Endpoint {
+  id?: string;
+  verb: string;
+  route: string;
+  entry_class: EntryClass;
+  action_symbol: string;
+  file: string;
+  lines: [number, number];
+  auth: string[];
+  request_type: string | null;
+  response_type: string | null;
+  calls: string[];
+  db_objects: string[];
+  flags: string[];
+  unresolved_calls: { call: string; file: string; line: number }[];
+}
+
+export interface HttpCall {
+  id: string;
+  verb: string;
+  url_pattern: string;
+  resolved: boolean;
+  service_symbol: string | null;
+  file: string;
+  lines: [number, number];
+  callers: string[];
+}
+
+export interface Inventory {
+  repo: string;
+  snapshot: string;
+  commit: string;
+  extractor: { name: string; version: string };
+  detected?: Record<string, unknown>;
+  endpoints?: Endpoint[];
+  symbols?: {
+    symbol: string;
+    file: string;
+    lines: [number, number];
+    hash: string;
+  }[];
+  routes?: {
+    path: string;
+    component: string | null;
+    module?: string | null;
+    guards: string[];
+    file: string;
+  }[];
+  http_calls?: HttpCall[];
+  db_objects?: {
+    name: string;
+    type: string;
+    file: string;
+    reads: string[];
+    writes: string[];
+    executes: string[];
+    called_by: string[];
+    dynamic_sql?: boolean;
+  }[];
+  reason_if_empty?: string | null;
+}
+
+export interface Join {
+  snapshot: string;
+  links: {
+    endpoint_id: string;
+    repo: string;
+    http_call_id: string;
+    match: 'exact' | 'pattern';
+  }[];
+  ambiguous: { repo: string; http_call_id: string; candidates: string[] }[];
+  frontend_unmatched: {
+    repo: string;
+    http_call_id: string;
+    reason: 'unresolved_url' | 'no_endpoint';
+  }[];
+  backend_unmatched: string[];
+  join_rate: number;
+}
+
+export interface EndpointIdRow {
+  id: string;
+  repo: string;
+  action_symbol: string;
+  verb: string;
+  route: string;
+  first_seen: string;
+  aliases: {
+    action_symbol: string;
+    verb: string;
+    route: string;
+    snapshot: string;
+  }[];
+}
+
+export interface ScenarioIdRow {
+  id: string;
+  endpoint_id: string;
+  title: string;
+  first_seen: string;
+  /** Later titles of the same scenario, added when a Phase 2 delta retitles it. */
+  aliases?: { title: string; snapshot: string }[];
+}
+
+export type LedgerStatus = 'queued' | 'verified' | 'needs_human';
+
+/** How a Phase 2 snapshot got an endpoint's scenarios. */
+export type LedgerChange = 'added' | 'changed' | 'carried';
+
+export interface LedgerRow {
+  endpoint_id: string;
+  /** Phase 2 ledgers only. */
+  change?: LedgerChange;
+  capability: string | null;
+  status: LedgerStatus;
+  attempts: number;
+  pull_request: string | null;
+  last_error: string | null;
+}
+
+export interface Ledger {
+  snapshot: string;
+  /** The snapshot this one was walked from; absent for the baseline. */
+  from?: string;
+  rows: LedgerRow[];
+}
+
+export interface RunConfig {
+  paused: boolean;
+  batch_size: number;
+  pilot_capability: string | null;
+}
+
+export interface Taxonomy {
+  areas: {
+    slug: string;
+    name: string;
+    capabilities: {
+      slug: string;
+      name: string;
+      endpoint_ids: string[];
+      named_from: string[];
+    }[];
+  }[];
+  unassigned: { endpoint_id: string; why: string }[];
+  disagreements: { endpoint_id: string; controller: string; module: string }[];
+}
+
+export interface EvidenceItem {
+  ev: string;
+  kind: string;
+  repo: string;
+  file: string;
+  lines: [number, number];
+  symbol: string;
+  snippet: string;
+  note: string;
+}
+
+export interface Evidence {
+  endpoint_id: string;
+  snapshot: string;
+  side: 'backend' | 'frontend';
+  ui: 'found' | 'none' | 'not_applicable';
+  call_chain?: string[];
+  callers?: {
+    repo: string;
+    service_symbol: string | null;
+    components: string[];
+    ui_routes: string[];
+  }[];
+  evidence: EvidenceItem[];
+  unresolved: {
+    call: string;
+    repo: string;
+    file: string;
+    line: number;
+    searched: string;
+  }[];
+  searches?: string[];
+  flags?: string[];
+  /** Phase 2: evidence items whose lines changed since the previous snapshot. Written by mark-changes. */
+  changed_items?: { ev: string; commits: string[] }[];
+  truncated: boolean;
+  model: string;
+}
+
+export interface Step {
+  kw: 'Given' | 'And' | 'When' | 'Then' | 'But';
+  text: string;
+  ev: string[];
+}
+
+export interface Scenario {
+  local_key: string;
+  title: string;
+  kind: 'success' | 'validation' | 'permission' | 'error' | 'branch';
+  steps: Step[];
+  ui_routes: string[];
+  source: 'code' | 'jira';
+  status: 'observed' | 'intended';
+  confidence: 'high' | 'medium' | 'low';
+  confidence_reason: string;
+  /** Phase 2: the ticket sentence that states this behaviour. Required when status is intended. */
+  intent?: { ticket: string; quote: string };
+}
+
+export interface ScenarioFile {
+  endpoint_id: string;
+  snapshot: string;
+  capability: string;
+  scenarios: Scenario[];
+  uncovered: { ev: string; why: string }[];
+  unknowns: { question: string; blocking_ev: string[] }[];
+  model: string;
+}
+
+export interface VerifyFile {
+  endpoint_id: string;
+  snapshot: string;
+  scenario_verdicts: {
+    local_key: string;
+    verdict: 'pass' | 'fail';
+    steps: {
+      index: number;
+      result: 'supported' | 'overreach' | 'contradicted' | 'uncited';
+      quote: string;
+      extra_claim: string;
+    }[];
+  }[];
+  coverage_gaps: { ev: string; kind: string }[];
+  evidence_requests: { question: string; where_to_look: string }[];
+  summary: { pass: number; fail: number };
+  model: string;
+}
+
+export interface Commit {
+  sha: string;
+  date: string;
+  author: string;
+  subject: string;
+  body: string;
+  files: string[];
+  snapshot: string;
+  parents: number;
+  pr: number | null;
+  branch: string | null;
+  ticket_keys: string[];
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  body: string;
+  branch: string;
+  base: string;
+  merge_commit_sha: string | null;
+  merged_at: string;
+  author: string;
+  ticket_keys: string[];
+}
+
+export interface Issue {
+  key: string;
+  type: string;
+  status: string;
+  resolution: string | null;
+  fix_versions: string[];
+  affects_versions: string[];
+  summary: string;
+  description: string;
+  acceptance_criteria: string | null;
+  client: string | null;
+  assignee: string | null;
+  created: string | null;
+  resolved: string | null;
+  links: { type: string; key: string }[];
+  comments: { author: string; created: string; body: string }[];
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2
+// ---------------------------------------------------------------------------
+
+export type ChangeKind = 'added' | 'changed' | 'removed' | 'carried';
+
+export interface ChangeCommit {
+  sha: string;
+  repo: string;
+  date: string;
+  author: string;
+  subject: string;
+  /** The pull request that brought the commit in, own or inherited from its merge. */
+  pr: number | null;
+  branch: string | null;
+  /** Literal keys on the commit, its merge, or its pull request. */
+  ticket_keys: string[];
+}
+
+export interface Changes {
+  from: string;
+  to: string;
+  repos: Record<string, { from_commit: string; to_commit: string }>;
+  endpoints: {
+    endpoint_id: string;
+    repo: string;
+    change: ChangeKind;
+    reasons: string[];
+    commits: string[];
+    ticket_keys: string[];
+    rename_candidate: { endpoint_id: string; reason: string } | null;
+  }[];
+  unattached: {
+    id: string;
+    repo: string;
+    commits: string[];
+    files: string[];
+    ticket_keys: string[];
+  }[];
+  commits: ChangeCommit[];
+  tickets: { key: string; why: string[] }[];
+}
+
+export interface MatchSignal {
+  type: 'a' | 'b' | 'c' | 'd';
+  commit: string;
+  ticket_quote: string;
+  code_or_commit_quote: string;
+}
+
+export interface Matches {
+  matches: {
+    change_ref: string;
+    ticket_key: string;
+    confidence: 'high' | 'medium';
+    signals: MatchSignal[];
+    decision: 'accepted' | 'pending' | 'rejected';
+  }[];
+  untracked: {
+    change_ref: string;
+    nearest_ticket: string | null;
+    why_not: string;
+  }[];
+  model: string;
+}
+
+export interface Delta {
+  endpoint_id: string;
+  from: string;
+  to: string;
+  change: 'added' | 'changed' | 'removed';
+  scenarios: {
+    local_key: string;
+    relation: 'unchanged' | 'changed' | 'added';
+    /** Permanent id of the scenario at `from` that this one continues. */
+    was: string | null;
+  }[];
+  removed: { id: string; reason: string; ev: string[] }[];
+  neutral: { ev: string; why: string }[];
+  mismatches: {
+    ticket: string;
+    ticket_quote: string;
+    code_ev: string[];
+    difference: string;
+  }[];
+  model: string;
+}
+
+export interface DeltaVerify {
+  endpoint_id: string;
+  snapshot: string;
+  uncovered_changes: { ev: string }[];
+  rejected_neutral: { ev: string; why: string }[];
+  intent_failures: { local_key: string; why: string }[];
+  bad_removals: { id: string; quote: string }[];
+  missed_mismatches: {
+    ticket: string;
+    ticket_quote: string;
+    code_quote: string;
+  }[];
+  verdict: 'pass' | 'fail';
+  model: string;
+}

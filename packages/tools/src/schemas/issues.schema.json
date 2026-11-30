@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/issues.schema.json",
+  "title": "jira/issues.json",
+  "description": "Every Jira issue in scope, normalised from MCP, REST or an export.",
+  "type": "object",
+  "properties": {
+    "source": {
+      "enum": ["mcp", "rest", "export"]
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": ["string", "null"]
+          },
+          "fix_versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "affects_versions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "acceptance_criteria": {
+            "type": ["string", "null"]
+          },
+          "client": {
+            "type": ["string", "null"]
+          },
+          "assignee": {
+            "type": ["string", "null"]
+          },
+          "created": {
+            "type": ["string", "null"]
+          },
+          "resolved": {
+            "type": ["string", "null"]
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": ["type", "key"]
+            }
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "author": {
+                  "type": "string"
+                },
+                "created": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["author", "created", "body"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "type",
+          "status",
+          "resolution",
+          "fix_versions",
+          "affects_versions",
+          "summary",
+          "description",
+          "acceptance_criteria",
+          "client",
+          "assignee",
+          "created",
+          "resolved",
+          "links",
+          "comments"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["source", "issues"]
+}

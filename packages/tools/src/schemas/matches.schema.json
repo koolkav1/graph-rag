@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/matches.schema.json",
+  "title": "snapshots/<label>/diff/matches.json",
+  "description": "Ticket-to-change matches for changes that carry no literal ticket key. Written by the ticket-matcher role; check-matches verifies every quote and recomputes every confidence. A person sets decision on medium matches.",
+  "type": "object",
+  "properties": {
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "change_ref": {
+            "type": "string",
+            "pattern": "^(EP-[0-9]{4,}|U[0-9]+)$"
+          },
+          "ticket_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confidence": {
+            "enum": ["high", "medium"]
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "enum": ["a", "b", "c", "d"]
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "ticket_quote": {
+                  "type": "string"
+                },
+                "code_or_commit_quote": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "commit",
+                "ticket_quote",
+                "code_or_commit_quote"
+              ]
+            },
+            "minItems": 2
+          },
+          "decision": {
+            "enum": ["accepted", "pending", "rejected"]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "change_ref",
+          "ticket_key",
+          "confidence",
+          "signals",
+          "decision"
+        ]
+      }
+    },
+    "untracked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "change_ref": {
+            "type": "string",
+            "pattern": "^(EP-[0-9]{4,}|U[0-9]+)$"
+          },
+          "nearest_ticket": {
+            "type": ["string", "null"]
+          },
+          "why_not": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["change_ref", "nearest_ticket", "why_not"]
+      }
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": ["matches", "untracked", "model"]
+}

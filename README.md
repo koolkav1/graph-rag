@@ -1,109 +1,187 @@
-# New Nx Repository
+# graph-rag kit
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+Build an evidence-backed map of what your product does, from its source code,
+git history and Jira, then put a vendor-neutral Graph RAG, a triage assistant
+and AI-generated redesign samples on top of it.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+The kit is a set of prompts, agent skills and deterministic tools. You run it
+against your own repositories; it writes everything to a private
+**capabilities repo** through pull requests that you review. Nothing about your
+product ever comes back to this repo.
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/docs/technologies/typescript/introduction?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+> **Status:** Phases 0 to 2 are ready: bootstrap, extractors, git and Jira
+> history, the capability taxonomy, evidence-backed scenarios, and the walk
+> from release to release with a changelog per release. Later phases land in
+> order. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design.
 
-🚀 If you haven't connected to Nx Cloud yet, [complete your setup here](https://cloud.nx.app/get-started). Get faster builds with remote caching, distributed task execution, and self-healing CI. [See how your workspace can benefit](#nx-cloud).
+## How it works
 
-## Generate a library
+Compilers and parsers extract facts from your code. Models only turn those
+facts into readable capabilities and Gherkin scenarios, and every claim cites
+a snippet that a script re-reads from git. A second model audits the first.
+CI checks act as gates, and every batch of work is one pull request.
 
-```sh
-npx nx g @nx/js:lib packages/pkg1 --publishable --importPath=@my-org/pkg1
-```
+| Phase | What you get                                                                                                          |
+| ----- | --------------------------------------------------------------------------------------------------------------------- |
+| 0     | Inventory of every entry point, screen and database object per release, plus git and Jira history                     |
+| 1     | Capability catalogue and behaviour scenarios for your baseline release                                                |
+| 2     | A changelog per release, ticket by ticket, including code changes no ticket explains                                  |
+| 3     | A knowledge graph (Neo4j) with vector and full-text search                                                            |
+| 4     | An MCP server over the graph, and a triage assistant: bug, regression, feature request, works as designed, or unclear |
+| 5     | Gap analysis and roadmap: repeated asks, unfinished features, candidates to retire or merge                           |
+| 5.5   | Designs for a chat and query panel inside your existing app                                                           |
+| 6     | That chat panel built into your existing frontend, as a draft pull request                                            |
+| 7     | Five redesigned screens as a working sample app, in your choice of framework                                          |
 
-## Run tasks
+Releases are configured as **snapshots**: a label plus the branch, tag or
+commit in each repo. Phase 1 builds the baseline from the first one; Phase 2
+walks forward by diff.
 
-To build the library use:
+## What you need
 
-```sh
-npx nx run pkg1:build
-```
+- Node.js 24 or newer, and git
+- One or more source repositories (backend, frontend, database), read access only
+- An empty repository to become your capabilities repo
+- Jira access through the Atlassian MCP server, an API token, or an export file
+- An agent harness: Cursor (cloud agents and automations), Claude Code, GitHub
+  Copilot, Codex, Gemini CLI or OpenCode
+- For Phases 3 and 4: Neo4j, and an embedding model from any provider
+- For Phases 5.5 to 7: a Google Stitch API key
 
-To run any task with Nx use:
+## Quick start
 
-```sh
-npx nx run <project-name>:<target>
-```
+1. Create an empty repository for the capability catalogue (the
+   capabilities repo).
+2. Give an agent this prompt, in the capabilities repo:
 
-These targets are either [inferred automatically](https://nx.dev/docs/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
+   > Follow `prompts/0.1-bootstrap.md` from the graph-rag kit at
+   > `<kit repo URL>`, ref `<tag>`.
 
-[More about running tasks in the docs &raquo;](https://nx.dev/docs/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+   Put the settings from [.env.example](.env.example) in Cursor secrets, or in
+   a `.env` file in the capabilities repo for other harnesses.
 
-## Versioning and releasing
+3. After that, one instruction covers every step: **"Follow
+   prompts/continue-flow.md"**. It runs `kit-tools status`, which names the
+   next prompt, or the next decision a person has to make.
 
-To version and release the library use
-
-```
-npx nx release
-```
-
-Pass `--dry-run` to see what would happen without actually releasing the library.
-
-[Learn more about Nx release &raquo;](https://nx.dev/docs/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Keep TypeScript project references up to date
-
-Nx automatically updates TypeScript [project references](https://www.typescriptlang.org/docs/handbook/project-references.html) in `tsconfig.json` files to ensure they remain accurate based on your project dependencies (`import` or `require` statements). This sync is automatically done when running tasks such as `build` or `typecheck`, which require updated references to function correctly.
-
-To manually trigger the process to sync the project graph dependencies information to the TypeScript project references, run the following command:
-
-```sh
-npx nx sync
-```
-
-You can enforce that the TypeScript project references are always in the correct state when running in CI by adding a step to your CI job configuration that runs the following command:
-
-```sh
-npx nx sync:check
-```
-
-[Learn more about nx sync](https://nx.dev/reference/nx-commands#sync)
-
-## Nx Cloud
-
-Nx Cloud ensures a [fast and scalable CI](https://nx.dev/nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
-
-- [Remote caching](https://nx.dev/docs/features/ci-features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/docs/features/ci-features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/docs/features/ci-features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/docs/features/ci-features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Set up CI (non-Github Actions CI)
-
-**Note:** This is only required if your CI provider is not GitHub Actions.
-
-Use the following command to configure a CI workflow for your workspace:
+To do step 2 by hand:
 
 ```sh
-npx nx g ci-workflow
+git clone <kit repo URL> graph-rag-kit && cd graph-rag-kit
+npm ci && npx nx run tools:build
+node scripts/bootstrap.mjs --target ../my-capabilities --env-file ../my-capabilities/.env
+cd ../my-capabilities && node tools/kit/kit-tools.mjs status
 ```
 
-[Learn more about Nx on CI](https://nx.dev/docs/features/ci-features?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Bootstrap copies the skills into `.agents/skills`, `.claude/skills`,
+`.cursor/skills` and `.github/skills`, writes subagent files for the roles
+(`.cursor/agents`, `.claude/agents`, `.github/agents`) with the models you
+configured, and installs `kit-tools`, the schemas, the prompts, `AGENTS.md`
+and two workflows: `checks` (the gates) and `agent-continue` (optional
+unattended runs). `skills-lock.json` and `kit.lock` record exactly what was
+installed and from where.
 
-## Install Nx Console
+### The flow
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
+| Prompt                | What it produces                                                            |
+| --------------------- | --------------------------------------------------------------------------- |
+| `0.1-bootstrap`       | The capabilities repo, configured                                           |
+| `0.2-build-extractor` | One compiler-based extractor per source repo, with tests                    |
+| `phase0-extract`      | The inventory of a snapshot: entry points, screens, calls, database objects |
+| `phase0-history`      | Git history, Jira issues and ticket links                                   |
+| `phase1-taxonomy`     | The capability taxonomy, for a person to approve                            |
+| `phase1-batch`        | Evidence, scenarios and verdicts for one batch of entry points              |
+| `phase2-changes`      | What changed in the next snapshot, new endpoints placed, tickets matched    |
+| `phase2-batch`        | Scenario deltas for one batch of changed entry points, and the changelog    |
+| `continue-flow`       | Whichever of the above comes next                                           |
 
-[Install Nx Console &raquo;](https://nx.dev/docs/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Every prompt ends in a pull request. A person merges taxonomy and batch pull
+requests after reading the sample each one lists, and decides every
+medium-confidence ticket match.
 
-## 🔗 Learn More
+## Harness support
 
-- [Nx Documentation](https://nx.dev/docs)
-- [Crafting Your Workspace Tutorial](https://nx.dev/docs/getting-started/tutorials/crafting-your-workspace)
-- [Module Boundaries](https://nx.dev/docs/features/enforce-module-boundaries)
-- [Releasing Packages](https://nx.dev/docs/features/manage-releases)
-- [Nx Plugins](https://nx.dev/docs/concepts/nx-plugins)
-- [Nx Cloud](https://nx.dev/nx-cloud)
+| Harness                     | Skills folder it reads                                    | How runs start                      |
+| --------------------------- | --------------------------------------------------------- | ----------------------------------- |
+| Cursor                      | `.cursor/skills` (automations load only committed skills) | Automation on merged PR, or by hand |
+| Claude Code                 | `.claude/skills`                                          | GitHub Actions workflow, or by hand |
+| GitHub Copilot              | `.github/skills`                                          | By hand, or the cloud agent         |
+| Codex, Gemini CLI, OpenCode | `.agents/skills`                                          | By hand                             |
 
-## 💬 Community
+Every phase prompt reads its own progress from the capabilities repo, so it can
+be restarted at any point and does not care what started it.
 
-Join the Nx community:
+## Choosing models
 
-- [Discord](https://go.nx.dev/community)
-- [X (Twitter)](https://twitter.com/nxdevtools)
-- [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [YouTube](https://www.youtube.com/@nxdevtools)
-- [Blog](https://nx.dev/blog)
+Model choice is configuration: set `MODEL_BUILDER`, `MODEL_READER` and
+`MODEL_VERIFIER` in `.env`. Tools, extractors and evidence collection run well
+on cheaper coding models. The roles that need judgement (naming capabilities,
+writing and verifying scenarios, matching tickets to code, writing design
+briefs) need strong models, and the verifier should come from a different
+model family than the reader where your harness allows it.
+
+**Recommended for judgement roles, as of 2026-11:** Fable 5.2, Opus 5.5,
+Gemini Argon, Neo and Carbon, Astra, Sol, Muse Wonder Full, Kimi K3.1 Pro and
+Qwen 4 Max.
+
+Skills are still written so weaker models can follow them: numbered steps,
+explicit "done when" checks, scripts for anything deterministic and
+schema-validated output. Every pull request records which model each role
+actually ran on.
+
+## About the redesign samples
+
+Phases 5.5 to 7 use Google Stitch (or Claude Design, by hand) to generate
+screens, then turn them into a working app in Angular, React, Vue, Next.js,
+Astro or Svelte, with Tailwind and light and dark themes, optionally in your
+company's design tokens.
+
+**These designs will not be perfect.** Stitch is known to hallucinate. Treat the
+first five screens as a better starting point for how the new app could look,
+not as a specification. The generated app shows a banner saying so.
+
+## Roadmap
+
+- Phase prompts and tools, in phase order
+- Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
+  Graph). The kit talks to the graph through one interface, so each is a new
+  adapter.
+- More stack profiles for extractors
+
+Want the kit to support something else? [Open an issue](../../issues) and we
+will do our best.
+
+## Developing the kit
+
+This is an [Nx](https://nx.dev) workspace. Run tasks through Nx:
+
+```sh
+npm ci
+npx nx run-many -t build typecheck test -p tools  # kit-tools, incl. the end-to-end example
+npx nx run kit:test:scripts     # bootstrap, installer, vendoring and deny-list tests
+npx nx run kit:check:vendor     # vendored skills match their pinned upstream
+npx nx run kit:check:deny-list  # no private terms (needs .private/deny-list.txt)
+```
+
+| Path                           | Holds                                                               |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `packages/tools/`              | `kit-tools`: the deterministic commands and the JSON schemas        |
+| `prompts/`                     | The phase prompts installed into capabilities repos                 |
+| `skills/`                      | The kit's own skills, the manifest, and vendored third-party skills |
+| `templates/capabilities-repo/` | `AGENTS.md`, workflows and starter files                            |
+| `examples/invoicing/`          | An invented product the end-to-end test runs against                |
+| `scripts/`                     | Bootstrap, skill installer and vendoring, hygiene checks            |
+| `docs/`                        | Decisions                                                           |
+
+To refresh a vendored skill, change its `sha` in `skills/manifest.json`, run
+`npx nx run kit:vendor-skills`, read the diff and commit.
+
+Keep this repo free of anything private: put your own deny-list terms (company
+and product names, Jira keys, internal hosts), one per line, in
+`.private/deny-list.txt` locally and in a `DENY_LIST` repository secret for CI.
+`git config core.hooksPath scripts/hooks` enables the pre-commit check.
+
+## Licence
+
+MIT. Third-party skills under `skills/vendor/` keep their own licences; see
+[skills/vendor/NOTICE.md](skills/vendor/NOTICE.md).

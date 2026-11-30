@@ -1,0 +1,76 @@
+{
+  "endpoint_id": "EP-0001",
+  "snapshot": "1.0",
+  "capability": "invoicing.invoices",
+  "scenarios": [
+    {
+      "local_key": "s1",
+      "title": "Look up an existing invoice",
+      "kind": "success",
+      "steps": [
+        {
+          "kw": "Given",
+          "text": "an invoice exists with the requested id",
+          "ev": [
+            "E1"
+          ]
+        },
+        {
+          "kw": "When",
+          "text": "the client requests the invoice by id",
+          "ev": [
+            "E3"
+          ]
+        },
+        {
+          "kw": "Then",
+          "text": "the invoice is returned",
+          "ev": [
+            "E2"
+          ]
+        }
+      ],
+      "ui_routes": [],
+      "source": "code",
+      "status": "observed",
+      "confidence": "high",
+      "confidence_reason": "single path, no unresolved calls"
+    },
+    {
+      "local_key": "s2",
+      "title": "Look up an invoice that does not exist",
+      "kind": "error",
+      "steps": [
+        {
+          "kw": "Given",
+          "text": "no invoice exists with the requested id",
+          "ev": [
+            "E1"
+          ]
+        },
+        {
+          "kw": "When",
+          "text": "the client requests the invoice by id",
+          "ev": [
+            "E3"
+          ]
+        },
+        {
+          "kw": "Then",
+          "text": "the request fails with \"Invoice not found\"",
+          "ev": [
+            "E1"
+          ]
+        }
+      ],
+      "ui_routes": [],
+      "source": "code",
+      "status": "observed",
+      "confidence": "high",
+      "confidence_reason": "explicit branch"
+    }
+  ],
+  "uncovered": [],
+  "unknowns": [],
+  "model": "recorded-fixture"
+}

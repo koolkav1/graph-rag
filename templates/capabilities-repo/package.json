@@ -1,0 +1,14 @@
+{
+  "name": "capabilities",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "kit": "node tools/kit/kit-tools.mjs",
+    "status": "node tools/kit/kit-tools.mjs status",
+    "validate": "node tools/kit/kit-tools.mjs validate",
+    "ci": "node tools/kit/kit-tools.mjs ci"
+  }
+}

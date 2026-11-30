@@ -1,0 +1,80 @@
+{
+  "domain-modeling": {
+    "repo": "mattpocock/skills",
+    "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+    "path": "skills/engineering/domain-modeling",
+    "hash": "sha256-132401cf37b6e3c962b29beef522c44b09fb42fd12d856a3d6d6b70d4ec4d134"
+  },
+  "grill-with-docs": {
+    "repo": "mattpocock/skills",
+    "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+    "path": "skills/engineering/grill-with-docs",
+    "hash": "sha256-468ca89ceaaf6b65dc366070d5d91bb9201255a331ea151fcb135995e8a307c2"
+  },
+  "research": {
+    "repo": "mattpocock/skills",
+    "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+    "path": "skills/engineering/research",
+    "hash": "sha256-ad64e883777c39a5452158d8bb17d959c63952293bded0fc2cea4a14d7c09265"
+  },
+  "writing-for-agents": {
+    "repo": "mattpocock/skills",
+    "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+    "path": "skills/productivity/writing-for-agents",
+    "hash": "sha256-4c5bb101f9585ecaab530d148661c02555dfac94efa286559418c529be7fa2d9"
+  },
+  "handoff": {
+    "repo": "mattpocock/skills",
+    "sha": "9d775f407fb793553675fbe2c12749c89263825d",
+    "path": "skills/productivity/handoff",
+    "hash": "sha256-d851d33f69f73a22e2f0e28d087cf97abe7d07c62ddd2d07dfb7872e6b49d5ed"
+  },
+  "domain-analysis": {
+    "repo": "tech-leads-club/agent-skills",
+    "sha": "d0c46bfad8b1a428035beb91c1ee70a6d7356536",
+    "path": "packages/skills-catalog/skills/(architecture)/domain-analysis",
+    "hash": "sha256-acb5f64f23319e59f1249738f227c38406f3dd75dd22b1553a3792340b124d55"
+  },
+  "coupling-analysis": {
+    "repo": "tech-leads-club/agent-skills",
+    "sha": "d0c46bfad8b1a428035beb91c1ee70a6d7356536",
+    "path": "packages/skills-catalog/skills/(architecture)/coupling-analysis",
+    "hash": "sha256-62e9a2a342b0b4d8ea3fc6efd97c4d0fb62c4b508c5e655e0cb2775e06df892f"
+  },
+  "neo4j-modeling-skill": {
+    "repo": "neo4j/agent-skills",
+    "sha": "bef46a6ac15ff48e2157ff1b035f330d437f6bd0",
+    "path": "neo4j-modeling-skill",
+    "hash": "sha256-b9869ec7f590fc18c928279372cdd43afbb98f3f3f91b45582a55bd33237878f"
+  },
+  "neo4j-ontology-skill": {
+    "repo": "neo4j/agent-skills",
+    "sha": "bef46a6ac15ff48e2157ff1b035f330d437f6bd0",
+    "path": "neo4j-ontology-skill",
+    "hash": "sha256-e91493575f45e2b972b3a3d35696b8aff66ba1914a222d3c247c838f5387a374"
+  },
+  "neo4j-graphrag-skill": {
+    "repo": "neo4j/agent-skills",
+    "sha": "bef46a6ac15ff48e2157ff1b035f330d437f6bd0",
+    "path": "neo4j-graphrag-skill",
+    "hash": "sha256-afffb1096e20f0dbfb9553bfafe3dcfe74beccc50540398ba41210187de0940b"
+  },
+  "triage-issue": {
+    "repo": "atlassian/atlassian-mcp-server",
+    "sha": "352a02b05189e2a958a973867cc6eca365cb8fc3",
+    "path": "skills/triage-issue",
+    "hash": "sha256-cec40efccaf1fe061b35dfed6886181e3af844cfddc77fdf05155ea5146eb971"
+  },
+  "design-md": {
+    "repo": "google-labs-code/stitch-skills",
+    "sha": "39e9ba2941c68c8ec50c00543680137ff5bf2bea",
+    "path": "plugins/stitch-utilities/skills/design-md",
+    "hash": "sha256-5a88b8f2086690ac43eeaaeb61a1650f89d4ae68091da7cdfb4127d5c3facecd"
+  },
+  "stitch-extract-design-md": {
+    "repo": "google-labs-code/stitch-skills",
+    "sha": "39e9ba2941c68c8ec50c00543680137ff5bf2bea",
+    "path": "plugins/stitch-design/skills/extract-design-md",
+    "hash": "sha256-0ce6047c08a9ebf9f792577070501050ee2fdc265de008fd9476a8800d90dbd8"
+  }
+}

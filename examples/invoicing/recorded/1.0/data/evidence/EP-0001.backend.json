@@ -1,0 +1,43 @@
+{
+  "endpoint_id": "EP-0001",
+  "snapshot": "1.0",
+  "side": "backend",
+  "ui": "not_applicable",
+  "call_chain": [
+    "InvoicesController.getInvoice",
+    "InvoiceService.find",
+    "InvoiceRepository.findById"
+  ],
+  "evidence": [
+    {
+      "ev": "E1",
+      "kind": "branch",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        11,
+        14
+      ],
+      "symbol": "InvoicesController.getInvoice",
+      "snippet": "    const invoice = await this.invoices.find(id);\n    if (!invoice) {\n      throw new NotFound('Invoice not found');\n    }",
+      "note": "not found branch"
+    },
+    {
+      "ev": "E2",
+      "kind": "response",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        15,
+        15
+      ],
+      "symbol": "InvoicesController.getInvoice",
+      "snippet": "    return invoice;",
+      "note": "returns the invoice"
+    }
+  ],
+  "unresolved": [],
+  "flags": [],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

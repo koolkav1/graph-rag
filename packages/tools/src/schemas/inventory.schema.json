@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/inventory.schema.json",
+  "title": "snapshots/<label>/inventory/<repo-id>.json",
+  "description": "What one repo contains at one snapshot, written by that repo's extractor (a compiler or parser, never a model). Endpoint ids are added by assign-endpoint-ids.",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "extractor": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": ["name", "version"]
+    },
+    "detected": {
+      "type": "object"
+    },
+    "endpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^EP-[0-9]{4,}$"
+          },
+          "verb": {
+            "type": "string",
+            "description": "HTTP verb in upper case, or the entry kind for non-HTTP entry points (JOB, MESSAGE, HUB...)."
+          },
+          "route": {
+            "type": "string"
+          },
+          "entry_class": {
+            "enum": [
+              "ui",
+              "public_api",
+              "partner_api",
+              "webhook",
+              "job",
+              "message",
+              "health",
+              "unknown"
+            ]
+          },
+          "action_symbol": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lines": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "auth": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "request_type": {
+            "type": ["string", "null"]
+          },
+          "response_type": {
+            "type": ["string", "null"]
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "db_objects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unresolved_calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "call": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false,
+              "required": ["call", "file", "line"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "verb",
+          "route",
+          "entry_class",
+          "action_symbol",
+          "file",
+          "lines",
+          "auth",
+          "request_type",
+          "response_type",
+          "calls",
+          "db_objects",
+          "flags",
+          "unresolved_calls"
+        ]
+      }
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lines": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "hash": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["symbol", "file", "lines", "hash"]
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "component": {
+            "type": ["string", "null"]
+          },
+          "module": {
+            "type": ["string", "null"]
+          },
+          "guards": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["path", "component", "guards", "file"]
+      }
+    },
+    "http_calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "verb": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url_pattern": {
+            "type": "string"
+          },
+          "resolved": {
+            "type": "boolean"
+          },
+          "service_symbol": {
+            "type": ["string", "null"]
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "lines": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "integer",
+                "minimum": 1
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "callers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "verb",
+          "url_pattern",
+          "resolved",
+          "service_symbol",
+          "file",
+          "lines",
+          "callers"
+        ]
+      }
+    },
+    "db_objects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "enum": ["procedure", "trigger", "view", "function", "table"]
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "writes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "executes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "called_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dynamic_sql": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "file",
+          "reads",
+          "writes",
+          "executes",
+          "called_by"
+        ]
+      }
+    },
+    "reason_if_empty": {
+      "type": ["string", "null"]
+    }
+  },
+  "additionalProperties": false,
+  "required": ["repo", "snapshot", "commit", "extractor"]
+}

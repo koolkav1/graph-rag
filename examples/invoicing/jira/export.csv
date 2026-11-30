@@ -1,0 +1,7 @@
+Summary,Issue key,Issue Type,Status,Resolution,Assignee,Created,Resolved,Fix Version/s,Affects Version/s,Description,Custom field (Acceptance Criteria),Custom field (Client),Comment,Outward issue link (Blocks)
+Look up an invoice,INV-1,Story,Done,Done,Sam Lee,2026-01-05 09:00,2026-01-09 17:00,1.0,,Finance staff open an invoice by id.,"Given an invoice id, the invoice is shown.",Client A,,
+Credit notes for paid invoices,INV-3,Story,Done,Done,Sam Lee,2026-01-12 09:00,2026-02-02 17:00,1.0,,"Issue a credit note against a paid invoice, up to its total.","Only paid invoices can be credited.
+A credit note cannot exceed the invoice total.",Client B,"2026-01-20 10:00;Ana Diaz;Confirmed with finance, ""total"" means the invoice total.",INV-7
+Lock invoices after month end,INV-7,Story,Done,Done,Ana Diaz,2026-02-10 09:00,2026-03-01 17:00,1.1,,Admins lock an invoice so it cannot change.,,Client A,,
+Export invoices to CSV,INV-9,Story,Closed,Won't Do,,2026-02-11 09:00,2026-02-20 17:00,,,Export the invoice list as CSV.,,Client C,,
+Show credit note history,INV-10,Story,Done,Done,Sam Lee,2026-02-12 09:00,2026-02-27 17:00,1.1,,Show the credit notes issued against an invoice.,,Client B,,

@@ -1,0 +1,49 @@
+{
+  "backend": {
+    "1.0": [
+      {
+        "message": "Scaffold invoicing service"
+      },
+      {
+        "message": "INV-1 Add invoice lookup"
+      },
+      {
+        "message": "Merge pull request #4 from example-org/feature/INV-3-credit-notes\n\nCredit notes for paid invoices"
+      }
+    ],
+    "1.1": [
+      {
+        "message": "Tidy logging"
+      },
+      {
+        "message": "Clarify the not-found message",
+        "edits": [
+          {
+            "file": "src/invoices/invoices.controller.ts",
+            "find": "Invoice not found",
+            "replace": "No invoice with that id"
+          }
+        ]
+      },
+      {
+        "message": "Lock invoices after month end (#9)",
+        "pr_branch": "feature/INV-7-lock-invoices"
+      }
+    ]
+  },
+  "frontend": {
+    "1.0": [
+      {
+        "message": "Scaffold invoicing app"
+      },
+      {
+        "message": "Merge pull request #2 from example-org/feature/INV-3-credit-note-form"
+      }
+    ],
+    "1.1": [
+      {
+        "message": "Bump dependencies"
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.lib.json",
+  "compilerOptions": {
+    "outDir": "bundle/out-tsc",
+    "tsBuildInfoFile": "bundle/tsconfig.bundle.tsbuildinfo"
+  }
+}

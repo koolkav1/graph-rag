@@ -1,0 +1,29 @@
+name: checks
+
+# The gates. Make this a required status check on the main branch, so no
+# batch merges unless every snippet matches git, every verdict quotes its
+# evidence, ids stay append-only and rendered files match the data.
+# Installed by the graph-rag kit; replaced on kit upgrade.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      # Clones the source repos at the manifest commits (read-only token).
+      - run: node tools/kit/kit-tools.mjs ci --base "origin/${{ github.base_ref }}"
+        env:
+          APP_REPOS_TOKEN: ${{ secrets.APP_REPOS_TOKEN }}

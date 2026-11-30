@@ -1,0 +1,50 @@
+{
+  "endpoint_id": "EP-0004",
+  "snapshot": "1.1",
+  "side": "backend",
+  "ui": "not_applicable",
+  "call_chain": [
+    "InvoicesController.lockInvoice",
+    "InvoiceService.lock"
+  ],
+  "evidence": [
+    {
+      "ev": "E1",
+      "kind": "auth",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        24,
+        26
+      ],
+      "symbol": "InvoicesController.lockInvoice",
+      "snippet": "  @Post(':id/lock')\n  @Roles('Finance.Admin')\n  async lockInvoice(@Param('id') id: string) {",
+      "note": "role required"
+    },
+    {
+      "ev": "E2",
+      "kind": "state_change",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        23,
+        23
+      ],
+      "symbol": "InvoiceService.lock",
+      "snippet": "    return this.repo.setStatus(id, 'Locked');",
+      "note": "sets the status"
+    }
+  ],
+  "unresolved": [
+    {
+      "call": "InvoiceRepository.setStatus",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "line": 23,
+      "searched": "rg -n 'setStatus' src"
+    }
+  ],
+  "flags": [],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

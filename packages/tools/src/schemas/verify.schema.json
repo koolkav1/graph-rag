@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/verify.schema.json",
+  "title": "snapshots/<label>/data/verify/<endpoint-id>.json",
+  "description": "The verifier's audit of one endpoint's scenarios. Report only; every result carries a quote.",
+  "type": "object",
+  "properties": {
+    "endpoint_id": {
+      "type": "string",
+      "pattern": "^EP-[0-9]{4,}$"
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "scenario_verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "local_key": {
+            "type": "string",
+            "pattern": "^s[0-9]+$"
+          },
+          "verdict": {
+            "enum": ["pass", "fail"]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "result": {
+                  "enum": ["supported", "overreach", "contradicted", "uncited"]
+                },
+                "quote": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "extra_claim": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["index", "result", "quote", "extra_claim"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["local_key", "verdict", "steps"]
+      }
+    },
+    "coverage_gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ev": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["ev", "kind"]
+      }
+    },
+    "evidence_requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "where_to_look": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["question", "where_to_look"]
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "pass": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fail": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": ["pass", "fail"]
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "endpoint_id",
+    "snapshot",
+    "scenario_verdicts",
+    "coverage_gaps",
+    "evidence_requests",
+    "summary",
+    "model"
+  ]
+}

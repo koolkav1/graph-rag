@@ -1,0 +1,54 @@
+{
+  "endpoint_id": "EP-0004",
+  "snapshot": "1.1",
+  "capability": "invoicing.locking",
+  "scenarios": [
+    {
+      "local_key": "s1",
+      "title": "Lock an invoice",
+      "kind": "success",
+      "steps": [
+        {
+          "kw": "Given",
+          "text": "a user with the \"Finance.Admin\" role",
+          "ev": [
+            "E1"
+          ]
+        },
+        {
+          "kw": "When",
+          "text": "the user locks an invoice by id",
+          "ev": [
+            "E1"
+          ]
+        },
+        {
+          "kw": "Then",
+          "text": "the invoice status is set to \"Locked\"",
+          "ev": [
+            "E2"
+          ]
+        }
+      ],
+      "ui_routes": [],
+      "source": "code",
+      "status": "intended",
+      "confidence": "medium",
+      "confidence_reason": "InvoiceRepository.setStatus is unresolved",
+      "intent": {
+        "ticket": "INV-7",
+        "quote": "Admins lock an invoice"
+      }
+    }
+  ],
+  "uncovered": [],
+  "unknowns": [
+    {
+      "question": "What does the framework return when the role is missing?",
+      "blocking_ev": [
+        "E1"
+      ]
+    }
+  ],
+  "model": "recorded-fixture"
+}

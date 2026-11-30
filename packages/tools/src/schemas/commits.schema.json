@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/commits.schema.json",
+  "title": "history/<repo-id>.commits.json",
+  "description": "Commits of one repo up to the last snapshot, each labelled with the snapshot that first contains it.",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "date": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "snapshot": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+          },
+          "parents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pr": {
+            "type": ["integer", "null"]
+          },
+          "branch": {
+            "type": ["string", "null"]
+          },
+          "ticket_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "sha",
+          "date",
+          "author",
+          "subject",
+          "body",
+          "files",
+          "snapshot",
+          "parents",
+          "pr",
+          "branch",
+          "ticket_keys"
+        ]
+      }
+    },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "commits": {
+          "type": "integer"
+        },
+        "with_ticket_key": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["commits", "with_ticket_key"]
+    }
+  },
+  "additionalProperties": false,
+  "required": ["repo", "commits", "stats"]
+}

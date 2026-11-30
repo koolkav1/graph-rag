@@ -1,0 +1,22 @@
+{
+  "endpoint_id": "EP-0001",
+  "from": "1.0",
+  "to": "1.1",
+  "change": "changed",
+  "scenarios": [
+    {
+      "local_key": "s1",
+      "relation": "unchanged",
+      "was": "invoicing.invoices.2d9d"
+    },
+    {
+      "local_key": "s2",
+      "relation": "changed",
+      "was": "invoicing.invoices.faed"
+    }
+  ],
+  "removed": [],
+  "neutral": [],
+  "mismatches": [],
+  "model": "recorded-fixture"
+}
