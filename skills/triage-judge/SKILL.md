@@ -92,7 +92,7 @@ Through MCP, pass it to the `triage_classify` tool with the same report.
 - Every relation names a `version` from the context, and both its quotes
   appear in the report and in that version's title or steps.
 - No relation has `observed` and `expected` both `none`.
-- `npx kit-tools validate` passes (evaluation), or
+- `npx --no kit-tools validate` passes (evaluation), or
   `triage_classify` lists nothing under `dropped` (MCP).
 
 Final message: the kind, how many candidates you related, and the model you

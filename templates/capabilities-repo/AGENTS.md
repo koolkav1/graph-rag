@@ -7,8 +7,16 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 
 ## Start here
 
-1. Run `npx kit-tools status`. It names the prompt to follow next.
-2. Follow that prompt in `prompts/`. Each prompt starts with `preflight`; if
+1. Install the dependencies first (`npm ci`, or `pnpm install
+--frozen-lockfile`; `kit-install.json` names the package manager). The
+   kit's commands come from `@graph-rag-kit/nx` in `node_modules`. Always
+   run them as `npx --no kit-tools ...` and `npx --no kit-graph ...`:
+   `--no` stops `npx` from downloading an unrelated package of the same
+   name when they are not installed.
+2. If `AGENTS.local.md` exists, read it: it holds this repository's own
+   notes.
+3. Run `npx --no kit-tools status`. It names the prompt to follow next.
+4. Follow that prompt in `prompts/`. Each prompt starts with `preflight`; if
    preflight fails, stop and report what it names.
 
 ## Rules
@@ -37,10 +45,12 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 7. **Kit-managed files are not yours to change**: `schemas/`, `prompts/`,
    the skill folders and agent wrappers, `kit-install.json`,
    `skills-lock.json`, this file, `CLAUDE.md` and
-   `.github/workflows/capabilities-*.yml`. `kit-tools ci` fails if any of
-   them differs from the installed kit. Upgrades come from the kit
-   (`npx nx migrate @graph-rag-kit/nx@latest`), in a person's pull request.
-8. **Check before you commit**: `npx kit-tools validate`. Pull
+   `.github/workflows/capabilities-*.yml`. `kit-tools ci` fails when the
+   prompts, schemas, this file, `CLAUDE.md` or the workflows differ from the
+   installed kit, or a skill differs from `skills-lock.json`. Never run
+   `nx add`, `nx g @graph-rag-kit/nx:init` or `nx migrate` yourself:
+   installing and upgrading the kit is a person's pull request.
+8. **Check before you commit**: `npx --no kit-tools validate`. Pull
    requests also run `kit-tools ci`, which you cannot skip.
 9. **When something is not covered by your prompt, stop.** Open the pull
    request as a draft that says what failed. Do not improvise.
@@ -93,14 +103,14 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)               |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                        |
 | `kit-install.json`                                  | The kit version and the choices it was installed with           |
-| `npx kit-tools`                                     | The kit's deterministic commands (from `@graph-rag-kit/nx`)     |
-| `npx kit-graph`                                     | Graph load, MCP server, triage, its evaluation, gaps, Stitch    |
+| `npx --no kit-tools`                                | The kit's deterministic commands (from `@graph-rag-kit/nx`)     |
+| `npx --no kit-graph`                                | Graph load, MCP server, triage, its evaluation, gaps, Stitch    |
 | `schemas/`                                          | JSON Schema for every data file                                 |
 | `prompts/`                                          | What to do, phase by phase                                      |
 
 ## Commands
 
-Run `npx kit-tools help` for the full list. The ones you will
+Run `npx --no kit-tools help` for the full list. The ones you will
 use most: `status`, `preflight`, `validate`, `next-batch`, `check-evidence`,
 `check-verdicts`, `update-ledger`, `register-ids`, `render`, `sample`, and for
 Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
@@ -109,7 +119,7 @@ Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
 `normalize-design`, and for Phase 6 `detect-conventions`, `chat-scaffold`,
 `check-chat`, `chat-pr`, `job-inputs` and `check-jobs`.
 
-`npx kit-graph help` lists the Phase 3 to 5 commands: `ping`,
+`npx --no kit-graph help` lists the Phase 3 to 5 commands: `ping`,
 `load`, `serve`, `propose-projection`, `eval-plan`, `eval-context`,
 `eval-judge`, `eval-score`, `gaps` and `stitch`. Its MCP server is how
 agents query the graph.

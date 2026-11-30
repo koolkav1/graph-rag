@@ -27,6 +27,9 @@
   "engines": {
     "node": ">=24"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "generators": "./generators.json",
   "nx-migrations": {
     "migrations": "./dist/migrations.json"

@@ -7,7 +7,7 @@ import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
 import { graphState } from '../lib/graph-inputs.js';
 import { exists, listFiles, UserError } from '../lib/io.js';
-import { KIT_INSTALL, kitFileDrift } from '../lib/kit.js';
+import { KIT_INSTALL, kitFileDrift, kitVersion } from '../lib/kit.js';
 import {
   checkProposals,
   loadSignals,
@@ -110,7 +110,7 @@ export function status(ctx: Ctx): Status {
   if (ledger.rows.some((r) => r.status === 'queued' && !r.capability)) {
     return {
       stage: 'Phase 1: taxonomy',
-      next: `Run: npx kit-tools apply-taxonomy --snapshot ${base}, then open a pull request`,
+      next: `Run: npx --no kit-tools apply-taxonomy --snapshot ${base}, then open a pull request`,
       who: 'agent',
       pending,
     };
@@ -511,9 +511,17 @@ export const ciCommand: Command = {
     if (exists(`${ctx.paths.root}/skills-lock.json`))
       step('check-skills', checkSkills(ctx.paths.root));
     // Installed with the Nx plugin: the kit-owned files are the installed
-    // version's, unchanged.
-    if (exists(join(ctx.paths.root, KIT_INSTALL)))
-      step('check-kit-files', await kitFileDrift(ctx.paths.root, ctx.env));
+    // version's, unchanged. Running from the installed package, a missing
+    // kit-install.json fails too, so deleting it cannot turn the check off.
+    if (exists(join(ctx.paths.root, KIT_INSTALL)) || kitVersion(ctx.env)) {
+      let drift: string[];
+      try {
+        drift = await kitFileDrift(ctx.paths.root, ctx.env);
+      } catch (err) {
+        drift = [(err as Error).message];
+      }
+      step('check-kit-files', drift);
+    }
     if (base)
       step('check-pr', () => checkPr(ctx.paths.root, base, deciderRules(ctx)));
     if (!exists(ctx.paths.config)) return report(ctx, 'ci', problems);

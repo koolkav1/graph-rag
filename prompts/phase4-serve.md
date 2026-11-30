@@ -11,8 +11,8 @@ You configure, you do not decide. You never choose which capabilities
 clients see, never put a secret in a committed file, and never deploy
 anything.
 
-Below, `kit` means `npx kit-tools` and `graph` means
-`npx kit-graph`.
+Below, `kit` means `npx --no kit-tools` and `graph` means
+`npx --no kit-graph`.
 
 ## Steps
 
@@ -28,7 +28,7 @@ Below, `kit` means `npx kit-tools` and `graph` means
      "mcpServers": {
        "capabilities": {
          "command": "npx",
-         "args": ["kit-graph", "serve", "--stdio", "--env-file", ".env"]
+         "args": ["--no", "kit-graph", "serve", "--stdio", "--env-file", ".env"]
        }
      }
    }

@@ -20,7 +20,7 @@ Use it when your harness lists Atlassian MCP tools.
    fields named in `jira.fields`.
 2. Page through every result. Save each page's raw JSON response, unchanged,
    as `inputs/jira/mcp/page-001.json`, `page-002.json`, ...
-3. Normalise: `npx kit-tools jira-import --input inputs/jira/mcp --source mcp`.
+3. Normalise: `npx --no kit-tools jira-import --input inputs/jira/mcp --source mcp`.
 4. Compare the issue count with the total the search reported. If they differ,
    say so.
 
@@ -31,14 +31,14 @@ Unattended runs often cannot use MCP sign-in; that is expected.
 
 Needs `JIRA_API_TOKEN` (and `JIRA_EMAIL` for Jira Cloud) in the environment.
 
-    npx kit-tools jira-fetch
+    npx --no kit-tools jira-fetch
 
 ## Route 3: export file
 
 When neither works, ask the person to export the issues as CSV into
 `inputs/jira/`, then:
 
-    npx kit-tools jira-import --input inputs/jira --source export
+    npx --no kit-tools jira-import --input inputs/jira --source export
 
 ## Rules
 
@@ -49,4 +49,4 @@ When neither works, ask the person to export the issues as CSV into
 
 ## Done when
 
-`jira/issues.json` exists and `npx kit-tools validate` passes.
+`jira/issues.json` exists and `npx --no kit-tools validate` passes.

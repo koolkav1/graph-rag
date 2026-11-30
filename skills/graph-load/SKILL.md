@@ -11,7 +11,7 @@ ledgers, scenarios, evidence, ids, Jira, history and each snapshot's
 You never write nodes, edges or Cypher yourself, and nothing you read in
 prose becomes part of the graph.
 
-Below, `graph` means `npx kit-graph`.
+Below, `graph` means `npx --no kit-graph`.
 
 ## Settings
 
@@ -24,7 +24,7 @@ Below, `graph` means `npx kit-graph`.
 | `EMBEDDING_ENDPOINT`, `EMBEDDING_API_KEY`   | Where needed by the provider (see the kit's `.env.example`)                                                                   |
 | `EMBEDDING_TEXT`                            | `summary` (default) or `gherkin`: what a scenario is embedded as                                                              |
 
-`npx kit-graph ping --embed` checks all of them in one go.
+`npx --no kit-graph ping --embed` checks all of them in one go.
 
 ## A local Neo4j
 
@@ -46,7 +46,7 @@ Neo4j 5.13 or newer is needed for the vector indexes.
    changed one is replaced whole; only new or changed text is embedded.
 3. Read the output: one line per unit, then the totals. Copy any `warning:`
    line into the pull request description.
-4. `npx kit-tools status` no longer names Phase 3.
+4. `npx --no kit-tools status` no longer names Phase 3.
 
 ## Failures
 
@@ -72,4 +72,4 @@ Neo4j 5.13 or newer is needed for the vector indexes.
 ## Done when
 
 `graph load` exits 0, `graph/loaded.json` lists every snapshot, and
-`npx kit-tools status` names Phase 4.
+`npx --no kit-tools status` names Phase 4.

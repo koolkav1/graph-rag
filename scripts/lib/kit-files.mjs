@@ -33,9 +33,10 @@ export function kitLayout(kitRoot) {
     packaged,
     prompts: join(kitRoot, 'prompts'),
     template: join(kitRoot, 'templates', 'capabilities-repo'),
+    // The bundle's schemas are copies of the tools package's *.schema.json.
     schemas: packaged
       ? join(kitRoot, 'bin', 'schemas')
-      : join(kitRoot, 'packages', 'tools', 'bundle', 'schemas'),
+      : join(kitRoot, 'packages', 'tools', 'src', 'schemas'),
   };
 }
 
@@ -99,8 +100,9 @@ export function kitFiles({ kitRoot, packageManager }) {
   const added = [];
   let gitignore = [];
   for (const file of walk(layout.template)) {
-    // A .template suffix keeps a file (project.json) from meaning something
-    // in the kit's own workspace; it is dropped on install.
+    // A .template suffix is dropped on install. It keeps project.json from
+    // meaning something in the kit's own workspace, and .gitignore from
+    // being left out of the npm package (npm pack drops .gitignore files).
     const rel = relative(layout.template, file)
       .split('\\')
       .join('/')
@@ -122,6 +124,17 @@ export function kitFiles({ kitRoot, packageManager }) {
       });
     else added.push({ path: rel, content: text });
   }
+  // The settings template: the kit's .env.example (env.example in the
+  // package, where a dotfile could be left out). The team fills in a copy.
+  const envExample = [
+    join(kitRoot, '.env.example'),
+    join(kitRoot, 'env.example'),
+  ].find((p) => existsSync(p));
+  if (envExample)
+    added.push({
+      path: '.env.example',
+      content: readFileSync(envExample, 'utf8'),
+    });
   const dirs = { prompts: layout.prompts, schemas: layout.schemas };
   for (const [name, dir] of Object.entries(dirs)) {
     if (!existsSync(dir) || !statSync(dir).isDirectory())
@@ -173,10 +186,13 @@ export function kitDrift({ kitRoot, record, read, list }) {
     packageManager: record.packageManager ?? 'npm',
   });
   const expected = new Map(owned.map((f) => [f.path, f.content]));
+  // Line endings are not a change: a Windows checkout (core.autocrlf) turns
+  // every LF into CRLF.
+  const lf = (text) => text.replace(/\r\n/g, '\n');
   for (const [path, content] of expected) {
     const actual = read(path);
     if (actual === null) problems.push(`${path}: missing`);
-    else if (actual !== content)
+    else if (lf(actual) !== lf(content))
       problems.push(`${path}: differs from the kit's copy`);
   }
   for (const dir of OWNED_DIRS)

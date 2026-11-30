@@ -22,8 +22,8 @@ request. If your harness cannot start subagents, print
 `DISPATCH triage-judge <context file> <judgement file>` and wait for a person
 to answer DONE or FAILED. Pass file paths only, never your own summary.
 
-Below, `kit` means `npx kit-tools` and `graph` means
-`npx kit-graph`.
+Below, `kit` means `npx --no kit-tools` and `graph` means
+`npx --no kit-graph`.
 
 ## Steps
 

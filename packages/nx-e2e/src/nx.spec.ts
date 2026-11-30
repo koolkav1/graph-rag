@@ -126,6 +126,11 @@ describe.each([
         'skills-lock.json',
       ])
         expect(existsSync(join(repo, path)), path).toBe(true);
+      // From the packaged template: .env must never be committed.
+      const ignore = readFileSync(join(repo, '.gitignore'), 'utf8');
+      expect(ignore).toMatch(/^\.env$/m);
+      expect(ignore).toMatch(/^!\.env\.example$/m);
+      expect(existsSync(join(repo, '.env.example'))).toBe(true);
       const record = JSON.parse(
         readFileSync(join(repo, 'kit-install.json'), 'utf8'),
       );
@@ -142,19 +147,22 @@ describe.each([
       ).toContain(pm === 'pnpm' ? 'pnpm install --frozen-lockfile' : 'npm ci');
 
       // The kit's commands, from the workspace.
-      const preflight = run(repo, 'npx kit-tools preflight --phase bootstrap');
+      const preflight = run(
+        repo,
+        'npx --no kit-tools preflight --phase bootstrap',
+      );
       expect(preflight.out).toContain('ok    nx workspace');
       expect(preflight.out).toContain('ok    kit: @graph-rag-kit/nx 0.0.0-e2e');
-      expect(run(repo, 'npx kit-tools status').out).toContain(
+      expect(run(repo, 'npx --no kit-tools status').out).toContain(
         'Follow prompts/0.1-bootstrap.md',
       );
-      expect(run(repo, 'npx kit-graph help').code).toBe(0);
+      expect(run(repo, 'npx --no kit-graph help').code).toBe(0);
 
       // Prompt 0.1 writes the config; then the gates pass through the
       // capabilities:ci target.
       sh(
         repo,
-        "SOURCE_REPO_1_URL=https://github.com/example-org/invoicing-api SOURCE_REPO_1_ROLE=backend SNAPSHOTS='1.0=main' npx kit-tools config-from-env",
+        "SOURCE_REPO_1_URL=https://github.com/example-org/invoicing-api SOURCE_REPO_1_ROLE=backend SNAPSHOTS='1.0=main' npx --no kit-tools config-from-env",
       );
       const ci = run(repo, 'npx nx run capabilities:ci --skip-nx-cache');
       expect(ci.out).toContain('ok    check-kit-files');
@@ -162,11 +170,11 @@ describe.each([
 
       // A hand edit to a kit-owned file fails the gates; init restores it.
       writeFileSync(join(repo, 'prompts', 'continue-flow.md'), 'edited\n');
-      const edited = run(repo, 'npx kit-tools ci');
+      const edited = run(repo, 'npx --no kit-tools ci');
       expect(edited.code).toBe(1);
       expect(edited.out).toContain('prompts/continue-flow.md: differs');
       sh(repo, 'npx nx g @graph-rag-kit/nx:init');
-      expect(run(repo, 'npx kit-tools ci').code).toBe(0);
+      expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
     },
     900_000,
   );

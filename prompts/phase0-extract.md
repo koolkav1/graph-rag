@@ -12,20 +12,20 @@ correct inventory data yourself.
 ## Steps
 
 1. Read `AGENTS.md`. Run
-   `npx kit-tools preflight --phase extract --snapshot SNAPSHOT`.
+   `npx --no kit-tools preflight --phase extract --snapshot SNAPSHOT`.
    Stop on any FAIL.
 2. If `snapshots/SNAPSHOT/ledger.json` exists with any row that is not
    `queued`, stop and say so: that snapshot's inventory is frozen.
 3. Run, in order, stopping at the first failure:
 
-       npx kit-tools pin-sources --snapshot SNAPSHOT
-       npx kit-tools run-extractors --snapshot SNAPSHOT
-       npx kit-tools assign-endpoint-ids --snapshot SNAPSHOT
-       npx kit-tools join --snapshot SNAPSHOT
+       npx --no kit-tools pin-sources --snapshot SNAPSHOT
+       npx --no kit-tools run-extractors --snapshot SNAPSHOT
+       npx --no kit-tools assign-endpoint-ids --snapshot SNAPSHOT
+       npx --no kit-tools join --snapshot SNAPSHOT
 
 4. Only when SNAPSHOT is the baseline:
-   `npx kit-tools init-snapshot --snapshot SNAPSHOT`.
-5. `npx kit-tools validate`.
+   `npx --no kit-tools init-snapshot --snapshot SNAPSHOT`.
+5. `npx --no kit-tools validate`.
 6. Open one pull request from a branch named `inventory/SNAPSHOT`, titled
    "Inventory SNAPSHOT".
 

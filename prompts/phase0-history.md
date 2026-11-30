@@ -11,12 +11,12 @@ scope, link them by literal ticket key, and open one pull request.
 
 ## Steps
 
-1. Read `AGENTS.md`. Run `npx kit-tools preflight --phase history`.
+1. Read `AGENTS.md`. Run `npx --no kit-tools preflight --phase history`.
    Stop on any FAIL.
 2. Load the `jira-fetch` skill and follow it to produce `jira/issues.json`.
 3. Load the `git-history-mine` skill and follow it: pull requests, git
    history, then ticket links.
-4. `npx kit-tools validate`.
+4. `npx --no kit-tools validate`.
 5. Open one pull request from a branch named `history/<today's date>`, titled
    "Git and Jira history".
 

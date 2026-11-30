@@ -1,4 +1,4 @@
-name: agent-continue
+name: capabilities-agent-continue
 
 # Runs the next step of the pipeline with Claude Code after every merge to
 # main, and on demand. Off until you set the repository variable
@@ -53,7 +53,7 @@ jobs:
 
       # kit:install
 
-      - run: npx kit-tools clone-sources
+      - run: npx --no kit-tools clone-sources
 
       - uses: anthropics/claude-code-action@v1
         with:

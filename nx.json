@@ -70,15 +70,16 @@
     "projects": ["nx"],
     "projectsRelationship": "fixed",
     "version": {
-      "conventionalCommits": false
+      "conventionalCommits": false,
+      "git": {
+        "commit": true,
+        "tag": true,
+        "commitMessage": "Release @graph-rag-kit/nx {version}"
+      }
     },
     "changelog": {
       "workspaceChangelog": false,
       "projectChangelogs": false
-    },
-    "git": {
-      "commit": true,
-      "tag": true
     }
   }
 }

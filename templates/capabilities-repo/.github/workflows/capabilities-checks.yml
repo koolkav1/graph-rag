@@ -1,4 +1,4 @@
-name: checks
+name: capabilities-checks
 
 # The gates. Make this a required status check on the main branch, so no
 # batch merges unless every snippet matches git, every verdict quotes its
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  capabilities-checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -33,7 +33,7 @@ jobs:
       # author; ROADMAP_DECIDERS (a repository variable) lists who may decide.
       # DESIGN_TOKENS_PATH: only if the company theme is not at
       # inputs/design/tokens.json.
-      - run: npx kit-tools ci --base "origin/${{ github.base_ref }}" --author "$PR_AUTHOR"
+      - run: npx --no kit-tools ci --base "origin/${{ github.base_ref }}" --author "$PR_AUTHOR"
         env:
           APP_REPOS_TOKEN: ${{ secrets.APP_REPOS_TOKEN }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}

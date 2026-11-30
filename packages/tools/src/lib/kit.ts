@@ -82,7 +82,11 @@ export async function kitFileDrift(
   const kit = kitRoot(env);
   if (!kit)
     return [
-      "the kit's files were not found; install @graph-rag-kit/nx (nx add @graph-rag-kit/nx)",
+      "the kit's files were not found: install the dependencies (npm ci or pnpm install); if @graph-rag-kit/nx is not in package.json, a person runs npx nx add @graph-rag-kit/nx",
+    ];
+  if (!existsSync(join(root, KIT_INSTALL)))
+    return [
+      `${KIT_INSTALL} is missing, so the kit-owned files cannot be checked; a person restores it with npx nx g @graph-rag-kit/nx:init`,
     ];
   const record = readJson<{ version?: string; packageManager?: string }>(
     join(root, KIT_INSTALL),
@@ -91,7 +95,7 @@ export async function kitFileDrift(
   const installed = kitVersion(env);
   if (installed && record.version !== installed)
     problems.push(
-      `${KIT_INSTALL} records kit ${record.version}, but ${installed} is installed: run npx nx migrate --run-migrations, or npx nx g @graph-rag-kit/nx:init`,
+      `${KIT_INSTALL} records kit ${record.version}, but ${installed} is installed: a person runs npx nx migrate --run-migrations, or npx nx g @graph-rag-kit/nx:init`,
     );
   const files = (await import(
     pathToFileURL(join(kit, 'scripts', 'lib', 'kit-files.mjs')).href
@@ -109,7 +113,7 @@ export async function kitFileDrift(
   );
   return problems.map((p) =>
     p.endsWith('missing') || p.includes('differs') || p.includes('not part')
-      ? `${p}; never edit kit-owned files, run npx nx g @graph-rag-kit/nx:init to restore them`
+      ? `${p}; never edit kit-owned files; undo the change, or a person restores them with npx nx g @graph-rag-kit/nx:init`
       : p,
   );
 }

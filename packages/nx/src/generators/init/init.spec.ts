@@ -124,3 +124,61 @@ describe('init in the kit repository', () => {
     );
   });
 });
+
+describe('init and the role models', () => {
+  it("takes the role wrappers' models from .env", async () => {
+    const tree = createTreeWithEmptyWorkspace();
+    tree.write('.env', 'MODEL_VERIFIER=example-verifier-model\n');
+    await initGenerator(tree, { harnesses: 'claude' });
+    expect(tree.read('.claude/agents/verifier.md', 'utf-8')).toContain(
+      'model: "example-verifier-model"',
+    );
+  });
+});
+
+describe('init, review of build step 5c', () => {
+  it('removes a file a release dropped from a skill folder', async () => {
+    const tree = createTreeWithEmptyWorkspace();
+    await initGenerator(tree, { harnesses: 'agents' });
+    tree.write('.agents/skills/verifier/old-notes.md', 'from an old release\n');
+    await syncKitFiles(tree);
+    expect(tree.exists('.agents/skills/verifier/old-notes.md')).toBe(false);
+    expect(tree.exists('.agents/skills/verifier/SKILL.md')).toBe(true);
+  });
+
+  it("stops on the first install rather than delete the team's files in prompts/", async () => {
+    const tree = createTreeWithEmptyWorkspace();
+    tree.write('prompts/team.md', 'ours\n');
+    await expect(initGenerator(tree, { harnesses: 'agents' })).rejects.toThrow(
+      /prompts\/team\.md: not the kit's/,
+    );
+    expect(tree.read('prompts/team.md', 'utf-8')).toBe('ours\n');
+  });
+
+  it("refuses a team's skill in a harness folder the kit has not installed into before", async () => {
+    const tree = createTreeWithEmptyWorkspace();
+    await initGenerator(tree, { harnesses: 'agents' });
+    tree.write(
+      '.cursor/skills/verifier/SKILL.md',
+      '---\nname: verifier\n---\nours\n',
+    );
+    await expect(
+      initGenerator(tree, { harnesses: 'agents,cursor' }),
+    ).rejects.toThrow(
+      /\.cursor\/skills\/verifier exists and was not installed/,
+    );
+  });
+
+  it('writes the team files once: no CAPABILITIES.md beside its own README, and nothing comes back after a delete', async () => {
+    const tree = createTreeWithEmptyWorkspace();
+    if (tree.exists('README.md')) tree.delete('README.md');
+    await initGenerator(tree, { harnesses: 'agents' });
+    expect(tree.exists('README.md')).toBe(true);
+    tree.delete('inputs/jira/README.md');
+    await syncKitFiles(tree);
+    expect(tree.exists('CAPABILITIES.md')).toBe(false);
+    expect(tree.exists('inputs/jira/README.md')).toBe(false);
+    expect(tree.read('.gitignore', 'utf-8')).toContain('!.env.example');
+    expect(tree.exists('.env.example')).toBe(true);
+  });
+});

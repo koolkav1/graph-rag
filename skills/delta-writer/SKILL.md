@@ -116,7 +116,7 @@ scenario before appears once, as a `was` or in `removed`.
 
 ## Done when
 
-`npx kit-tools check-deltas --snapshot TO --ids ENDPOINT_ID`
+`npx --no kit-tools check-deltas --snapshot TO --ids ENDPOINT_ID`
 passes.
 
 Final message: unchanged, changed, added, removed and neutral counts, mismatch

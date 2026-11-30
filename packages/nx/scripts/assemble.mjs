@@ -34,6 +34,7 @@ const copy = (from, to) => {
 rmSync(kit, { recursive: true, force: true });
 for (const dir of ['prompts', 'skills', join('templates', 'capabilities-repo')])
   copy(join(repo, dir), join(kit, dir));
+copy(join(repo, '.env.example'), join(kit, 'env.example'));
 for (const file of [
   'install-skills.mjs',
   join('lib', 'skills.mjs'),

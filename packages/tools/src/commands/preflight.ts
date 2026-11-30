@@ -461,7 +461,7 @@ function graphPreflight(
       level: 'fail',
       check: 'kit-graph',
       detail:
-        'kit-graph not found; install the kit (npx nx add @graph-rag-kit/nx)',
+        'kit-graph not found: install the dependencies (npm ci or pnpm install); if that does not help, a person runs npx nx add @graph-rag-kit/nx',
     });
     return;
   }
@@ -579,7 +579,7 @@ function redesignPreflight(
         level: 'fail',
         check: 'kit-graph',
         detail:
-          'kit-graph not found (it runs Stitch); install the kit (npx nx add @graph-rag-kit/nx)',
+          'kit-graph not found (it runs Stitch): install the dependencies (npm ci or pnpm install); if that does not help, a person runs npx nx add @graph-rag-kit/nx',
       });
     needSkill(
       'design-brief',
@@ -805,14 +805,14 @@ function kitInstallPreflight(ctx: Ctx, findings: Finding[]) {
           level: 'fail',
           check: 'nx workspace',
           detail:
-            'no nx.json: create the repo with npx create-nx-workspace@24 capabilities --preset=apps --nxCloud=skip --defaultBase=main, then npx nx add @graph-rag-kit/nx',
+            'no nx.json: this is not the Nx workspace the kit needs. A person creates it (README: npx create-nx-workspace@24 ... then npx nx add @graph-rag-kit/nx); never create it yourself',
         },
   );
   if (!exists(join(ctx.paths.root, KIT_INSTALL))) {
     findings.push({
       level: 'fail',
       check: 'kit',
-      detail: `no ${KIT_INSTALL}: run npx nx add @graph-rag-kit/nx`,
+      detail: `no ${KIT_INSTALL}: a person runs npx nx add @graph-rag-kit/nx`,
     });
     return;
   }
@@ -825,7 +825,7 @@ function kitInstallPreflight(ctx: Ctx, findings: Finding[]) {
       ? {
           level: 'fail',
           check: 'kit',
-          detail: `${KIT_INSTALL} records ${record.version}, but ${installed} is installed: run npx nx migrate --run-migrations, or npx nx g @graph-rag-kit/nx:init`,
+          detail: `${KIT_INSTALL} records ${record.version}, but ${installed} is installed: a person runs npx nx migrate --run-migrations, or npx nx g @graph-rag-kit/nx:init`,
         }
       : {
           level: 'ok',

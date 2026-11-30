@@ -166,11 +166,13 @@ export function planInstall({
   const previous = lockText ? JSON.parse(lockText) : null;
   const previouslyManaged = new Set(Object.keys(previous?.skills ?? {}));
 
-  // Never overwrite a skill the target owns itself.
+  // Never overwrite a skill the target owns itself: in each harness folder,
+  // only a skill the kit installed there before may be replaced.
+  const previousHarnesses = new Set(previous?.harnesses ?? []);
   if (!force) {
     for (const s of skills) {
-      if (previouslyManaged.has(s.name)) continue;
       for (const h of harnesses) {
+        if (previouslyManaged.has(s.name) && previousHarnesses.has(h)) continue;
         if (view.exists(`${HARNESS_DIRS[h]}/${s.name}`)) {
           throw new Error(
             `${HARNESS_DIRS[h]}/${s.name} exists and was not installed by the kit; ` +

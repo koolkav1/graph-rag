@@ -14,7 +14,7 @@ literal ticket keys only, never from similar wording.
 1. For repos hosted on GitHub, fetch merged pull requests first, because squash
    merges drop branch names from git and branch names carry ticket keys:
 
-       npx kit-tools pull-requests
+       npx --no kit-tools pull-requests
 
    It needs `APP_REPOS_TOKEN` or `GITHUB_TOKEN`. Repos on other hosts are
    skipped; their merge messages are parsed instead.
@@ -22,16 +22,16 @@ literal ticket keys only, never from similar wording.
 2. Make sure every source repo has all refs: `git -C <clone> fetch --tags origin`.
 3. Mine commits, each labelled with the first snapshot that contains it:
 
-       npx kit-tools git-history
+       npx --no kit-tools git-history
 
    For very long histories, limit the baseline with `--since <date>` and say
    so in the pull request.
 
 4. After `jira/issues.json` exists (see the `jira-fetch` skill), link tickets:
 
-       npx kit-tools link-tickets
+       npx --no kit-tools link-tickets
 
-5. Run `npx kit-tools validate`.
+5. Run `npx --no kit-tools validate`.
 
 ## Report in the pull request
 

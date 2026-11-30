@@ -28,7 +28,7 @@ request. If your harness cannot start subagents, print
 `DISPATCH chat-panel-builder <clone> redesign/conventions/<repo>.json` and
 wait for a person to answer DONE or FAILED.
 
-Below, `kit` means `npx kit-tools`.
+Below, `kit` means `npx --no kit-tools`.
 
 ## Steps
 

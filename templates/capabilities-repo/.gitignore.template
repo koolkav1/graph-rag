@@ -1,6 +1,7 @@
 node_modules/
 .env
 .env.*
+!.env.example
 # Cursor automation memories must never become state
 MEMORIES.md
 snapshots.proposed.yaml

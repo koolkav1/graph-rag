@@ -82,7 +82,7 @@ frontend repo's id in `repo`. Number them from `E101` upward.
 
 ## Done when
 
-`npx kit-tools check-evidence --snapshot SNAPSHOT --ids <your ids>`
+`npx --no kit-tools check-evidence --snapshot SNAPSHOT --ids <your ids>`
 passes.
 
 Final message: one line per endpoint with caller count, evidence count and

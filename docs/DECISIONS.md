@@ -22,9 +22,17 @@ workspace that installs it. A person creates it from an empty private
 repository: `npx create-nx-workspace@24 capabilities --preset=apps
 --nxCloud=skip --defaultBase=main`, then `npx nx add @graph-rag-kit/nx`,
 commit, add the remote and push. An agent never runs `create-nx-workspace`,
-which builds something else when it detects one. The plugin's `init`
-generator adds only what is missing and leaves the team's own files alone;
-an `AGENTS.md` or `CLAUDE.md` the workspace had moves to `AGENTS.local.md`.
+which builds something else when it detects one. `nx add` passes no
+options to `init`, so choices are made with `npx nx g @graph-rag-kit/nx:init
+...` before the first commit. The plugin's `init` generator replaces the
+kit-owned files, and writes the files a team may change only on the first
+install and only when missing; an `AGENTS.md` or `CLAUDE.md` the workspace
+had moves to `AGENTS.local.md`. It stops rather than delete files of the
+team's in `prompts/` or `schemas/`, or a skill of the same name in a harness
+folder it has not installed into before. The kit's commands run as
+`npx --no kit-tools` and `npx --no kit-graph`: `--no` stops `npx` from
+downloading an unrelated public package of the same name when the
+dependencies are not installed (one named `kit-tools` exists).
 npm and pnpm are tested; yarn and bun are a best effort. A `preset`
 generator and a `create-graph-rag-kit` command are future work.
 
@@ -135,7 +143,8 @@ history miner, graph loader and MCP server are written once in this kit as
 tested Nx packages, and installed into each capabilities repo at a pinned
 version: `kit-tools` (packages/tools) and `kit-graph` (packages/graph: graph
 loader, MCP server, triage and its evaluation, gap signals, the Stitch
-runner), each bundled into one file with nothing to install. Agents never write the code that enforces their own
+runner), each bundled into one file with no dependencies of its own,
+shipped as the commands of `@graph-rag-kit/nx`. Agents never write the code that enforces their own
 gates.
 
 **D14. Extractors per stack, behind a schema contract.**
@@ -153,8 +162,9 @@ extractors may use whatever SDK their stack needs.
 
 **D16. Git host.**
 GitHub is fully supported: checks workflow, permalinks, read token. Other hosts
-work through a per-repo permalink template; the checks are plain `npm run`
-scripts that any CI can call. Only a GitHub Actions workflow ships.
+work through a per-repo permalink template; the checks are one command,
+`npx --no kit-tools ci` (or `nx run capabilities:ci`), that any CI can call.
+Only a GitHub Actions workflow ships.
 
 ## Skills and agents
 
@@ -222,7 +232,8 @@ the set for the existing frontend's framework.
 Semver versions of `@graph-rag-kit/nx` via `nx release`: a maintainer runs
 `nx release version`, pushes the tag, and the release workflow publishes to
 npm with provenance through trusted publishing, with no stored token. A
-capabilities repo pins the version in its `package.json`; `kit-install.json`
+capabilities repo depends on it in its `package.json` (the lockfile fixes
+the exact version); `kit-install.json`
 records the version, package manager, skill sets and harnesses it was
 installed with. To upgrade, a person runs `npx nx migrate
 @graph-rag-kit/nx@<version>` and `npx nx migrate --run-migrations` in a pull
@@ -233,7 +244,7 @@ replaces every kit-owned file (`AGENTS.md`, `CLAUDE.md`, `prompts/`,
 the data layout add migrations of their own. `kit-tools ci` fails when a
 kit-owned file differs from the installed version's, which catches a hand
 edit and a half-run migration alike. The kit's commands stay commands
-(`npx kit-tools`, `npx kit-graph`); one Nx target, `capabilities:ci`, runs
+(`npx --no kit-tools`, `npx --no kit-graph`); one Nx target, `capabilities:ci`, runs
 the gates.
 
 ## Models
@@ -806,7 +817,7 @@ a model use recorded outputs, so the gates are tested without model calls.
   - **Upgrades go through `nx migrate`.** Every release re-copies the
     kit-owned files and `kit-tools ci` fails if they drift. `bootstrap.mjs`,
     `kit.lock` and `kit upgrade` are removed. The data stays at the
-    repository root; tools are still called as commands (`npx kit-tools`),
+    repository root; tools are still called as commands (`npx --no kit-tools`),
     with one `nx run capabilities:ci` target.
   - **The redesign app is `apps/redesign-web`,** generated through the
     official Nx plugin for Angular, React, Vue or Next.js, on Nx ^24. Astro
@@ -896,3 +907,31 @@ a model use recorded outputs, so the gates are tested without model calls.
     npm's symlinked bins kept the bundles from running (they now compare
     real paths) and that a nested `nx` inherited the kit's workspace root.
     The release workflow publishes on a version tag with provenance.
+- 2026-11-30, review of build step 5c (fixes before merge):
+  - **`npx --no`.** Every prompt, skill, template, workflow and message
+    runs the commands as `npx --no kit-tools` / `npx --no kit-graph`, and
+    AGENTS.md now says to install the dependencies first: a public package
+    named `kit-tools` exists, and plain `npx` would have downloaded and run
+    it (with `.env` passed to it in the MCP configuration).
+  - **Install fixes.** The template `.gitignore` ships as
+    `.gitignore.template`, because npm leaves `.gitignore` files out of a
+    package; without it `.env` was never ignored. `init` installs
+    `.env.example` (and un-ignores it), reads the role models from `.env`,
+    removes files a release dropped from a skill folder (deleting a folder
+    in Nx's tree and writing into it again kept the old files), checks
+    skill ownership per harness folder, stops rather than delete the team's
+    files in `prompts/` or `schemas/` on a first install, and writes the
+    team's files on the first install only. The kit-owned files are
+    compared without regard to line endings, a missing `kit-install.json`
+    fails `ci` when the kit is installed, and a failure in the drift check
+    no longer stops the other gates. Messages that name `nx add`, `init`
+    or `nx migrate` say a person runs them; AGENTS.md says agents never do.
+  - **Release.** Git options moved to `release.version.git` (the top-level
+    form made `nx release version` fail), the package is published with
+    `access: public`, and a version with a pre-release part is published
+    under `next`. If npm will not set a trusted publisher before the
+    package exists, the first version is published once by hand.
+  - **Docs.** `nx add` passes no options, so the README and the package
+    page show `nx g @graph-rag-kit/nx:init` for them. The workflows are
+    named `capabilities-checks` and `capabilities-agent-continue` inside
+    too. D1, D13, D16 and D22 were corrected; D4 did not need to change.

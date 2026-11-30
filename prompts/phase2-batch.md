@@ -17,7 +17,7 @@ request. If your harness cannot start subagents, print one line per job as
 `DISPATCH <role> <inputs>` and wait for a person to answer DONE or FAILED.
 Every role call starts fresh. Pass file paths and ids only.
 
-Below, `kit` means `npx kit-tools`.
+Below, `kit` means `npx --no kit-tools`.
 
 ## Steps
 

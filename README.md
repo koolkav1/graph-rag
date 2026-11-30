@@ -78,28 +78,32 @@ workspace that installs it.
    ```
 
    npm and pnpm (`--packageManager=pnpm`) are tested; yarn and bun are not.
-   Options for `nx add` (or `npx nx g @graph-rag-kit/nx:init` later):
-   `--harnesses agents,claude,cursor,github`, `--frameworks angular,...` and
-   `--design`.
+   `nx add` installs the defaults; Nx does not pass options through it. To
+   choose, run `init` before committing, for example
+   `npx nx g @graph-rag-kit/nx:init --frameworks angular --design --harnesses claude,cursor`
+   (`--harnesses` from `agents`, `claude`, `cursor`, `github`).
 
-3. Give an agent the prompt **"Follow prompts/0.1-bootstrap.md"** in the
-   capabilities repo. Put the settings from [.env.example](.env.example) in
-   Cursor secrets, or in a `.env` file in the capabilities repo for other
-   harnesses. It writes `capabilities.config.yaml`, clones the source repos
-   and opens the first pull request.
-4. After that, one instruction covers every step: **"Follow
+3. Fill in the settings: copy `.env.example` (the kit installed it; the
+   same file is [.env.example](.env.example) here) to `.env`, or put them in
+   Cursor secrets. The role wrappers take their models from `MODEL_*` there,
+   so once `.env` is filled in, run `npx nx g @graph-rag-kit/nx:init` again
+   and commit what changed.
+4. Give an agent the prompt **"Follow prompts/0.1-bootstrap.md"** in the
+   capabilities repo. It writes `capabilities.config.yaml`, clones the
+   source repos and opens the first pull request.
+5. After that, one instruction covers every step: **"Follow
    prompts/continue-flow.md"**. It runs `kit-tools status`, which names the
    next prompt, or the next decision a person has to make.
 
 `nx add` copies the skills into `.agents/skills`, `.claude/skills`,
 `.cursor/skills` and `.github/skills`, writes subagent files for the roles
-(`.cursor/agents`, `.claude/agents`, `.github/agents`) with the models you
-configured, and installs the schemas, the prompts, `AGENTS.md`, a
+(`.cursor/agents`, `.claude/agents`, `.github/agents`) with the models in
+`MODEL_*` (from the environment or `.env`), and installs the schemas, the prompts, `AGENTS.md`, a
 `capabilities:ci` target and two workflows: `capabilities-checks` (the gates)
 and `capabilities-agent-continue` (optional unattended runs). An `AGENTS.md`
 or `CLAUDE.md` the workspace already had moves to `AGENTS.local.md`.
 `kit-install.json` and `skills-lock.json` record exactly what was installed.
-The commands are `npx kit-tools` and `npx kit-graph`.
+The commands are `npx --no kit-tools` and `npx --no kit-graph`.
 
 To upgrade, in a pull request of its own:
 
@@ -254,8 +258,8 @@ actually ran on.
 ## About the redesign samples
 
 Phases 5.5 to 7 use Google Stitch (or Claude Design, by hand) to generate
-screens, then turn them into a working app in Angular, React, Vue, Next.js,
-Astro or Svelte, with Tailwind and light and dark themes, optionally in your
+screens, then turn them into a working app in Angular, React, Vue or
+Next.js (an Nx app in the capabilities repo), with Tailwind and light and dark themes, optionally in your
 company's design tokens.
 
 **These designs will not be perfect.** Stitch is known to hallucinate. Treat the
@@ -281,8 +285,9 @@ This is an [Nx](https://nx.dev) workspace. Run tasks through Nx:
 
 ```sh
 npm ci
-npx nx run-many -t build typecheck test -p tools graph  # kit-tools and kit-graph, incl. the end-to-end example
-npx nx run kit:test:scripts     # bootstrap, installer, vendoring and deny-list tests
+npx nx run-many -t build typecheck test -p tools graph nx  # kit-tools, kit-graph (incl. the end-to-end example) and the plugin
+npx nx run nx-e2e:e2e           # the plugin from a local registry, set up as in the Quick start (npm, and pnpm if installed)
+npx nx run kit:test:scripts     # installer, kit-file, vendoring and deny-list tests
 npx nx run kit:check:vendor     # vendored skills match their pinned upstream
 npx nx run kit:check:deny-list  # no private terms (needs .private/deny-list.txt)
 ```
@@ -300,11 +305,13 @@ NEO4J_TEST_URI=bolt://localhost:17687 NEO4J_TEST_PASSWORD=kit-test-password npx 
 | ------------------------------ | ------------------------------------------------------------------- |
 | `packages/tools/`              | `kit-tools`: the deterministic commands and the JSON schemas        |
 | `packages/graph/`              | `kit-graph`: graph loader, Neo4j adapter, MCP server, triage, image |
+| `packages/nx/`                 | `@graph-rag-kit/nx`: the published plugin (`init`, migrations)      |
+| `packages/nx-e2e/`             | The plugin's end-to-end test against a local registry               |
 | `prompts/`                     | The phase prompts installed into capabilities repos                 |
 | `skills/`                      | The kit's own skills, the manifest, and vendored third-party skills |
 | `templates/capabilities-repo/` | `AGENTS.md`, workflows and starter files                            |
 | `examples/invoicing/`          | An invented product the end-to-end test runs against                |
-| `scripts/`                     | Bootstrap, skill installer and vendoring, hygiene checks            |
+| `scripts/`                     | Skill installer, kit-owned files, vendoring, hygiene checks         |
 | `docs/`                        | Decisions, and deployment recipes per cloud                         |
 
 To refresh a vendored skill, change its `sha` in `skills/manifest.json`, run

@@ -10,6 +10,7 @@ import { detectPackageManager, logger, type Tree } from '@nx/devkit';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
 import type { InitGeneratorSchema } from './schema';
 
 /** The kit's files: dist/kit in the published package, else the kit repository. */
@@ -154,21 +155,32 @@ export async function initGenerator(
       : '';
     tree.write('AGENTS.local.md', `${before}${local.join('\n')}`);
   }
+  // prompts/ and schemas/ are the kit's: a re-sync removes what the kit no
+  // longer ships. On the first install, files already there are the team's,
+  // so init stops rather than delete them.
   const ownedPaths = new Set(owned.map((f) => f.path));
-  for (const dir of files.OWNED_DIRS)
-    for (const path of filesUnder(tree, dir))
-      if (!ownedPaths.has(path)) tree.delete(path);
+  const strangers = files.OWNED_DIRS.flatMap((dir) =>
+    filesUnder(tree, dir).filter((path) => !ownedPaths.has(path)),
+  );
+  if (!record && strangers.length && !options.force)
+    throw new Error(
+      `${strangers.join(', ')}: not the kit's, but the kit owns ${files.OWNED_DIRS.map((d) => `${d}/`).join(' and ')}; move them, or pass --force to replace them`,
+    );
+  for (const path of strangers) tree.delete(path);
   for (const f of owned) tree.write(f.path, f.content);
 
-  // 2. Files the team may change: only when missing. The kit's README goes
-  // to CAPABILITIES.md when the workspace already has a README.
-  for (const f of added) {
-    const path =
-      f.path === 'README.md' && tree.exists('README.md')
-        ? 'CAPABILITIES.md'
-        : f.path;
-    if (!tree.exists(path)) tree.write(path, f.content);
-  }
+  // 2. Files the team may change, written on the first install only, and
+  // only when missing: a later sync never brings back a file the team
+  // deleted. The kit's README goes to CAPABILITIES.md when the workspace
+  // already has a README.
+  if (!record)
+    for (const f of added) {
+      const path =
+        f.path === 'README.md' && tree.exists('README.md')
+          ? 'CAPABILITIES.md'
+          : f.path;
+      if (!tree.exists(path)) tree.write(path, f.content);
+    }
   const ignore = tree.exists('.gitignore')
     ? tree.read('.gitignore', 'utf-8')!
     : '';
@@ -195,9 +207,19 @@ export async function initGenerator(
         .map((s) => s.slice('framework-'.length)),
     design: options.design ?? recordedSets.includes('design'),
     force: options.force ?? false,
-    env: process.env,
+    // The role wrappers' models (MODEL_*): the environment, then .env.
+    env: {
+      ...(tree.exists('.env') ? parseEnv(tree.read('.env', 'utf-8')!) : {}),
+      ...process.env,
+    },
   });
-  for (const dir of planned.removeDirs) if (tree.exists(dir)) tree.delete(dir);
+  // Deleting a folder and then writing into it would bring back every old
+  // file in it (Nx's tree cancels the delete), so delete file by file what
+  // the install does not write again.
+  const written = new Set(planned.writes.map((w) => w.path));
+  for (const dir of planned.removeDirs)
+    for (const path of filesUnder(tree, dir))
+      if (!written.has(path)) tree.delete(path);
   for (const file of planned.removeFiles)
     if (tree.exists(file)) tree.delete(file);
   for (const w of planned.writes) tree.write(w.path, w.content);
@@ -221,7 +243,7 @@ export async function initGenerator(
   );
   return () => {
     logger.info(
-      'Next: commit, push, then have an agent "Follow prompts/0.1-bootstrap.md" (or run npx kit-tools status).',
+      'Next: commit, push, then have an agent "Follow prompts/0.1-bootstrap.md" (or run npx --no kit-tools status).',
     );
   };
 }
