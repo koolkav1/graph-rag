@@ -38,11 +38,7 @@
       "default": false
     },
     "framework-svelte": {
-      "description": "Official Svelte skills.",
-      "default": false
-    },
-    "framework-astro": {
-      "description": "No official Astro skill exists yet; use the Astro docs MCP server.",
+      "description": "Official Svelte skills, for a Svelte frontend in Phase 6 (the redesign app does not support Svelte yet, D30).",
       "default": false
     },
     "kit-maintenance": {

@@ -39,10 +39,14 @@ import {
   repoHunks,
 } from './lib/diff.js';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isRecommended } from './commands/preflight.js';
+import {
+  addFrameworkCommand,
+  FRAMEWORK_SKILL,
+  isRecommended,
+} from './commands/preflight.js';
 import { seededSample } from './commands/render.js';
 import type {
   Changes,
@@ -545,6 +549,33 @@ describe('ledger', () => {
 });
 
 describe('misc', () => {
+  it("names a skill of each framework's set, and none for a framework without one", () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(import.meta.dirname, '../../../skills/manifest.json'),
+        'utf8',
+      ),
+    ) as {
+      sets: Record<string, unknown>;
+      skills: { name: string; set: string }[];
+    };
+    for (const [fw, skill] of Object.entries(FRAMEWORK_SKILL)) {
+      const set = `framework-${fw}`;
+      if (skill === null) expect(manifest.sets[set]).toBeUndefined();
+      else expect(manifest.skills.find((s) => s.name === skill)?.set).toBe(set);
+    }
+    expect(FRAMEWORK_SKILL.astro).toBeNull();
+  });
+
+  it('adds a framework set without dropping the ones installed, since --frameworks replaces the list', () => {
+    expect(
+      addFrameworkCommand(['core', 'design', 'framework-react'], 'angular'),
+    ).toBe('npx nx g @graph-rag-kit/nx:init --frameworks angular,react');
+    expect(addFrameworkCommand([], 'vue')).toBe(
+      'npx nx g @graph-rag-kit/nx:init --frameworks vue',
+    );
+  });
+
   it('recognises recommended models by name', () => {
     expect(isRecommended('claude-opus-5-5')).toBe(true);
     expect(isRecommended('gemini-argon-pro')).toBe(true);

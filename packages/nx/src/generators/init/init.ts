@@ -54,7 +54,11 @@ interface KitFilesModule {
     plan: { sets: string[]; harnesses: string[] };
   }): Record<string, unknown>;
 }
-interface InstallModule {
+export interface InstallModule {
+  recordedFrameworks(sets?: string[]): {
+    frameworks: string[];
+    dropped: string[];
+  };
   planInstall(o: {
     kitRoot: string;
     view: {
@@ -195,6 +199,12 @@ export async function initGenerator(
     );
 
   // 3. Skills for every harness, and the agent wrappers for the roles.
+  // A framework set an older release installed and this one dropped is
+  // left out, so the sync migration still runs.
+  const recorded = skills.recordedFrameworks(recordedSets);
+  if (!options.frameworks)
+    for (const d of recorded.dropped)
+      logger.warn(`graph-rag kit: no longer installing framework ${d}`);
   const planned = skills.planInstall({
     kitRoot: root,
     view: {
@@ -202,11 +212,7 @@ export async function initGenerator(
       readText: (rel) => (tree.exists(rel) ? tree.read(rel, 'utf-8') : null),
     },
     harnesses: list(options.harnesses) ?? record?.harnesses,
-    frameworks:
-      list(options.frameworks) ??
-      recordedSets
-        .filter((s) => s.startsWith('framework-'))
-        .map((s) => s.slice('framework-'.length)),
+    frameworks: list(options.frameworks) ?? recorded.frameworks,
     design: options.design ?? recordedSets.includes('design'),
     force: options.force ?? false,
     // The role wrappers' models (MODEL_*): the environment, then .env.

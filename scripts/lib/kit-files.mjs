@@ -161,19 +161,6 @@ export function kitInstallRecord({ version, packageManager, plan }) {
   };
 }
 
-/** The options a recorded install was made with, to make it again. */
-export function optionsFromRecord(record) {
-  const sets = record.sets ?? [];
-  return {
-    packageManager: record.packageManager ?? 'npm',
-    harnesses: record.harnesses,
-    design: sets.includes('design'),
-    frameworks: sets
-      .filter((s) => s.startsWith('framework-'))
-      .map((s) => s.slice('framework-'.length)),
-  };
-}
-
 /**
  * Problems with the kit-owned files in a repo: anything changed, missing or
  * left over since the install. `read(rel)` returns a file's text or null;

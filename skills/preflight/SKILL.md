@@ -62,4 +62,5 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `shape <endpoint>`               | A warning only: the type is unresolved; the mock API cannot serve that endpoint. Never write a shape yourself   |
 | `gh`                             | Install the GitHub CLI and sign in with a token that may push one branch to the frontend repo                   |
 | `write access`                   | A warning only: `chat-pr` pushes one branch to the frontend repo, the kit's only write to a source              |
-| `skill <name>`                   | A warning only: a person runs `npx nx g @graph-rag-kit/nx:init --design` or `--frameworks <name>` (D21)         |
+| `skill <name>`                   | A warning only: a person runs the command in the detail (`--frameworks` lists every set to keep, D21)           |
+| `framework skills`               | A warning only: the kit has no skills for that framework (D30); there is nothing to install                     |

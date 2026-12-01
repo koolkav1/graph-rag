@@ -11,7 +11,7 @@
     },
     "frameworks": {
       "type": "string",
-      "description": "Framework skill sets, comma separated: angular, react, next, vue, svelte, astro. Default: none, or what the last install chose."
+      "description": "Framework skill sets, comma separated: angular, react, next, vue, svelte. Default: none, or what the last install chose."
     },
     "design": {
       "type": "boolean",

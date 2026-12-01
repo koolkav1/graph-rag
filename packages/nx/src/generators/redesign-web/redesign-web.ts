@@ -21,7 +21,7 @@ import {
 } from '@nx/devkit';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { initGenerator, kitRoot, load } from '../init/init';
+import { initGenerator, type InstallModule, kitRoot, load } from '../init/init';
 import type { RedesignWebGeneratorSchema } from './schema';
 
 type Framework = 'angular' | 'react' | 'next' | 'vue';
@@ -227,15 +227,14 @@ export async function redesignWebGenerator(
     redesignWeb: { framework, state },
   }));
   if (options.skills !== false) {
-    const sets = record.sets ?? [];
-    const frameworks = [
-      ...new Set([
-        ...sets
-          .filter((s) => s.startsWith('framework-'))
-          .map((s) => s.slice('framework-'.length)),
-        framework,
-      ]),
-    ];
+    const installer = await load<InstallModule>(
+      root,
+      'scripts/install-skills.mjs',
+    );
+    const recorded = installer.recordedFrameworks(record.sets ?? []);
+    for (const d of recorded.dropped)
+      logger.warn(`graph-rag kit: no longer installing framework ${d}`);
+    const frameworks = [...new Set([...recorded.frameworks, framework])];
     await initGenerator(tree, { frameworks: frameworks.join(',') });
   }
   tasks.push(() => installPackagesTask(tree));

@@ -11,7 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { check, install, resolveSets } from '../install-skills.mjs';
+import {
+  check,
+  install,
+  recordedFrameworks,
+  resolveSets,
+} from '../install-skills.mjs';
 import {
   hashDir,
   kitSkillDir,
@@ -284,6 +289,26 @@ describe('install-skills', () => {
     const target = tempDir();
     install({ kitRoot: kit, target, dryRun: true });
     assert.ok(!existsSync(join(target, 'skills-lock.json')));
+  });
+
+  it('refuses a dropped framework with its reason, and leaves it out of a recorded install', () => {
+    const manifest = loadManifest(kit);
+    assert.throws(
+      () => resolveSets(manifest, { frameworks: ['astro'] }),
+      /no skill set for "astro": Astro is deferred \(D30\)/,
+    );
+    assert.equal(manifest.sets['framework-astro'], undefined);
+    const recorded = recordedFrameworks([
+      'core',
+      'framework-angular',
+      'framework-astro',
+    ]);
+    assert.deepEqual(recorded.frameworks, ['angular']);
+    assert.match(recorded.dropped[0], /^astro: Astro is deferred/);
+    assert.throws(
+      () => resolveSets(manifest, { frameworks: ['constructor'] }),
+      /unknown framework/,
+    );
   });
 
   it('rejects unknown frameworks, sets and harnesses', () => {

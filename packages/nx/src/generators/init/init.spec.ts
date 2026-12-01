@@ -98,6 +98,26 @@ describe('init', () => {
     ).toHaveLength(1);
   });
 
+  it('syncs an install that recorded a framework set the kit has since dropped', async () => {
+    // Upstream framework skills need the network, so only the design set here.
+    await initGenerator(tree, { harnesses: 'agents', design: true });
+    const record = JSON.parse(tree.read('kit-install.json', 'utf-8')!);
+    tree.write(
+      'kit-install.json',
+      JSON.stringify({
+        ...record,
+        sets: [...record.sets, 'framework-astro'].sort(),
+      }),
+    );
+    await syncKitFiles(tree);
+    const after = JSON.parse(tree.read('kit-install.json', 'utf-8')!);
+    expect(after.sets).toContain('design');
+    expect(after.sets).not.toContain('framework-astro');
+    await expect(initGenerator(tree, { frameworks: 'astro' })).rejects.toThrow(
+      /Astro is deferred \(D30\)/,
+    );
+  });
+
   it('refuses to replace a skill the workspace wrote itself', async () => {
     tree.write(
       '.agents/skills/preflight/SKILL.md',
