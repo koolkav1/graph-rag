@@ -105,6 +105,12 @@ HTTP call sites:
   generated function holds the literal path; process it as a wrapper.
 - Server actions called from client components: emit an `http_calls` entry
   with verb `ACTION` and the same `_action/...` route, so the join can match.
+- gRPC clients (README, "gRPC"): `createClient(InvoiceService, transport)`
+  in a module or a hook, and Connect-Query hooks whose first argument names
+  the generated method (`useQuery(getInvoice, { id })`,
+  `useMutation(createInvoice)`). `TransportProvider` and the transport factory are
+  configuration. In Next.js, server components and route handlers calling a
+  gRPC backend are calls too; their `callers` follow the same rules.
 - Server components that `fetch` their own route handlers: normal calls.
 
 URL rules: README. React specifics: `import.meta.env.VITE_*` and
@@ -126,17 +132,18 @@ components that reach it.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                          | Expected fragment                                              |
-| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `app/api/invoices/[id]/route.ts` exporting `GET`, `DELETE`                                                       | endpoints `GET api/invoices/{id}`, `DELETE api/invoices/{id}`  |
-| `pages/api/invoices.ts` with `if (req.method === 'POST')`                                                        | `POST api/invoices`                                            |
-| `actions.ts` with `'use server'` exporting `issueCreditNote`                                                     | endpoint `ACTION _action/app/invoices/actions/issueCreditNote` |
-| Client component calling that action                                                                             | `http_calls` entry, verb `ACTION`, same route                  |
-| `app/(billing)/invoices/[id]/page.tsx`                                                                           | route `invoices/:id`                                           |
-| `createBrowserRouter` with nested `invoices` / `:id/credit`                                                      | route `invoices/:id/credit`, component name                    |
-| `useQuery({ queryFn: () => api.getInvoice(id) })` -> axios instance with `baseURL: import.meta.env.VITE_API_URL` | `GET {VITE_API_URL}/api/invoices/{id}`, caller = component     |
-| ``fetch(`/api/${resource}`)`` with `resource` from props                                                         | `resolved: false`                                              |
-| Generated client function used by two components                                                                 | one call per call site of the wrapper                          |
+| Fixture                                                                                                          | Expected fragment                                                       |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `app/api/invoices/[id]/route.ts` exporting `GET`, `DELETE`                                                       | endpoints `GET api/invoices/{id}`, `DELETE api/invoices/{id}`           |
+| `pages/api/invoices.ts` with `if (req.method === 'POST')`                                                        | `POST api/invoices`                                                     |
+| `actions.ts` with `'use server'` exporting `issueCreditNote`                                                     | endpoint `ACTION _action/app/invoices/actions/issueCreditNote`          |
+| Client component calling that action                                                                             | `http_calls` entry, verb `ACTION`, same route                           |
+| `app/(billing)/invoices/[id]/page.tsx`                                                                           | route `invoices/:id`                                                    |
+| `createBrowserRouter` with nested `invoices` / `:id/credit`                                                      | route `invoices/:id/credit`, component name                             |
+| `useQuery({ queryFn: () => api.getInvoice(id) })` -> axios instance with `baseURL: import.meta.env.VITE_API_URL` | `GET {VITE_API_URL}/api/invoices/{id}`, caller = component              |
+| ``fetch(`/api/${resource}`)`` with `resource` from props                                                         | `resolved: false`                                                       |
+| Generated client function used by two components                                                                 | one call per call site of the wrapper                                   |
+| `useQuery(getInvoice, { id })` beside an axios `POST /api/auth/login`                                            | `GRPC invoicing.v1.InvoiceService/GetInvoice` and `POST api/auth/login` |
 
 ## 9. Done when
 
@@ -144,4 +151,6 @@ components that reach it.
 - [ ] Route handlers, API routes and server actions appear as endpoints.
 - [ ] `detected.fullstack` is set for Next.js repos with both halves.
 - [ ] Components, never hooks, appear in `callers`.
+- [ ] Every generated gRPC client method call, Connect-Query hooks included,
+      is a `GRPC` call named from the generated code, or `resolved: false`.
 - [ ] `node_modules` was not installed.

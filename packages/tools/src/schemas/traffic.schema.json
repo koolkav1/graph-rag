@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/graph-rag-kit/schemas/traffic.schema.json",
   "title": "inputs/traffic.json",
-  "description": "Requests per endpoint over a window, exported by a person from access logs or an API gateway. Optional: without it, Phase 5 orphans say their traffic was not checked. An endpoint is named by its id, or by verb and route as the logs show them (parameter names are ignored).",
+  "description": "Requests per endpoint over a window, exported by a person from access logs or an API gateway. Optional: without it, Phase 5 orphans say their traffic was not checked. An endpoint is named by its id, or by verb and route as the logs show them (parameter names are ignored). A gRPC method appears in logs as POST /<package.Service>/<Method> (GET for Connect's side-effect-free calls) and fits the GRPC endpoint of that exact name.",
   "type": "object",
   "properties": {
     "source": {

@@ -4,6 +4,7 @@
 // from the repo, without trusting roadmap/signals.json).
 
 import { join } from 'node:path';
+import { GRPC_WIRE_VERBS, grpcPathOf, isGrpc } from './grpc.js';
 import { exists, listFiles, UserError } from './io.js';
 import type { Paths } from './paths.js';
 import { loadOptional } from './snapshot.js';
@@ -29,10 +30,17 @@ type Entry = Traffic['endpoints'][number];
 /**
  * How well a log line's route fits an endpoint's: the number of literal
  * segments that agree, or -1 when it does not fit. A concrete value in the
- * logs ("42") fits a parameter; a literal must equal a literal.
+ * logs ("42") fits a parameter; a literal must equal a literal. A GRPC
+ * endpoint fits the request its method arrives as (POST, or GET for Connect).
  */
 function fit(entry: Entry, ep: TrafficEndpoint): number {
   if (entry.endpoint_id) return entry.endpoint_id === ep.id ? 1000 : -1;
+  if (isGrpc(ep.verb)) {
+    // Logs show a gRPC method as an HTTP request to /<package.Service>/<Method>.
+    // The name is case-sensitive and whole: two literal segments when it fits.
+    if (!GRPC_WIRE_VERBS.has(entry.verb!.toUpperCase())) return -1;
+    return grpcPathOf(entry.route!) === ep.route ? 2 : -1;
+  }
   if (entry.verb!.toUpperCase() !== ep.verb.toUpperCase()) return -1;
   const logged = normaliseRoute(entry.route!);
   const route = normaliseRoute(ep.route);

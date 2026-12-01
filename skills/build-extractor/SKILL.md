@@ -1,6 +1,6 @@
 ---
 name: build-extractor
-description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP calls, database objects, request and response type shapes) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo, or prompt phase7-types asks an extractor to add type shapes.
+description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP and gRPC calls, database objects, request and response type shapes) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo, or prompt phase7-types asks an extractor to add type shapes.
 ---
 
 # Build an extractor
@@ -66,7 +66,8 @@ them from the start. An existing one gains them when prompt
 
 1. Add the types and params to the extractor, from the compiler's type
    information, never from names or guesses. A type it cannot resolve is
-   `{ "unresolved": "<reason>" }`.
+   `{ "unresolved": "<reason>" }`. GRPC endpoints take their shapes from
+   the `.proto` messages (README, "gRPC").
 2. Add fixtures: a request and a response type with a nested named type, a
    nullable field, an optional field, a string enum, a renamed field (the
    serializer's naming), a collection response and an endpoint with path

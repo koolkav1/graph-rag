@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/graph-rag-kit/schemas/join.schema.json",
   "title": "snapshots/<label>/inventory/join.json",
-  "description": "Which frontend HTTP calls reach which backend endpoints. Written by the join tool.",
+  "description": "Which frontend calls (HTTP requests, and gRPC methods through generated clients) reach which backend endpoints. Written by the join tool.",
   "type": "object",
   "properties": {
     "snapshot": {

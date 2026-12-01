@@ -72,7 +72,10 @@ Controllers: classes annotated `@RestController`, or `@Controller` with
   (`MESSAGE kafka/<topic>`), `@RabbitListener(queues)` (`MESSAGE rabbitmq/<queue>`),
   `@JmsListener(destination)`, `@SqsListener`; Spring Cloud Stream
   `Consumer<T>` beans (`MESSAGE stream/<binding>`); `@MessageMapping`
-  (WebSocket/STOMP `HUB`, RSocket `MESSAGE`); `@GrpcService` classes (`GRPC`).
+  (WebSocket/STOMP `HUB`, RSocket `MESSAGE`); `@GrpcService` classes (`GRPC`):
+  one endpoint per overridden method of `XGrpc.XImplBase`, route (README,
+  "gRPC") from the `.proto` `package` and service, the value of the
+  generated `XGrpc.SERVICE_NAME` (grpc-java 1.86.0), never `java_package`.
   Property placeholders (`${invoicing.topic}`) resolve from `application.*`;
   unresolved placeholders stay as written.
 - Types and parameters (README, "types and params"): fields and getters of

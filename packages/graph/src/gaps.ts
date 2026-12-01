@@ -22,6 +22,8 @@ import {
   type GapSignals,
   graphLoadedPath,
   type GraphLoaded,
+  grpcMethod,
+  isGrpc,
   loadChecked,
   loadOptional,
   loadTraffic,
@@ -77,16 +79,73 @@ const byKey = (a: string, b: string) =>
 /** Screen paths compare without leading or trailing slashes, as the loader joins them. */
 const screen = (p: unknown) => String(p).replace(/^\/+|\/+$/g, '');
 
-/** What an HTTP endpoint does to which resource; null for actions and non-HTTP entry points. */
+type Operation = {
+  resource: string;
+  op: 'list' | 'read' | 'create' | 'update' | 'delete';
+};
+
+/** gRPC standard methods (AIP-131 to AIP-135): the method name starts with the operation. */
+const GRPC_OPS: [string, Operation['op']][] = [
+  ['Get', 'read'],
+  ['List', 'list'],
+  ['Create', 'create'],
+  ['Update', 'update'],
+  ['Delete', 'delete'],
+];
+
+/**
+ * A List method names its resource in the plural (AIP-132): `ListInvoices`
+ * lists what `GetInvoice` reads. Pair a plural with the singular resource of
+ * the same service whose regular English plural it is; an irregular plural
+ * ("People") is not paired, so nothing is invented.
+ */
+export function pairPlurals<T extends { resource: string; op: string }>(
+  ops: T[],
+): T[] {
+  const singulars = new Set(
+    ops.filter((o) => o.op !== 'list').map((o) => o.resource),
+  );
+  const pluralsOf = (r: string) => [
+    `${r}s`,
+    `${r}es`,
+    ...(/[^aeiou]y$/.test(r) ? [`${r.slice(0, -1)}ies`] : []),
+  ];
+  const byPlural = new Map<string, string[]>();
+  for (const r of singulars)
+    for (const p of pluralsOf(r))
+      byPlural.set(p, [...(byPlural.get(p) ?? []), r]);
+  return ops.map((o) => {
+    const to = o.op === 'list' ? byPlural.get(o.resource) : undefined;
+    return to?.length === 1 ? { ...o, resource: to[0] } : o;
+  });
+}
+
+/** What a gRPC standard method does to which resource of its service; null for any other method. */
+function grpcOperationOf(route: string): Operation | null {
+  const m = grpcMethod(route);
+  if (!m) return null;
+  for (const [prefix, op] of GRPC_OPS) {
+    const rest = m.method.slice(prefix.length);
+    if (!m.method.startsWith(prefix) || !/^[A-Z]/.test(rest)) continue;
+    return { resource: `${m.service}/${rest}`, op };
+  }
+  return null;
+}
+
+/**
+ * What an endpoint does to which resource; null for actions and other entry
+ * points. HTTP endpoints by verb and route; gRPC methods by the standard
+ * method names (GetInvoice, ListInvoices, CreateInvoice, UpdateInvoice,
+ * DeleteInvoice), the resource being `<package.Service>/<Resource>` (a
+ * List method's resource is its plural as written; see pairPlurals).
+ */
 export function operationOf(
   verb: string,
   route: string,
   hasBody: boolean,
-): {
-  resource: string;
-  op: 'list' | 'read' | 'create' | 'update' | 'delete';
-} | null {
+): Operation | null {
   const v = verb.toUpperCase();
+  if (isGrpc(v)) return grpcOperationOf(route);
   if (!HTTP.has(v)) return null;
   const segs = normaliseRoute(route);
   const item = segs.at(-1) === '{}';
@@ -525,19 +584,25 @@ export async function computeGaps(
     string,
     { ops: Set<string>; endpoints: string[]; capability: string | null }
   >();
-  for (const [id, { node, at: e }] of endpointsAt) {
-    if (PLUMBING.includes(String(e.entry_class))) continue;
+  const operations = [...endpointsAt].flatMap(([id, { node, at: e }]) => {
+    if (PLUMBING.includes(String(e.entry_class))) return [];
     const op = operationOf(String(e.verb), String(e.route), !!e.request_type);
-    if (!op) continue;
-    const key = `${node.props.repo}:${op.resource}`;
+    if (!op) return [];
+    const resource = `${node.props.repo}:${op.resource}`;
+    return [{ id, e, op: op.op, resource, grpc: isGrpc(String(e.verb)) }];
+  });
+  for (const { id, e, op, resource: key } of [
+    ...operations.filter((o) => !o.grpc),
+    ...pairPlurals(operations.filter((o) => o.grpc)),
+  ]) {
     const r = resources.get(key) ?? {
       ops: new Set(),
       endpoints: [],
       capability: null,
     };
-    r.ops.add(op.op);
+    r.ops.add(op);
     r.endpoints.push(id);
-    if (op.op === 'create') r.capability = str(e.capability);
+    if (op === 'create') r.capability = str(e.capability);
     resources.set(key, r);
   }
   for (const [key, r] of [...resources].sort(([a], [b]) => byKey(a, b))) {

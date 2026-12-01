@@ -65,6 +65,10 @@ func(r chi.Router) {...})`, `r.Mount(prefix, sub)`, `r.Group(...)`,
   Kafka/NATS/AMQP subscription calls with a literal topic and a function
   handler (`MESSAGE <broker>/<topic>`); gRPC `pb.RegisterXServer(s, impl)`:
   each method of the service interface implemented by `impl` (`GRPC`).
+  Connect-Go `xconnect.NewXServiceHandler(impl)` likewise. Route (README,
+  "gRPC") from the generated constants: `X_GetInvoice_FullMethodName`
+  (protoc-gen-go-grpc, grpc-go 1.85.0) or `XGetInvoiceProcedure`
+  (connect-go 2.0.2), leading slash dropped; never from `go_package`.
 - Types and parameters (README, "types and params"): struct fields through
   `go/types`, named by their `json:"..."` tags (`-` drops a field,
   `omitempty` makes it not required, no tag keeps the Go name); pointer

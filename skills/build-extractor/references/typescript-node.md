@@ -41,7 +41,13 @@ NestJS (decorators):
   `@EventPattern` (`MESSAGE`, route `<transport>/<pattern>`); `@Process` /
   `@Processor('queue')` for Bull/BullMQ (`MESSAGE bull/<queue>`);
   `@WebSocketGateway` + `@SubscribeMessage('e')` (`HUB <namespace>/e`);
-  `@GrpcMethod('Service', 'Method')` (`GRPC`).
+  `@GrpcMethod('Service', 'Method')` (`GRPC`). Route (README, "gRPC"):
+  `<package>.<Service>/<Method>`, the package from the microservice's
+  `package` option (a list: the one whose `.proto` declares the service).
+  `@GrpcMethod()` defaults to the class name and the handler name with its
+  first letter upper-cased (NestJS 12.6.3); `@grpc/grpc-js`
+  `server.addService(...)` and Connect-Node `router.service(...)` take the
+  name from the loaded service.
 
 Express, Fastify, Hono (router calls):
 

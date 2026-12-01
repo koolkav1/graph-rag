@@ -46,10 +46,11 @@
           },
           "verb": {
             "type": "string",
-            "description": "HTTP verb in upper case, or the entry kind for non-HTTP entry points (JOB, MESSAGE, HUB...)."
+            "description": "HTTP verb in upper case, or the entry kind for non-HTTP entry points (JOB, MESSAGE, HUB, GRPC, ACTION). A gRPC method is GRPC whatever its transport."
           },
           "route": {
-            "type": "string"
+            "type": "string",
+            "description": "Path without a leading slash, parameters as {name}. For GRPC, the method's full name from the .proto, <package.Service>/<Method>."
           },
           "entry_class": {
             "enum": [
@@ -137,7 +138,7 @@
             }
           },
           "params": {
-            "description": "Path, query and header parameters, as the framework binds them. Optional; the request body is request_type.",
+            "description": "Path, query and header parameters, as the framework binds them. Optional; the request body is request_type. A GRPC method has none: its request message is request_type.",
             "type": "array",
             "items": {
               "type": "object",
@@ -176,7 +177,28 @@
           "db_objects",
           "flags",
           "unresolved_calls"
-        ]
+        ],
+        "if": {
+          "properties": {
+            "verb": {
+              "type": "string",
+              "pattern": "^[Gg][Rr][Pp][Cc]$"
+            }
+          },
+          "required": ["verb"]
+        },
+        "then": {
+          "properties": {
+            "route": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*/[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "params": {
+              "type": "array",
+              "maxItems": 0
+            }
+          }
+        }
       }
     },
     "symbols": {
@@ -304,13 +326,16 @@
           },
           "verb": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "HTTP verb in upper case; GRPC for a call through a generated gRPC client (gRPC-Web, Connect, protobuf-ts); ACTION or HUB for server actions and hub invocations."
           },
           "url_pattern": {
-            "type": "string"
+            "type": "string",
+            "description": "Path as the frontend builds it, parameters as {name}. For GRPC, the full method name read from the generated client, <package.Service>/<Method>, with no base URL."
           },
           "resolved": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False when any part of the target is not known from source. A GRPC call is resolved only when its full name was read from generated client code, never derived from a method name."
           },
           "service_symbol": {
             "type": ["string", "null"]
@@ -351,8 +376,29 @@
           "file",
           "lines",
           "callers"
-        ]
-      }
+        ],
+        "if": {
+          "properties": {
+            "verb": {
+              "type": "string",
+              "pattern": "^[Gg][Rr][Pp][Cc]$"
+            },
+            "resolved": {
+              "const": true
+            }
+          },
+          "required": ["verb", "resolved"]
+        },
+        "then": {
+          "properties": {
+            "url_pattern": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*/[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        }
+      },
+      "description": "Calls the frontend makes to a backend: HTTP requests and gRPC methods called through generated clients."
     },
     "db_objects": {
       "type": "array",

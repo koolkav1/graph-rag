@@ -20,6 +20,7 @@ Read the shared contract in [README.md](README.md) first.
 | `Microsoft.CodeAnalysis.Workspaces.MSBuild` 5.12.0    | MIT     | `MSBuildWorkspace` to open projects       |
 | `Microsoft.Build.Locator` 1.11.2                      | MIT     | Find the installed SDK's MSBuild          |
 | `Basic.Reference.Assemblies.Net80` / `.Net472` 1.8.15 | MIT     | Reference assemblies for syntax-only mode |
+| `Google.Protobuf` 3.36.2                              | BSD-3   | Read `.proto` descriptor sets (gRPC)      |
 
 Runtime: .NET SDK 10 (LTS) or newer on Linux. Write the extractor as a
 console app. Call `MSBuildLocator.RegisterDefaults()` before touching any
@@ -81,7 +82,7 @@ Non-HTTP: `BackgroundService`/`IHostedService` registered with
 Hangfire `RecurringJob.AddOrUpdate("id", ...)` (route `job/<id>`); MassTransit
 `IConsumer<T>.Consume` and other bus handlers (`MESSAGE`, route from the
 endpoint configuration, else `bus/<T>`); SignalR `MapHub<T>("/hubs/x")` gives
-one `HUB` per public hub method; `MapGrpcService<T>` gives `GRPC`; Azure
+one `HUB` per public hub method; `MapGrpcService<T>` gives `GRPC` (below); Azure
 Functions `[Function]` with `HttpTrigger` (route from `Route`, default
 `api/<name>`) or timer and queue triggers.
 
@@ -97,6 +98,22 @@ Functions `[Function]` with `HttpTrigger` (route from `Route`, default
   `Guid` `uuid`, `decimal` `number` with `format: decimal`. Params from
   `[FromRoute]`, `[FromQuery]`, `[FromHeader]` and the route template,
   with route constraints as types (`{id:int}` gives `integer`).
+
+gRPC (README, "gRPC"; checked against Grpc.Tools 2.86.0): for
+`app.MapGrpcService<T>()`, `T` derives from `<Service>.<Service>Base`,
+generated at build time from a `.proto` in the project's `<Protobuf>`
+items, so read the `.proto`: compile it with the `protoc` in the restored
+Grpc.Tools package (`tools/linux_x64/protoc`, includes in
+`build/native/include`) or `buf build` into a descriptor set with source
+info, and load it with `FileDescriptorSet.Parser`. The base's namespace is
+the file's `csharp_namespace` (else its package in PascalCase); the route
+is `<package>.<Service>/<Method>` from the `package` statement, never from
+`csharp_namespace`. One endpoint per rpc `T` overrides (symbol
+`T.<Method>`); the others answer Unimplemented and go in
+`detected.grpc_unimplemented`. `auth` as for controllers, plus
+`RequireAuthorization` on `MapGrpcService`. Types from the `.proto`
+messages. JSON transcoding (`AddJsonTranscoding()`, `google.api.http`
+options) adds one HTTP endpoint per rule, same symbol.
 
 ## 4. Call chain resolution
 
@@ -154,27 +171,29 @@ calls services in process, not over HTTP.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                 | Expected fragment                                                                                                                               |
-| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[Route("api/[controller]")] InvoicesController` + `[HttpGet("{id:int}")]`              | `GET api/invoices/{id}`, symbol `InvoicesController.Get`                                                                                        |
-| Method template `"~/health"`                                                            | `GET health`, entry_class from rules (`health`)                                                                                                 |
-| `[HttpGet("a")][HttpGet("b")]` on one method                                            | two endpoints, `...Get` and `...Get~2`                                                                                                          |
-| `MapGroup("api/v1").MapGroup("invoices").MapPost("{id}/credit-notes", Handlers.Credit)` | `POST api/v1/invoices/{id}/credit-notes`, symbol `Handlers.Credit`                                                                              |
-| Controller -> `IInvoiceService` registered with `AddScoped` -> repository               | `calls` lists the implementation methods in order                                                                                               |
-| Interface with two implementations, no registration                                     | `unresolved_calls` entry naming 2 implementations                                                                                               |
-| `_mediator.Send(new IssueCreditNote(...))`                                              | `calls` contains `IssueCreditNoteHandler.Handle`                                                                                                |
-| `BackgroundService` `InvoiceReminderService`                                            | `JOB job/InvoiceReminderService.ExecuteAsync`, entry_class `job`                                                                                |
-| `[Authorize(Roles = "Finance.Write")]` on class, `[AllowAnonymous]` on one action       | `auth: ["Finance.Write"]` vs `["anonymous"]`                                                                                                    |
-| EF `_db.Invoices.Add(x)` with `ToTable("Invoices","billing")`                           | `db_objects: ["billing.Invoices"]`                                                                                                              |
-| Dapper `QueryAsync("dbo.GetInvoice", commandType: StoredProcedure)`                     | `db_objects: ["dbo.GetInvoice"]`                                                                                                                |
-| `ExecuteSqlRaw("DELETE FROM " + table)`                                                 | `unresolved_calls` dynamic SQL entry                                                                                                            |
-| Non-SDK `.csproj` (net48 Web API 2) with `[RoutePrefix]`                                | endpoints found, `load_mode: "syntax-only"`                                                                                                     |
-| `ActionResult<InvoiceDto> Get(int id)` with `public decimal Total { get; init; }`       | `types` InvoiceDto `{ total: { type: number, format: decimal } }`, camelCase, `params: [{ name: "id", in: "path", schema: { type: integer } }]` |
+| Fixture                                                                                                                                                  | Expected fragment                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[Route("api/[controller]")] InvoicesController` + `[HttpGet("{id:int}")]`                                                                               | `GET api/invoices/{id}`, symbol `InvoicesController.Get`                                                                                                                                            |
+| Method template `"~/health"`                                                                                                                             | `GET health`, entry_class from rules (`health`)                                                                                                                                                     |
+| `[HttpGet("a")][HttpGet("b")]` on one method                                                                                                             | two endpoints, `...Get` and `...Get~2`                                                                                                                                                              |
+| `MapGroup("api/v1").MapGroup("invoices").MapPost("{id}/credit-notes", Handlers.Credit)`                                                                  | `POST api/v1/invoices/{id}/credit-notes`, symbol `Handlers.Credit`                                                                                                                                  |
+| Controller -> `IInvoiceService` registered with `AddScoped` -> repository                                                                                | `calls` lists the implementation methods in order                                                                                                                                                   |
+| Interface with two implementations, no registration                                                                                                      | `unresolved_calls` entry naming 2 implementations                                                                                                                                                   |
+| `_mediator.Send(new IssueCreditNote(...))`                                                                                                               | `calls` contains `IssueCreditNoteHandler.Handle`                                                                                                                                                    |
+| `BackgroundService` `InvoiceReminderService`                                                                                                             | `JOB job/InvoiceReminderService.ExecuteAsync`, entry_class `job`                                                                                                                                    |
+| `[Authorize(Roles = "Finance.Write")]` on class, `[AllowAnonymous]` on one action                                                                        | `auth: ["Finance.Write"]` vs `["anonymous"]`                                                                                                                                                        |
+| EF `_db.Invoices.Add(x)` with `ToTable("Invoices","billing")`                                                                                            | `db_objects: ["billing.Invoices"]`                                                                                                                                                                  |
+| Dapper `QueryAsync("dbo.GetInvoice", commandType: StoredProcedure)`                                                                                      | `db_objects: ["dbo.GetInvoice"]`                                                                                                                                                                    |
+| `ExecuteSqlRaw("DELETE FROM " + table)`                                                                                                                  | `unresolved_calls` dynamic SQL entry                                                                                                                                                                |
+| Non-SDK `.csproj` (net48 Web API 2) with `[RoutePrefix]`                                                                                                 | endpoints found, `load_mode: "syntax-only"`                                                                                                                                                         |
+| `MapGrpcService<InvoiceGrpcService>()`, `.proto` with `package invoicing.v1;` and `option csharp_namespace = "Invoicing.Grpc";`, `GetInvoice` overridden | `GRPC invoicing.v1.InvoiceService/GetInvoice`, symbol `InvoiceGrpcService.GetInvoice`, `request_type` `invoicing.v1.GetInvoiceRequest`, `params: []`, `types` from the `.proto` (`int64` as string) |
+| `ActionResult<InvoiceDto> Get(int id)` with `public decimal Total { get; init; }`                                                                        | `types` InvoiceDto `{ total: { type: number, format: decimal } }`, camelCase, `params: [{ name: "id", in: "path", schema: { type: integer } }]`                                                     |
 
 ## 9. Done when
 
 - [ ] Every fixture passes and the output validates against the schema.
 - [ ] Each project's load mode and failures appear in `detected`.
 - [ ] No endpoint shares an `action_symbol` with another.
-- [ ] Jobs, consumers, hubs and gRPC methods are present.
+- [ ] Jobs, consumers, hubs and gRPC methods are present; every GRPC route
+      comes from a `.proto` `package` and service.
 - [ ] Two runs on the same commit give identical files.

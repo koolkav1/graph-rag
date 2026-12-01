@@ -38,6 +38,9 @@ import {
   parseHunks,
   repoHunks,
 } from './lib/diff.js';
+import { GRPC_ROUTE } from './lib/grpc.js';
+import { validate } from './lib/schemas.js';
+import inventorySchema from './schemas/inventory.schema.json' with { type: 'json' };
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -252,6 +255,138 @@ describe('join edge cases', () => {
     expect(join.frontend_unmatched).toEqual([
       { repo: 'app', http_call_id: 'HC-4', reason: 'no_endpoint' },
     ]);
+  });
+
+  it('joins a frontend calling gRPC methods and a REST sign-in fully to its backend', () => {
+    const backend = inv(
+      'api',
+      [
+        ep('EP-0001', 'GRPC', 'invoicing.v1.InvoiceService/GetInvoice'),
+        ep('EP-0002', 'GRPC', 'invoicing.v1.InvoiceService/ListInvoices'),
+        ep('EP-0003', 'GRPC', 'invoicing.v1.CreditNoteService/IssueCreditNote'),
+        ep('EP-0004', 'POST', 'api/auth/login'),
+        ep('EP-0005', 'POST', 'api/auth/refresh'),
+      ],
+      [],
+    );
+    const web = inv(
+      'web',
+      [],
+      [
+        call('HC-1', 'POST', '{apiUrl}/api/auth/login'),
+        call('HC-2', 'POST', '{apiUrl}/api/auth/refresh'),
+        call('HC-3', 'GRPC', 'invoicing.v1.InvoiceService/GetInvoice'),
+        call('HC-4', 'GRPC', 'invoicing.v1.InvoiceService/ListInvoices'),
+        call('HC-5', 'GRPC', 'invoicing.v1.CreditNoteService/IssueCreditNote'),
+      ],
+    );
+    const join = joinInventories('1', [backend, web]);
+    expect(
+      join.links.map((l) => `${l.http_call_id}->${l.endpoint_id} ${l.match}`),
+    ).toEqual([
+      'HC-1->EP-0004 pattern',
+      'HC-2->EP-0005 pattern',
+      'HC-3->EP-0001 exact',
+      'HC-4->EP-0002 exact',
+      'HC-5->EP-0003 exact',
+    ]);
+    expect(join.frontend_unmatched).toEqual([]);
+    expect(join.ambiguous).toEqual([]);
+    expect(join.backend_unmatched).toEqual([]);
+    expect(join.join_rate).toBe(1);
+  });
+
+  it('links a gRPC call only to a GRPC endpoint of exactly its full name', () => {
+    const backend = inv(
+      'api',
+      [
+        ep('EP-0001', 'GRPC', 'invoicing.v1.InvoiceService/GetInvoice'),
+        ep('EP-0002', 'ANY', 'invoicing.v1.CreditNoteService/{*rest}'),
+        ep('EP-0003', 'GRPC', 'invoicing.v1.InvoiceService/VoidInvoice'),
+      ],
+      [],
+    );
+    const gateway = inv(
+      'gateway',
+      [ep('EP-0004', 'GRPC', 'invoicing.v1.InvoiceService/VoidInvoice')],
+      [],
+    );
+    const web = inv(
+      'web',
+      [],
+      [
+        // gRPC names are case-sensitive.
+        call('HC-1', 'GRPC', 'invoicing.v1.InvoiceService/getInvoice'),
+        // A base URL is not part of the name, so it is never matched by suffix.
+        call('HC-2', 'GRPC', '{apiUrl}/invoicing.v1.InvoiceService/GetInvoice'),
+        // A service or method that is not known is not a name.
+        call('HC-3', 'GRPC', 'invoicing.v1.InvoiceService/{method}'),
+        // A handler for ANY verb never takes a gRPC method.
+        call('HC-4', 'GRPC', 'invoicing.v1.CreditNoteService/IssueCreditNote'),
+        // An HTTP call never links to a gRPC method.
+        call('HC-5', 'POST', 'invoicing.v1.InvoiceService/GetInvoice'),
+        // Two endpoints of one name are ambiguous, as for HTTP.
+        call('HC-6', 'GRPC', 'invoicing.v1.InvoiceService/VoidInvoice'),
+      ],
+    );
+    const join = joinInventories('1', [backend, gateway, web]);
+    expect(join.links).toEqual([]);
+    expect(join.ambiguous).toEqual([
+      {
+        repo: 'web',
+        http_call_id: 'HC-6',
+        candidates: ['EP-0003', 'EP-0004'],
+      },
+    ]);
+    expect(join.frontend_unmatched.map((u) => u.http_call_id)).toEqual([
+      'HC-1',
+      'HC-2',
+      'HC-3',
+      'HC-4',
+      'HC-5',
+    ]);
+  });
+
+  it('holds GRPC endpoints and resolved gRPC calls to the full-name form, with no params', () => {
+    const backend = inv(
+      'api',
+      [
+        ep('EP-0001', 'GRPC', 'invoicing.v1.InvoiceService/GetInvoice'),
+        ep('EP-0002', 'GRPC', '/invoicing.v1.InvoiceService/ListInvoices'),
+        ep('EP-0003', 'GRPC', 'invoicing.v1.InvoiceService/CreateInvoice'),
+      ],
+      [],
+    );
+    backend.endpoints![2].params = [
+      { name: 'id', in: 'query', required: true, schema: { type: 'string' } },
+    ];
+    expect(validate('inventory', backend)).toEqual([
+      '/endpoints/1/route: must match pattern "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*/[A-Za-z_][A-Za-z0-9_]*$"',
+      '/endpoints/1: must match "then" schema',
+      '/endpoints/2/params: must NOT have more than 0 items',
+      '/endpoints/2: must match "then" schema',
+    ]);
+    const web = inv(
+      'web',
+      [],
+      [
+        call('HC-1', 'GRPC', 'invoicing.v1.InvoiceService/GetInvoice'),
+        call('HC-2', 'grpc', '{apiUrl}/invoicing.v1.InvoiceService/GetInvoice'),
+        { ...call('HC-3', 'GRPC', '{service}/GetInvoice'), resolved: false },
+      ],
+    );
+    expect(validate('inventory', web)).toEqual([
+      '/http_calls/1/url_pattern: must match pattern "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*/[A-Za-z_][A-Za-z0-9_]*$"',
+      '/http_calls/1: must match "then" schema',
+    ]);
+    // The schema and the join use one definition of a full name.
+    const patterns = [
+      inventorySchema.properties.http_calls.items.then.properties.url_pattern
+        .pattern,
+      inventorySchema.properties.endpoints.items.then.properties.route.pattern,
+    ];
+    for (const p of patterns)
+      expect(new RegExp(p).source).toBe(GRPC_ROUTE.source);
   });
 });
 

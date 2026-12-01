@@ -106,6 +106,13 @@ HTTP call sites:
   `import.meta.env.VITE_X` gives `{VITE_X}`. List `runtimeConfig` defaults
   from `nuxt.config` in `detected.base_urls`.
 - Relative `/api/...` in a Nuxt repo targets its own `server/api` handlers.
+- gRPC clients (README, "gRPC"): a client from
+  `createClient(InvoiceService, transport)`, often `provide`d by a plugin
+  and `inject`ed in composables and stores, and TanStack Query options
+  from `@connectrpc/connect-query-core`
+  (`createQueryOptions(getInvoice, input, { transport })`). Resolve
+  `inject` as for any API client; the plugin that builds the transport is
+  configuration.
 - `service_symbol`: the composable, store action or method containing the
   call. `callers`: SFC components reaching it.
 
@@ -135,6 +142,7 @@ HTTP call sites:
 | Nuxt `server/api/invoices/[id].get.ts`                                                                                | endpoint `GET api/invoices/{id}`                                                           |
 | ``useFetch(() => `/api/invoices/${route.params.id}`)``                                                                | `GET api/invoices/{id}`                                                                    |
 | `$fetch(endpoints[kind])` with a runtime map                                                                          | `resolved: false`                                                                          |
+| Pinia store calling an injected Connect client's `getInvoice` and axios `post('/api/auth/login')`                     | `GRPC invoicing.v1.InvoiceService/GetInvoice` and `POST api/auth/login`                    |
 
 ## 9. Done when
 
@@ -142,3 +150,5 @@ HTTP call sites:
 - [ ] Lines inside `.vue` files are correct (spot-check three).
 - [ ] Nuxt server handlers appear as endpoints and `detected.fullstack` is set.
 - [ ] Auto-imported APIs are recognised without `node_modules`.
+- [ ] Every generated gRPC client method call is a `GRPC` call named from
+      the generated code, or `resolved: false`.
