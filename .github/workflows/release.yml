@@ -7,8 +7,10 @@ name: Release
 # commit and the tag. The package is built with that version, which stamps the
 # sync migration, and published (public, with provenance) through npm
 # trusted publishing: no npm token is stored anywhere. Set the trusted
-# publisher on npmjs.com (organisation graph-rag-kit, this repository,
-# workflow release.yml, environment npm). If npm will not let you set it
+# publisher on the package's settings page on npmjs.com, choosing GitHub
+# Actions: "Organization or user" is the GitHub account that owns this
+# repository (not the npm organisation graph-rag-kit), then this repository's
+# name, workflow release.yml and environment npm. If npm will not let you set it
 # before the package exists, a person publishes the first version once by
 # hand (npm publish --access public from the built packages/nx), sets the
 # trusted publisher, and uses this workflow from then on. A version with a
