@@ -349,4 +349,20 @@ describe('the kit manifest', () => {
     loadManifest(kitRoot);
     assert.deepEqual(vendorCheck(kitRoot), []);
   });
+
+  it('has a folder for every local skill, named as the manifest names it, framework sets included', () => {
+    const kitRoot = join(import.meta.dirname, '..', '..');
+    const manifest = loadManifest(kitRoot);
+    for (const skill of manifest.skills.filter((s) => s.mode === 'local'))
+      assert.equal(
+        readFrontmatterName(kitSkillDir(kitRoot, skill)),
+        skill.name,
+        skill.name,
+      );
+    const angular = manifest.skills
+      .filter((s) => s.set === 'framework-angular' && s.mode === 'local')
+      .map((s) => s.name)
+      .sort();
+    assert.deepEqual(angular, ['frontend-rules-angular', 'ngrx-signalstore']);
+  });
 });

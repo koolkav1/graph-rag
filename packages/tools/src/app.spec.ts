@@ -387,7 +387,8 @@ interface Wiring {
   ownedFiles(f: string): { path: string; content: string }[];
   styleEntry(f: string): string;
   withStyleHeader(t: string, f: string): string;
-  withLintBlock(t: string, f: string): string;
+  withLintBlock(t: string, f: string, s?: string): string;
+  lintBlock(f: string, s?: string): string;
   withVitePlugin(t: string): string;
   withEnvInputs<T>(nx: T): T;
   packages(
@@ -625,6 +626,90 @@ describe('the redesign app', () => {
         }),
       ).not.toContainEqual(expect.stringContaining('eslint.config.mjs'));
     }
+  });
+
+  it("holds D31's Angular rules and the API client seam, and fails an edited block (5f)", () => {
+    const appConfig = (
+      JSON.parse(
+        readFileSync(
+          join(
+            kitRoot()!,
+            'packages/nx/src/generators/redesign-web/fixtures/angular.json',
+          ),
+          'utf8',
+        ),
+      ) as { files: Record<string, string> }
+    ).files['apps/redesign-web/eslint.config.mjs']!;
+    const lintProblems = (config: string, state = 'ngrx-signalstore') =>
+      w
+        .wiringProblems({
+          framework: 'angular',
+          state,
+          read: (rel) => (rel.endsWith('eslint.config.mjs') ? config : null),
+        })
+        .filter((p) => p.includes('eslint.config.mjs'));
+    const config = w.withLintBlock(appConfig, 'angular', 'ngrx-signalstore');
+    expect(lintProblems(config)).toEqual([]);
+    expect(w.withLintBlock(config, 'angular', 'ngrx-signalstore')).toBe(config);
+    // A formatter changes quotes and indentation, not the regexes.
+    expect(
+      lintProblems(config.replaceAll("'", '"').replace(/\n {2}/g, '\n    ')),
+    ).toEqual([]);
+
+    // Every rule the skill marks "lint:" is configured as an error.
+    const skill = readFileSync(
+      join(kitRoot()!, 'skills', 'frontend-rules-angular', 'SKILL.md'),
+      'utf8',
+    );
+    const claimed = [...skill.matchAll(/lint:\s+`([^`]+)`/g)].map((m) => m[1]!);
+    expect(claimed.length).toBeGreaterThanOrEqual(10);
+    const block = w.lintBlock('angular', 'ngrx-signalstore').replace(/\s/g, '');
+    for (const id of new Set(claimed))
+      expect(
+        block.includes(`'${id}':'error'`) || block.includes(`'${id}':['error'`),
+        id,
+      ).toBe(true);
+    // Only the API client and the app config may reach a transport.
+    expect(block).toContain(
+      "files:['src/app/api/**/*.ts','src/app/app.config.ts']",
+    );
+
+    const edits: [string, string][] = [
+      [
+        "'@angular-eslint/prefer-standalone': 'error',",
+        "'@angular-eslint/prefer-standalone': 'off',",
+      ],
+      ['max: 200', 'max: 400'],
+      ["files: ['src/app/api/**/*.ts'", "files: ['src/app/**/*.ts'"],
+      ['|axios|ky|ofetch', ''],
+      ["'no-restricted-globals': [", "'no-restricted-globals': ['off',"],
+      ["'@angular-eslint/template/prefer-control-flow': 'error',", ''],
+    ];
+    for (const [from, to] of edits) {
+      expect(config, from).toContain(from);
+      expect(lintProblems(config.replace(from, to)), from).toEqual([
+        expect.stringContaining(
+          "lacks the kit's lint block (token-only Tailwind, the Angular rules and the API client seam)",
+        ),
+      ]);
+    }
+    // A later entry that turns the import rule off.
+    expect(
+      lintProblems(
+        config.replace(
+          /\n\];\s*\n\s*export default/,
+          "\n  { rules: { '@typescript-eslint/no-restricted-imports': 'off' } },\n];\n\nexport default",
+        ),
+      ),
+    ).toHaveLength(1);
+    // The block follows the recorded state: SignalStore's block fails an
+    // app made with none, which bans @ngrx/signals too.
+    expect(lintProblems(config, 'none')).toHaveLength(1);
+    const none = w.withLintBlock(appConfig, 'angular', 'none');
+    expect(lintProblems(none, 'none')).toEqual([]);
+    expect(none).toContain('REDESIGN_STATE is none (D32)');
+    // Other frameworks keep the Tailwind block only.
+    expect(w.lintBlock('react')).not.toContain('no-restricted-imports');
   });
 
   it('runs in ci next to the kit-owned files, and not without them', async () => {

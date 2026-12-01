@@ -214,8 +214,162 @@ export const LINT_START =
   '// graph-rag kit: token-only Tailwind (D31). kit-tools ci checks this block; do not edit it.';
 export const LINT_END = '// end of the graph-rag kit block';
 
-/** The ESLint flat-config entry, between its markers, as it sits in the config array. */
-export function lintBlock(framework) {
+/**
+ * The API client (D36): the one folder of the redesign app that reaches the
+ * backend, so the mock API and the real transport (REST or gRPC) swap
+ * behind it without touching a screen. Relative to the app.
+ */
+export const API_CLIENT = 'src/app/api';
+/** The app config that provides a transport (provideHttpClient, a gRPC transport); relative to the app. */
+export const APP_CONFIG = 'src/app/app.config.ts';
+/** D31's size limit per component: a component's class file and its template, each. */
+export const MAX_LINES = 200;
+
+/**
+ * Imports that reach the backend, as no-restricted-imports regexes over the
+ * import path: HTTP clients, gRPC runtimes, and generated gRPC stubs by the
+ * file names their generators write (protoc-gen-es 2.17.0 and grpc-web
+ * 2.1.1 `_pb`, which covers `_grpc_web_pb`; connect-es 1.7.0 `_connect`;
+ * connect-query 2.3.1 `_connectquery`; grpc-web `ServiceClientPb`;
+ * protobuf-ts 2.11.1 `.client`), plus whatever the API client generates
+ * into its `generated` folder (protobuf-ts messages have no suffix).
+ */
+const TRANSPORT_IMPORTS = [
+  {
+    regex:
+      '^(@angular/common/http|rxjs/ajax|rxjs/fetch|axios|ky|ofetch)(/.*)?$',
+    message: 'An HTTP client',
+  },
+  {
+    regex:
+      '^(@connectrpc/[^/]+|@bufbuild/[^/]+|@protobuf-ts/[^/]+|grpc-web|google-protobuf)(/.*)?$',
+    message: 'A gRPC transport',
+  },
+  {
+    regex:
+      '(_pb|_connect|_connectquery|ServiceClientPb|\\.client)(\\.d)?(\\.[cm]?[jt]s)?$|(^|/)api/generated(/|$)',
+    message: 'Generated gRPC code',
+  },
+];
+
+/** State libraries other than the chosen one (D32), as a no-restricted-imports regex. */
+function stateImports(state) {
+  return state === 'none'
+    ? {
+        regex: '^(@ngrx/(?!operators(/|$))|@ngxs/|@datorama/akita|@ngneat/elf)',
+        message:
+          'REDESIGN_STATE is none (D32): state lives in Angular signals and services.',
+      }
+    : {
+        regex:
+          '^(@ngrx/(?!signals(/|$)|operators(/|$))|@ngxs/|@datorama/akita|@ngneat/elf)',
+        message: 'State is NgRx SignalStore, @ngrx/signals (D32).',
+      };
+}
+
+/** Globals that reach the network without an import. */
+const NETWORK_GLOBALS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'];
+
+const q = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+/** D31's Angular rules and the API client seam (D36), as config entries after the Tailwind one. */
+function angularLintEntries(state) {
+  const seam = `use the API client in ${API_CLIENT} (D36)`;
+  const stateRule = stateImports(state);
+  const restricted = (patterns) => [
+    "      '@typescript-eslint/no-restricted-imports': [",
+    "        'error',",
+    '        {',
+    '          patterns: [',
+    ...patterns.map(
+      (p) => `            { regex: ${q(p.regex)}, message: ${q(p.message)} },`,
+    ),
+    '          ],',
+    '        },',
+    '      ],',
+  ];
+  const sizeRule = `      'max-lines': ['error', { max: ${MAX_LINES}, skipBlankLines: true, skipComments: true }],`;
+  return [
+    '  // D31: the Angular rules lint can check, and the API client seam (D36).',
+    '  // A comment in the code cannot turn a rule off.',
+    '  {',
+    "    files: ['**/*.ts', '**/*.html'],",
+    '    linterOptions: { noInlineConfig: true },',
+    '  },',
+    '  {',
+    "    files: ['**/*.ts'],",
+    '    rules: {',
+    "      '@angular-eslint/prefer-standalone': 'error',",
+    "      '@angular-eslint/prefer-on-push-component-change-detection': 'error',",
+    "      '@angular-eslint/prefer-signals': 'error',",
+    "      '@angular-eslint/no-inputs-metadata-property': 'error',",
+    "      '@typescript-eslint/no-explicit-any': 'error',",
+    sizeRule,
+    ...restricted([
+      ...TRANSPORT_IMPORTS.map((t) => ({
+        regex: t.regex,
+        message: `${t.message}: ${seam}.`,
+      })),
+      stateRule,
+    ]),
+    "      'no-restricted-syntax': [",
+    "        'error',",
+    '        {',
+    "          selector: 'ImportExpression:not([source.value=/^\\\\./])',",
+    `          message: ${q('import() takes a relative path, so lint reads every package import (D31).')},`,
+    '        },',
+    '        {',
+    `          selector: ${q(`ImportExpression[source.value=/(_pb|_connect|_connectquery|ServiceClientPb|\\.client)(\\.d)?(\\.[cm]?[jt]s)?$|api\\x2Fgenerated/]`)},`,
+    `          message: ${q(`Generated gRPC code: ${seam}.`)},`,
+    '        },',
+    '      ],',
+    "      'no-restricted-globals': [",
+    "        'error',",
+    ...NETWORK_GLOBALS.map(
+      (name) =>
+        `        { name: '${name}', message: ${q(`Network access: ${seam}.`)} },`,
+    ),
+    '      ],',
+    "      'no-restricted-properties': [",
+    "        'error',",
+    ...['window', 'globalThis', 'self'].flatMap((object) =>
+      NETWORK_GLOBALS.map(
+        (property) =>
+          `        { object: '${object}', property: '${property}', message: ${q(`Network access: ${seam}.`)} },`,
+      ),
+    ),
+    `        { object: 'navigator', property: 'sendBeacon', message: ${q(`Network access: ${seam}.`)} },`,
+    '      ],',
+    '    },',
+    '  },',
+    '  {',
+    "    files: ['**/*.html'],",
+    '    rules: {',
+    "      '@angular-eslint/template/prefer-control-flow': 'error',",
+    "      '@angular-eslint/template/no-any': 'error',",
+    sizeRule,
+    '    },',
+    '  },',
+    '  // The API client and the app config that provides its transport.',
+    '  {',
+    `    files: ['${API_CLIENT}/**/*.ts', '${APP_CONFIG}'],`,
+    '    rules: {',
+    ...restricted([stateRule]),
+    "      'no-restricted-syntax': 'off',",
+    "      'no-restricted-globals': 'off',",
+    "      'no-restricted-properties': 'off',",
+    '    },',
+    '  },',
+    '  // Tests, and the API client that 5g generates from the inventory types.',
+    '  {',
+    `    files: ['**/*.spec.ts', '${API_CLIENT}/**/*.ts'],`,
+    "    rules: { 'max-lines': 'off' },",
+    '  },',
+  ];
+}
+
+/** The ESLint flat-config entries, between their markers, as they sit in the config array. */
+export function lintBlock(framework, state = STATES[framework]?.default) {
   const entry = styleEntry(framework);
   return [
     `  ${LINT_START}`,
@@ -254,6 +408,7 @@ export function lintBlock(framework) {
     '      ],',
     '    },',
     '  },',
+    ...(framework === 'angular' ? angularLintEntries(state) : []),
     `  ${LINT_END}`,
   ].join('\n');
 }
@@ -314,7 +469,7 @@ const addImports = (text, imports) => {
 };
 
 /** The ESLint config with the kit's block as the last entry of the exported array (put back when present). */
-export function withLintBlock(text, framework) {
+export function withLintBlock(text, framework, state) {
   let out = text;
   const start = out.indexOf(LINT_START);
   if (start !== -1) {
@@ -335,7 +490,7 @@ export function withLintBlock(text, framework) {
       'the ESLint config does not end with its exported array (export default [...], defineConfig([...]) or const x = [...]; export default x)',
     );
   const before = out.slice(0, close).replace(/,?\s*$/, ',');
-  return `${before}\n${lintBlock(framework)}\n${out.slice(close)}`;
+  return `${before}\n${lintBlock(framework, state)}\n${out.slice(close)}`;
 }
 
 export const VITE_IMPORT = "import tailwindcss from '@tailwindcss/vite';";
@@ -466,13 +621,13 @@ export function wiringProblems({ framework, state, read }) {
     // Read without comments, and the kit's block must be the last entry,
     // so a later entry cannot turn its rules off.
     const code = canonical(stripComments(lint));
-    const block = `${canonical(stripComments(lintBlock(framework))).replace(/,$/, '')}]`;
+    const block = `${canonical(stripComments(lintBlock(framework, state))).replace(/,$/, '')}]`;
     if (
       LINT_IMPORTS.some((line) => !code.includes(canonical(line))) ||
       !code.includes(block)
     )
       problems.push(
-        `${at('eslint.config.mjs')} lacks the kit's token-only Tailwind block as the last entry of its config, or it was edited; ${fix}`,
+        `${at('eslint.config.mjs')} lacks the kit's ${framework === 'angular' ? 'lint block (token-only Tailwind, the Angular rules and the API client seam)' : 'token-only Tailwind block'} as the last entry of its config, or it was edited; ${fix}`,
       );
   }
   if (usesVite(framework)) {

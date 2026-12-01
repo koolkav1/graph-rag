@@ -125,6 +125,12 @@ describe('redesign-web', () => {
     );
     expect(lint).toContain("files: ['**/*.ts', '**/*.html'],");
     expect(lint).toContain('Arbitrary values ([...] or (...)) are not allowed');
+    // D31's Angular rules, and only the API client and the app config reach
+    // a transport (D36).
+    expect(lint).toContain("'@angular-eslint/prefer-standalone': 'error',");
+    expect(lint).toContain(
+      "files: ['src/app/api/**/*.ts', 'src/app/app.config.ts'],",
+    );
     // Exact versions, the state library of D32.
     const pkg = json(tree, 'package.json');
     expect(pkg.devDependencies).toMatchObject({
@@ -306,6 +312,21 @@ describe('redesign-web', () => {
     expect(layout).toContain('<html lang="en" suppressHydrationWarning>');
     expect(layout).toContain(
       'dangerouslySetInnerHTML={{ __html: APPLY_STORED_THEME }}',
+    );
+  });
+
+  it('writes the lint block of the chosen state: none bans @ngrx/signals as well (5f)', async () => {
+    await redesignWebGenerator(
+      tree,
+      { framework: 'angular', state: 'none', skills: false },
+      fakePlugin().load,
+    );
+    expect(ciProblems(tree)).toEqual([]);
+    const lint = text(tree, `${APP}/eslint.config.mjs`);
+    expect(lint).toContain('REDESIGN_STATE is none (D32)');
+    expect(lint).not.toContain('State is NgRx SignalStore');
+    expect(json(tree, 'package.json').dependencies?.['@ngrx/signals']).toBe(
+      undefined,
     );
   });
 

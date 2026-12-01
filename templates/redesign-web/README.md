@@ -10,6 +10,7 @@ lints or formats them; the generator drops the suffix and fills in
 `<%- titleLiteral %>` (the title as a string literal) and choose code by
 `state`.
 
-The wiring (Tailwind v4, the theme import, the token-only lint block, the
-pinned versions and the `redesign-env` target) is not here: it is in
+The wiring (Tailwind v4, the theme import, the lint block with token-only
+Tailwind and, for Angular, D31's rules and the API client seam, the pinned
+versions and the `redesign-env` target) is not here: it is in
 `scripts/lib/redesign-web.mjs`, which `kit-tools ci` also reads.

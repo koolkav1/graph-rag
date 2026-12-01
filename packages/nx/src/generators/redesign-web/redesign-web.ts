@@ -48,7 +48,7 @@ export interface WiringModule {
   styleEntry(framework: string): string;
   styleHeader(framework: string): string;
   ownedFiles(framework: string): { path: string; content: string }[];
-  withLintBlock(text: string, framework: string): string;
+  withLintBlock(text: string, framework: string, state: string): string;
   withVitePlugin(text: string): string;
   withStyleHeader(text: string, framework: string): string;
   envModule(env: NodeJS.ProcessEnv): string;
@@ -283,7 +283,10 @@ export function writeWiring(
   const lint = at('eslint.config.mjs');
   if (!tree.exists(lint))
     throw new Error(`${lint} is missing; the app has no ESLint flat config`);
-  tree.write(lint, w.withLintBlock(tree.read(lint, 'utf-8')!, framework));
+  tree.write(
+    lint,
+    w.withLintBlock(tree.read(lint, 'utf-8')!, framework, state),
+  );
   if (framework === 'react' || framework === 'vue') {
     const vite = [at('vite.config.mts'), at('vite.config.ts')].find((p) =>
       tree.exists(p),
