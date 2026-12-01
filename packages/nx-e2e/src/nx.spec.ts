@@ -209,6 +209,304 @@ describe.each([
   );
 });
 
+/** The rule ids of each file's lint errors, from ESLint's stylish output. */
+function lintErrors(out: string, root: string): Record<string, string[]> {
+  const found: Record<string, string[]> = {};
+  let file: string | undefined;
+  // Nx passes ESLint's colours through.
+  for (const line of out.replace(/\x1b\[[0-9;]*m/g, '').split('\n')) {
+    const path = line.trim();
+    if (path.startsWith(`${root}/`)) file = path.slice(root.length + 1);
+    const error = /^\s+\d+:\d+\s+error\s+.*\s(\S+)\s*$/.exec(line);
+    if (file && error) (found[file] ??= []).push(error[1]!);
+  }
+  return found;
+}
+
+/**
+ * D31's Angular rules and the API client seam (D36): each probe breaks one
+ * rule and fails lint with exactly that rule's id; the same transport
+ * imports pass in the API client and the app config.
+ */
+function angularRulesProbe(repo: string) {
+  const app = join(repo, 'apps', 'redesign-web');
+  const component = (name: string, metadata: string, body = '') =>
+    [
+      `import { ${['ChangeDetectionStrategy', 'Component', 'Input']
+        .filter((n) => n === 'Component' || `${metadata}${body}`.includes(n))
+        .join(', ')} } from '@angular/core';`,
+      '',
+      '@Component({',
+      `  selector: 'app-${name}',`,
+      `  ${metadata},`,
+      '})',
+      `export class Probe${name.replace(/-/g, '')} {${body}}`,
+      '',
+    ].join('\n');
+  const probes: Record<string, [string, string[]]> = {
+    // A screen and a store that reach a transport themselves. The store's
+    // comment cannot switch the rule off.
+    'src/app/invoices/invoices.ts': [
+      [
+        "import { Component, inject } from '@angular/core';",
+        "import { HttpClient } from '@angular/common/http';",
+        '',
+        "@Component({ selector: 'app-invoices', template: '<p>Invoices</p>' })",
+        'export class Invoices {',
+        '  protected readonly http = inject(HttpClient);',
+        '}',
+        '',
+      ].join('\n'),
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/invoices/invoices.store.ts': [
+      [
+        "import { signalStore, withState } from '@ngrx/signals';",
+        '// eslint-disable-next-line @typescript-eslint/no-restricted-imports',
+        "import { createClient } from '@connectrpc/connect';",
+        '',
+        'export const InvoicesStore = signalStore(withState({ ids: [] as string[] }));',
+        'export const client = createClient;',
+        '',
+      ].join('\n'),
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    // The API client may.
+    'src/app/api/invoices-api.ts': [
+      [
+        "import { HttpClient } from '@angular/common/http';",
+        "import { createClient } from '@connectrpc/connect';",
+        '',
+        'export const transports = [HttpClient, createClient];',
+        "export const listInvoices = () => fetch('/api/invoices');",
+        '',
+      ].join('\n'),
+      [],
+    ],
+    'src/app/probe/standalone.ts': [
+      component('not-standalone', "template: '<p>a</p>', standalone: false"),
+      ['@angular-eslint/prefer-standalone'],
+    ],
+    'src/app/probe/eager.ts': [
+      component(
+        'eager',
+        "template: '<p>b</p>', changeDetection: ChangeDetectionStrategy.Eager",
+      ),
+      ['@angular-eslint/prefer-on-push-component-change-detection'],
+    ],
+    'src/app/probe/decorator-input.ts': [
+      component(
+        'decorator-input',
+        "template: '<p>c</p>'",
+        ' @Input() total = 0; ',
+      ),
+      ['@angular-eslint/prefer-signals'],
+    ],
+    'src/app/probe/inputs-metadata.ts': [
+      component(
+        'inputs-metadata',
+        "template: '<p>d</p>', inputs: ['total']",
+        ' total = 0; ',
+      ),
+      ['@angular-eslint/no-inputs-metadata-property'],
+    ],
+    'src/app/probe/structural.ts': [
+      component(
+        'structural',
+        'template: \'<p *ngIf="open">e</p>\'',
+        ' protected readonly open = true; ',
+      ),
+      ['@angular-eslint/template/prefer-control-flow'],
+    ],
+    'src/app/probe/explicit-any.ts': [
+      'export const parse = (value: any) => value;\n',
+      ['@typescript-eslint/no-explicit-any'],
+    ],
+    'src/app/probe/template-any.html': [
+      '<p>{{ $any(total).amount }}</p>\n',
+      ['@angular-eslint/template/no-any'],
+    ],
+    'src/app/probe/long.html': [
+      Array.from({ length: 201 }, (_, i) => `<p>Line ${i}</p>`).join('\n'),
+      ['max-lines'],
+    ],
+    'src/app/probe/other-state.ts': [
+      "import { createAction } from '@ngrx/store';\n\nexport const load = createAction('load');\n",
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/probe/network-global.ts': [
+      "export const load = () => fetch('/api/invoices');\n",
+      ['no-restricted-globals'],
+    ],
+    'src/app/probe/network-property.ts': [
+      "export const load = () => (window as Window).fetch('/api/invoices');\n",
+      ['no-restricted-syntax'],
+    ],
+    // Found by the review of 5f: each passed lint before.
+    'src/app/probe/long.ts': [
+      Array.from({ length: 201 }, (_, i) => `export const v${i} = ${i};`).join(
+        '\n',
+      ),
+      ['max-lines'],
+    ],
+    'src/app/probe/stub.ts': [
+      "import { InvoiceService } from './invoice_pb';\n\nexport const service = InvoiceService;\n",
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/probe/deep-api.ts': [
+      "import { listInvoices } from '../api/invoices-api';\n\nexport const load = listInvoices;\n",
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/probe/web-socket.ts': [
+      "import { webSocket } from 'rxjs/webSocket';\n\nexport const socket = webSocket;\n",
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/probe/shadowed.ts': [
+      "declare const fetch: (url: string) => Promise<unknown>;\n\nexport const load = () => fetch('/api/invoices');\n",
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/required.ts': [
+      "declare function require(id: string): unknown;\n\nexport const ajax = () => require('rxjs/ajax');\n",
+      ['no-restricted-syntax', 'no-restricted-syntax'],
+    ],
+    'src/app/probe/ts-comment.ts': [
+      '// @ts-expect-error: untyped\nexport const parse = (value) => value;\n',
+      ['@typescript-eslint/ban-ts-comment'],
+    ],
+    'src/app/probe/queries.ts': [
+      component('queries', "template: '<p>f</p>', queries: {}"),
+      ['@angular-eslint/no-queries-metadata-property'],
+    ],
+    'src/app/probe/host-class.ts': [
+      component(
+        'host-class',
+        "template: '<p>g</p>', host: { class: 'p-[13px]' }",
+      ),
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/component-styles.ts': [
+      component(
+        'component-styles',
+        "template: '<p>h</p>', styles: 'p { color: red; }'",
+      ),
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/svg-template.ts': [
+      component('svg-template', "templateUrl: './svg-template.svg'"),
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/inline-style.html': [
+      '<p style="color: red">i</p>\n',
+      ['@angular-eslint/template/no-inline-styles'],
+    ],
+    // A comment in a template cannot switch a rule off either.
+    'src/app/probe/disabled.html': [
+      '<!-- eslint-disable -->\n<p *ngIf="open">j</p>\n',
+      ['@angular-eslint/template/prefer-control-flow'],
+    ],
+    'src/app/probe/module.mts': [
+      'export const value = 1;\n',
+      ['no-restricted-syntax'],
+    ],
+    // The API client hands out no transport and holds no screen.
+    'src/app/api/index.ts': [
+      "export { HttpClient } from '@angular/common/http';\n",
+      ['no-restricted-syntax'],
+    ],
+    'src/app/api/screen.ts': [
+      component('api-screen', "template: '<p>k</p>'"),
+      ['no-restricted-syntax'],
+    ],
+    // Code generated for a transport is not linted.
+    'src/app/api/generated/invoice_pb.ts': [
+      '/* eslint-disable */\nexport const raw: any = 1;\n',
+      [],
+    ],
+    'src/app/probe/dynamic-import.ts': [
+      "export const load = () => import('axios');\n",
+      ['no-restricted-syntax'],
+    ],
+  };
+  // The app config may provide the HTTP client.
+  const configPath = join(app, 'src', 'app', 'app.config.ts');
+  const config = readFileSync(configPath, 'utf8');
+  expect(config).toContain('providers: [');
+  writeFileSync(
+    configPath,
+    `import { provideHttpClient } from '@angular/common/http';\n${config.replace('providers: [', 'providers: [provideHttpClient(), ')}`,
+  );
+  for (const [rel, [text]] of Object.entries(probes)) {
+    mkdirSync(join(app, rel, '..'), { recursive: true });
+    writeFileSync(join(app, rel), text);
+  }
+  // A team entry before the kit's block that turns every probed rule off,
+  // or loosens its options: the kit's block still decides.
+  const lintConfigPath = join(app, 'eslint.config.mjs');
+  const lintConfig = readFileSync(lintConfigPath, 'utf8');
+  const probed = [
+    ...new Set(Object.values(probes).flatMap(([, rules]) => rules)),
+  ];
+  const team = `  { files: ['**/*.ts', '**/*.html'], rules: { ${probed.map((id) => `'${id}': 'off'`).join(', ')} } },
+  { files: ['**/*.ts'], rules: { '@typescript-eslint/no-explicit-any': ['error', { ignoreRestArgs: true }], '@angular-eslint/prefer-signals': ['error', { preferInputSignals: false }] } },
+`;
+  const marker = '  // graph-rag kit: token-only Tailwind';
+  expect(lintConfig).toContain(marker);
+  writeFileSync(lintConfigPath, lintConfig.replace(marker, team + marker));
+  expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+  const lint = run(repo, 'npx nx run redesign-web:lint --skip-nx-cache');
+  expect(lint.code, lint.out).toBe(1);
+  const found = lintErrors(lint.out, app);
+  for (const [rel, [, rules]] of Object.entries(probes))
+    expect(found[rel] ?? [], `${rel}\n${lint.out}`).toEqual(rules);
+  expect(found['src/app/app.config.ts'], lint.out).toBeUndefined();
+  for (const rel of ['src/app/invoices', 'src/app/api', 'src/app/probe'])
+    rmSync(join(app, rel), { recursive: true, force: true });
+  writeFileSync(configPath, config);
+
+  // ci reads the lint settings in effect, not only the text (review of 5f).
+  const drifts: [string, () => void, string][] = [
+    [
+      'an ignores entry',
+      () =>
+        writeFileSync(
+          lintConfigPath,
+          lintConfig.replace(
+            marker,
+            `  { ignores: ['src/app/**'] },\n${marker}`,
+          ),
+        ),
+      'lint ignores apps/redesign-web/src/app/screen/screen.ts',
+    ],
+    [
+      'an entry pushed after the array',
+      () =>
+        writeFileSync(
+          lintConfigPath,
+          lintConfig.replace(
+            /export default (\w+);/,
+            "$1.push({ rules: { 'no-restricted-globals': 'off' } });\nexport default $1;",
+          ),
+        ),
+      'no-restricted-globals differ from the kit',
+    ],
+    [
+      'another config file',
+      () =>
+        writeFileSync(join(app, 'eslint.config.js'), 'export default [];\n'),
+      'ESLint reads apps/redesign-web/eslint.config.js',
+    ],
+  ];
+  for (const [what, drift, problem] of drifts) {
+    drift();
+    const ci = run(repo, 'npx --no kit-tools ci');
+    expect(ci.code, what).toBe(1);
+    expect(ci.out, what).toContain(problem);
+    writeFileSync(lintConfigPath, lintConfig);
+    rmSync(join(app, 'eslint.config.js'), { force: true });
+  }
+  expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+}
+
 describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
   it('is installed by a person with redesign-web, builds, lints, tests, and passes the smoke test in both themes', () => {
     // The npm workspace of the setup test, at a copy per framework.
@@ -315,6 +613,8 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     expect(lint.out.match(/Arbitrary values/g)?.length).toBe(2);
     writeFileSync(probePath, original);
 
+    if (framework === 'angular') angularRulesProbe(repo);
+
     // The banner setting reaches the app: off, the unit tests see it off.
     const off = run(
       repo,
@@ -343,14 +643,14 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     writeFileSync(
       lintConfig,
       readFileSync(lintConfig, 'utf8').replace(
-        "'better-tailwindcss/no-unknown-classes': 'error'",
+        "'better-tailwindcss/no-unknown-classes': ['error', {}]",
         "'better-tailwindcss/no-unknown-classes': 'off'",
       ),
     );
     const drifted = run(repo, 'npx --no kit-tools ci');
     expect(drifted.code).toBe(1);
     expect(drifted.out).toContain(
-      "check-redesign-web: apps/redesign-web/eslint.config.mjs lacks the kit's token-only Tailwind block",
+      `check-redesign-web: apps/redesign-web/eslint.config.mjs lacks the kit's ${framework === 'angular' ? 'lint block (token-only Tailwind, the Angular rules and the API client seam)' : 'token-only Tailwind block'}`,
     );
     // So does an entry after the kit's block that turns its rules off.
     sh(

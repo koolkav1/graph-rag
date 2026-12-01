@@ -1,0 +1,221 @@
+---
+name: ngrx-signalstore
+description: NgRx SignalStore (@ngrx/signals) - building a store, rxMethod for streams, withEntities for collections, providing and testing a store. Use when writing, converting or reviewing a store in an Angular app that depends on @ngrx/signals.
+---
+
+# NgRx SignalStore
+
+Written for `@ngrx/signals` 22.0.1. When the app's `package.json` names
+another major version, check each function used here against
+`node_modules/@ngrx/signals` before copying an example.
+
+Angular's own signals, `computed()` and `inject()` are in
+`angular-developer`. In `apps/redesign-web`, `frontend-rules-angular`
+also applies.
+
+## A store
+
+A store is a class made by `signalStore(...)` from features, each seeing
+the members the features before it added:
+
+```ts
+import { computed, inject } from '@angular/core';
+import {
+  patchState,
+  signalStore,
+  withComputed,
+  withHooks,
+  withMethods,
+  withState,
+} from '@ngrx/signals';
+import { InvoicesApi, type Invoice, type InvoiceStatus } from '../api';
+
+interface InvoiceListState {
+  invoices: Invoice[];
+  status: InvoiceStatus | 'all';
+  loading: boolean;
+  error: string | null;
+}
+
+const initialState: InvoiceListState = {
+  invoices: [],
+  status: 'all',
+  loading: false,
+  error: null,
+};
+
+export const InvoiceListStore = signalStore(
+  withState(initialState),
+  withComputed(({ invoices, status }) => ({
+    shown: computed(() =>
+      status() === 'all'
+        ? invoices()
+        : invoices().filter((i) => i.status === status()),
+    ),
+    openTotal: computed(() =>
+      invoices()
+        .filter((i) => i.status === 'Open')
+        .reduce((sum, i) => sum + i.total, 0),
+    ),
+  })),
+  withMethods((store, api = inject(InvoicesApi)) => ({
+    show(status: InvoiceStatus | 'all'): void {
+      patchState(store, { status });
+    },
+    async load(): Promise<void> {
+      patchState(store, { loading: true, error: null });
+      try {
+        patchState(store, {
+          invoices: await api.listInvoices(),
+          loading: false,
+        });
+      } catch (error) {
+        patchState(store, { loading: false, error: String(error) });
+      }
+    },
+  })),
+  withHooks({
+    onInit(store) {
+      void store.load();
+    },
+  }),
+);
+```
+
+- `withState` holds plain, serialisable data; every key becomes a
+  read-only signal (`store.invoices()`).
+- `withComputed` derives values; derive anything computable rather than
+  storing it.
+- Change state only in `withMethods`. `patchState(store, ...)` takes
+  partial objects and updater functions, applied in order. State is
+  protected: outside the store's own features, `patchState` does not
+  compile.
+- Inject what the store calls as a default parameter of `withMethods` (or
+  in `withProps`): `(store, api = inject(InvoicesApi))`.
+- `withHooks({ onInit })` loads data when the store is created.
+- Members whose names start with `_` are private to the store.
+
+## Streams: rxMethod
+
+Use `rxMethod` when input arrives over time and older calls must be
+dropped: search as you type, a filter signal. It takes a value, a signal
+or an observable, and runs the pipe for each value:
+
+```ts
+import { rxMethod } from '@ngrx/signals/rxjs-interop';
+import {
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  EMPTY,
+  from,
+  pipe,
+  switchMap,
+  tap,
+} from 'rxjs';
+
+withMethods((store, api = inject(InvoicesApi)) => ({
+  search: rxMethod<string>(
+    pipe(
+      debounceTime(300),
+      distinctUntilChanged(),
+      tap(() => patchState(store, { loading: true })),
+      switchMap((query) =>
+        from(api.searchInvoices({ query })).pipe(
+          tap((invoices) => patchState(store, { invoices, loading: false })),
+          catchError((error: unknown) => {
+            patchState(store, { loading: false, error: String(error) });
+            return EMPTY;
+          }),
+        ),
+      ),
+    ),
+  ),
+})),
+```
+
+`switchMap` drops the answer to an older query; `catchError` inside it
+keeps the stream alive after a failure. Pass a signal in an injection
+context (a constructor or a field initializer:
+`constructor() { this.store.search(this.query); }`) and it runs again
+whenever the signal changes, until the caller is destroyed; elsewhere,
+pass `{ injector }` as the second argument. For one call per event, an
+`async` method is simpler.
+
+## Collections: withEntities
+
+For a list the screen edits item by item, keep it as entities:
+
+```ts
+import {
+  addEntity,
+  setAllEntities,
+  withEntities,
+} from '@ngrx/signals/entities';
+import { InvoicesApi, type CreditNote, type CreditNoteDraft } from '../api';
+
+export const CreditNotesStore = signalStore(
+  withEntities<CreditNote>(),
+  withMethods((store, api = inject(InvoicesApi)) => ({
+    async load(invoiceId: string): Promise<void> {
+      patchState(store, setAllEntities(await api.listCreditNotes(invoiceId)));
+    },
+    async issue(draft: CreditNoteDraft): Promise<void> {
+      patchState(store, addEntity(await api.issueCreditNote(draft)));
+    },
+  })),
+);
+```
+
+It adds `entities()` (an array), `entityMap()` and `ids()`; `updateEntity`
+and `removeEntity` change one item. The entity needs an `id`; otherwise
+give `entityConfig({ entity: type<T>(), selectId: (t) => t.number })` to
+`withEntities` and to each updater. Beside other state, combine updaters
+in one call: `patchState(store, setAllEntities(list), { loading: false })`.
+
+## Where a store is provided
+
+- A screen's store: `signalStore(...)` with no config object. The screen's
+  routed component lists it in `providers: [InvoiceListStore]` and
+  injects it, so each visit starts fresh and its children share one
+  instance.
+- State several screens share (the signed-in user, currencies):
+  `signalStore({ providedIn: 'root' }, ...)`.
+
+## Testing a store
+
+Provide the store with a stand-in for what it injects and drive it
+through its methods:
+
+```ts
+import { TestBed } from '@angular/core/testing';
+import { patchState } from '@ngrx/signals';
+import { unprotected } from '@ngrx/signals/testing';
+
+it('loads invoices and totals the open ones', async () => {
+  const api = {
+    listInvoices: vi.fn().mockResolvedValue([open(120), paid(80)]),
+  };
+  TestBed.configureTestingModule({
+    providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
+  });
+  const store = TestBed.inject(InvoiceListStore);
+  await store.load();
+  expect(store.openTotal()).toBe(120);
+
+  patchState(unprotected(store), { status: 'Paid' });
+  expect(store.shown()).toHaveLength(1);
+});
+```
+
+- `unprotected(store)` lets a test set state directly.
+- An `onInit` hook runs at `TestBed.inject`; a stand-in that resolves
+  makes its call harmless.
+- For `rxMethod` with `debounceTime`, use `vi.useFakeTimers()` and
+  `await vi.advanceTimersByTimeAsync(300)`.
+
+## Done when
+
+- Each store changes state only in `withMethods`.
+- Each store has a spec covering every method, every computed value and
+  one failed call.

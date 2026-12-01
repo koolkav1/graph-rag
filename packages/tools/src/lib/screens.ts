@@ -188,6 +188,12 @@ export function decisionProblems(
       problems.push(
         `the decision names "${s}", which is not a job in the inputs`,
       );
+  // A screen's code lives in apps/redesign-web/src/app/<key>/, and
+  // src/app/api/ is the API client's (D36).
+  if (d.screens.includes('api'))
+    problems.push(
+      'the decision names "api", which is reserved: the redesign app keeps its API client in src/app/api/ (D36); a person renames the job',
+    );
   if (d.screens.length !== inputs.count)
     problems.push(
       `the decision names ${d.screens.length} screens; Phase 7 designs ${inputs.count} (D36)`,

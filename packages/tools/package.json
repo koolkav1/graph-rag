@@ -68,6 +68,40 @@
           },
           "skipTypeCheck": true
         }
+      },
+      "test": {
+        "inputs": [
+          "default",
+          "^production",
+          {
+            "fileset": "{projectRoot}/tsconfig.spec.json",
+            "dependencies": true
+          },
+          {
+            "json": "{workspaceRoot}/tsconfig.json",
+            "fields": [
+              "compilerOptions"
+            ]
+          },
+          {
+            "externalDependencies": [
+              "vitest"
+            ]
+          },
+          {
+            "env": "CI"
+          },
+          {
+            "dependentTasksOutputFiles": "**/*.js",
+            "transitive": true
+          },
+          "{workspaceRoot}/scripts/**/*",
+          "{workspaceRoot}/skills/**/*",
+          "{workspaceRoot}/templates/**/*",
+          "{workspaceRoot}/prompts/**/*",
+          "{workspaceRoot}/examples/**/*",
+          "{workspaceRoot}/packages/nx/src/generators/redesign-web/fixtures/**/*"
+        ]
       }
     }
   },

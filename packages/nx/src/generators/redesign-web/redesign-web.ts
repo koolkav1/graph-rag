@@ -2,8 +2,9 @@
 //   npx nx g @graph-rag-kit/nx:redesign-web [--framework=angular]
 // It creates apps/redesign-web with the framework's official Nx plugin (D30),
 // so Nx manages its dependencies and migrations, then writes what the kit
-// owns: the Tailwind v4 setup with the redesign theme, the token-only lint
-// rules (D31), the pinned versions and the target that writes the build-time
+// owns: the Tailwind v4 setup with the redesign theme, the lint block
+// (token-only Tailwind; for Angular also D31's code rules and the API
+// client seam), the pinned versions and the target that writes the build-time
 // settings. Then the app shell: navigation, the light/dark toggle (D36), the
 // disclaimer banner (D37), a start page and a Playwright smoke test in both
 // themes. Run on an app that exists, it only puts the wiring back.
@@ -48,7 +49,7 @@ export interface WiringModule {
   styleEntry(framework: string): string;
   styleHeader(framework: string): string;
   ownedFiles(framework: string): { path: string; content: string }[];
-  withLintBlock(text: string, framework: string): string;
+  withLintBlock(text: string, framework: string, state: string): string;
   withVitePlugin(text: string): string;
   withStyleHeader(text: string, framework: string): string;
   envModule(env: NodeJS.ProcessEnv): string;
@@ -283,7 +284,10 @@ export function writeWiring(
   const lint = at('eslint.config.mjs');
   if (!tree.exists(lint))
     throw new Error(`${lint} is missing; the app has no ESLint flat config`);
-  tree.write(lint, w.withLintBlock(tree.read(lint, 'utf-8')!, framework));
+  tree.write(
+    lint,
+    w.withLintBlock(tree.read(lint, 'utf-8')!, framework, state),
+  );
   if (framework === 'react' || framework === 'vue') {
     const vite = [at('vite.config.mts'), at('vite.config.ts')].find((p) =>
       tree.exists(p),

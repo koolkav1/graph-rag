@@ -217,6 +217,7 @@ capabilities repo.
 | jira              | `triage-issue` (Atlassian, Apache-2.0)                                                                                                             | vendored |
 | design            | `design-md`, `stitch-extract-design-md` (Google Stitch, Apache-2.0)                                                                                | vendored |
 | framework-angular | `angular-developer`, `angular-new-app`                                                                                                             | upstream |
+| framework-angular | `ngrx-signalstore`, `frontend-rules-angular` (written by this kit)                                                                                 | local    |
 | framework-react   | `vercel-react-best-practices`, `vercel-composition-patterns`, `web-design-guidelines`                                                              | upstream |
 | framework-next    | `next-dev-loop`, `next-cache-components-adoption`, `next-bundle-optimizer`                                                                         | upstream |
 | framework-vue     | `vue-best-practices`, `vue-pinia-best-practices`, `vue-router-best-practices`, `vue-testing-best-practices` (experimental, not yet in the Vue org) | upstream |
@@ -227,14 +228,21 @@ Written by this kit: `preflight`, `build-extractor`, `git-history-mine`,
 `jira-fetch`, `capability-taxonomy`, the role skills (D17, including
 `screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`,
 `design-brief`, `chat-panel-builder`, `job-analyst` and
-`tailwind-v4-tokens`. Build step 5f adds `ngrx-signalstore` and one
-`frontend-rules-<framework>` per redesign framework (Angular, React,
-Next.js, Vue; D30), each in its framework's set. The kit writes a skill
-only where no official one exists. A rules skill describes the kit's rules
-for `apps/redesign-web` (D31, D32); every rule a lint rule can enforce is
-in the generator's wiring and checked by `check-redesign-web`, and the
-skill says which rules are advice only. The rules never apply to the
-existing frontend (D28), even when Phase 6 installs the same set for it.
+`tailwind-v4-tokens`, and in the `framework-angular` set
+`ngrx-signalstore` and `frontend-rules-angular` (build step 5f). The
+React, Next.js and Vue rules skills follow in 5f's last pull request, each
+in its framework's set. The kit writes a skill only where no official one
+exists. A rules skill describes the kit's rules for `apps/redesign-web`
+(D31, D32) and adds to the framework's official skills without repeating
+them; every rule a lint rule can enforce is in the generator's wiring and
+checked by `check-redesign-web`, and the skill marks each rule with its
+lint rule id or as advice. The rules never apply to the existing frontend
+(D28), even when Phase 6 installs the same set for it, nor to a
+redesign app of another framework.
+`ngrx-signalstore` is written against the `@ngrx/signals` version the
+generator pins (22.0.1); when a kit release moves that pin, the skill's
+examples are type-checked against the new version and the change log
+says so.
 
 Not skills: the commit-to-ticket linker is the `link-tickets` command,
 which `git-history-mine` runs, and continue-flow is
@@ -377,8 +385,9 @@ work.
 **D31. Code rules enforced by lint.**
 One `frontend-rules-<framework>` skill per redesign framework (D30). For
 Angular: NgRx SignalStore, standalone components, signal inputs,
-`@if`/`@for`, OnPush, no `any`, a size limit per component, and token-only
-Tailwind classes. Wherever a
+`@if`/`@for`, OnPush, no `any`, a size limit per component, token-only
+Tailwind classes, and screens and stores that reach the backend only
+through the API client (D36). Wherever a
 lint rule can enforce a rule, it does (`eslint-plugin-better-tailwindcss`
 banning arbitrary values, plus each framework's own ESLint plugin); a rule only
 in prose is advice. For colours, token-only is enforced, not described: the
@@ -386,6 +395,58 @@ app's stylesheet removes Tailwind's default colours before it imports the
 theme, so the plugin's `no-unknown-classes` rejects any colour that is not a
 token, and `no-restricted-classes` rejects every arbitrary value (`[...]`
 and `(...)`). Spacing, type sizes and radii keep Tailwind's own scale.
+
+For Angular the kit's block in the app's ESLint config sets, as errors:
+
+| Rule                                        | Lint rule ids                                                                                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the API client reaches the backend     | `@typescript-eslint/no-restricted-imports`, `no-restricted-globals`, `no-restricted-syntax` (outside `src/app/api/` and `src/app/app.config.ts`)            |
+| The state of D32, not the common other ones | `@typescript-eslint/no-restricted-imports`                                                                                                                  |
+| Standalone                                  | `@angular-eslint/prefer-standalone`                                                                                                                         |
+| Signal inputs and queries, `readonly`       | `@angular-eslint/prefer-signals`, `@angular-eslint/no-inputs-metadata-property`, `@angular-eslint/no-queries-metadata-property`                             |
+| `@if`/`@for`                                | `@angular-eslint/template/prefer-control-flow`                                                                                                              |
+| OnPush (Angular 22's default)               | `@angular-eslint/prefer-on-push-component-change-detection`                                                                                                 |
+| No `any`                                    | `@typescript-eslint/no-explicit-any`, `@angular-eslint/template/no-any`, `@typescript-eslint/ban-ts-comment`                                                |
+| 200 lines per `.ts` file and per template   | `max-lines` (blank lines and comments not counted; specs and `src/app/api/` exempt)                                                                         |
+| Token-only styling                          | `better-tailwindcss/*` above, `@angular-eslint/template/no-inline-styles`, `no-restricted-syntax` (arbitrary values in strings in code, component `styles`) |
+| Code lint can read                          | `no-restricted-syntax` (`.ts` and `.html` only, a `templateUrl` ending in `.html`, an inline `template` that is one string)                                 |
+
+The import rule covers Angular's HTTP client and `XhrFactory`, `rxjs`'s
+`ajax`, `fetch`, `webSocket` and internal paths, the common HTTP,
+GraphQL, realtime and gRPC client packages, generated gRPC stubs by
+their generators' file names (`_pb`, `_pb_service`, `_connect`,
+`_connectquery`, `ServiceClientPb`, `.client`, `.pb`, `.pbsc`), and any
+file inside `src/app/api/` other than its entry. `fetch`,
+`XMLHttpRequest`, `WebSocket`, `EventSource` and `WebTransport` are banned
+as globals; a member with one of those names or `sendBeacon`, on any
+object, a declaration with one of those names, `require()`, an
+`import('…')` type and `import()` of anything but a relative path are
+banned too. Inside `src/app/api/`, a component or a re-export of a
+transport fails lint. Under `REDESIGN_STATE=none` the import rule also
+bans `@ngrx/signals`. Code generated into `src/app/api/generated/` is
+not linted.
+
+The block sets `noInlineConfig`, so no comment in the app turns a rule
+off, and gives every rule that takes options at the lowest supported version its options, so an earlier
+team entry can neither turn one off nor loosen it. Where the workspace
+has ESLint installed, `check-redesign-web` also reads the settings in
+effect: for sample files of each kind it compares the app's config with
+the same config plus the kit's block appended again, and fails on a
+difference, an ignored file, or another `eslint.config.*` that ESLint
+reads first. It fails a `lint` target written by hand too.
+
+Rule ids and options checked at angular-eslint 22.5.0 and 22.8.0,
+typescript-eslint 8.58.0 and 8.74.0, and ESLint 10.0.0 and 10.16.0 (the
+ranges `@nx/angular` 24.1.0 writes, at their floors and as they resolved
+on 2026-12-01). What lint cannot see stays advice and code review:
+
+- a transport the API client hands out through a variable;
+- a network global reached through another variable or `eval`;
+- a generated stub outside the app without its generator's suffix;
+- a package outside the lists (packages are a person's change, and agents add none);
+- a workspace library (also a person's change);
+- a default-palette class in a string in code (the palette is removed, so it makes no CSS);
+- implicit `any`, which is the compiler's job (the app is generated in strict mode).
 
 **D32. Default state management.**
 Angular: NgRx SignalStore. React: built-ins plus TanStack Query. Next.js: Server
@@ -429,7 +490,16 @@ screens have routes and navigation, a light/dark toggle defaulting to the
 system setting, and build, lint, unit tests and a Playwright smoke test pass in
 both themes. Data comes from a mock API generated from the inventory's request
 and response types, behind an API client that one environment flag can point
-at the real backend later. The capabilities' Gherkin scenarios become
+at the real backend later. The client lives in
+`apps/redesign-web/src/app/api/` (screens and stores import its
+`index.ts`; code generated for a transport goes in `generated/`, and its
+own files avoid the generated stub suffixes of D31). It is injectable, so
+stores `inject` it and tests provide a stand-in, and its methods return
+Promises of the inventory's types, so the mock, a REST backend and a gRPC
+backend swap behind it without touching a screen; only that folder and
+`src/app/app.config.ts` import a transport (D31). A screen's code lives in
+`src/app/<screen key>/`, so the key `api` is reserved: the screen decision
+refuses it. The capabilities' Gherkin scenarios become
 Playwright acceptance tests. The request and response shapes come from the
 inventory's `types` and `params` (D14) of the brief's snapshot; while an
 endpoint the brief names lacks them, `status` names
@@ -1381,6 +1451,76 @@ a model use recorded outputs, so the gates are tested without model calls.
     misses, gets an asymmetry signal claiming a missing read or list.
     Signals are inputs a person and the gap-analyst role read, never
     decisions.
+  - **Third pull request: the Angular skills and the import rule.**
+    - **The skills.** `ngrx-signalstore` and `frontend-rules-angular` are
+      local skills in the `framework-angular` set (D20, D21). The
+      installer and preflight already handled a local skill in a framework
+      set (preflight looks for `angular-developer`, which the set still
+      installs); a test now holds every local skill's folder and name to
+      the manifest.
+    - **Where the API client lives** (D36): `src/app/api/`, entered
+      through `index.ts`, with transport code in `generated/`. It is
+      injectable, and its methods return Promises of the inventory's
+      types: Connect-ES and protobuf-ts clients return promises,
+      `HttpClient`'s observables are turned into promises inside the
+      client, and an async method reads the same in a SignalStore and in
+      the plain service that `REDESIGN_STATE=none` uses. 5g builds the
+      client there.
+    - **Rule ids, checked twice.** Each rule id and its options were
+      checked in installed packages at the lowest versions the ranges
+      `@nx/angular` 24.1.0 writes allow (angular-eslint 22.5.0,
+      typescript-eslint 8.58.0, ESLint 10.0.0) and at the newest they
+      resolved to on 2026-12-01 (22.8.0, 8.74.0, 10.16.0). At both, a
+      probe file for each rule failed lint with that rule's id. OnPush is
+      Angular 22's default (`@angular/core` 22.2.7: `OnPush = 0`, `Eager`
+      opts out), so the rule fails a component that opts out.
+      `prefer-standalone` takes no options at 22.5.0, so the block sets it
+      to `error` alone. The import rule is typescript-eslint's
+      `no-restricted-imports`, which also reads `import x = require()`.
+      `prefer-signals` runs with its defaults, so signal properties are
+      `readonly`.
+    - **More than the plan named, and why.** The import rule alone could
+      be passed without an import (`fetch` and the other network globals),
+      with `import()` of a package, and with an `eslint-disable` comment.
+      The block also bans the network globals and members named after
+      them, requires a relative path in `import()` (lazy routes keep
+      theirs), and sets `noInlineConfig` for the app's files. D32's choice
+      is enforced: the common other state libraries fail lint, and `none`
+      also bans `@ngrx/signals`; `@ngrx/operators` stays allowed. Token-
+      only styling extends past class attributes: an arbitrary value in a
+      string in code, inline styles and component styles fail lint.
+    - **Generated stubs by file name.** Read in each generator's source on
+      2026-12-01: protoc-gen-es 2.17.0 writes `<file>_pb`, connect-es
+      1.7.0 `<file>_connect`, connect-query 2.3.1
+      `<file>-<Service>_connectquery`, protobuf-ts 2.11.1 `<file>.client`
+      (its messages have no suffix, hence the `generated/` folder), and
+      grpc-web 2.1.1 `<file>_pb.js`, `<file>_grpc_web_pb.js` and
+      `<File>ServiceClientPb.ts`.
+    - **The size limit is 200 lines** per `.ts` file and per template,
+      the kit's own figure. It applies to stores, services and routes as
+      well as components; specs and the API client (which 5g generates)
+      are exempt.
+    - **Advice only**, in `frontend-rules-angular`: one folder per screen
+      key, one lazy route per screen with a `title`, one store per screen
+      in `<screen>.store.ts`, loading, empty and error states, and fonts,
+      radii and shadows from the tokens.
+    - **The check follows the recorded state.** `lintBlock` and
+      `withLintBlock` take the state, so an app made with `none` gets the
+      stricter state ban, and `check-redesign-web` fails a block written
+      for another state. For Angular its message names the whole block.
+      The start marker still reads "token-only Tailwind", since repairs
+      find the block by it.
+    - **Upgrading.** The sync migration reruns the generator, so an
+      Angular app made under 5e's block gets these rules as errors on its
+      next kit upgrade, with no inline opt-out. The React, Next.js and Vue
+      blocks change only in their Tailwind rules' options (below); whether
+      they get `noInlineConfig` is the fourth pull request's choice.
+    - **`ngrx-signalstore`** is written against `@ngrx/signals` 22.0.1
+      (the generator's pin, released 2026-09-10); its examples were
+      type-checked against it and `@angular/core` 22.2.7. They use RxJS's
+      `tap` and `catchError`, not `tapResponse`, which lives in
+      `@ngrx/operators`, a package the kit does not install. When a kit
+      release moves the pin, the skill is checked again (D20).
 - 2026-12-01, review of build step 5f, first pull request (three Fable 5.2
   reviewers):
   - **`--frameworks` replaces the recorded sets.** Preflight's Phase 6 hint
@@ -1433,3 +1573,66 @@ a model use recorded outputs, so the gates are tested without model calls.
   - **Tests.** The mixed gRPC and REST join test already passed before
     this pull request (exact gRPC names linked); the exactness, traffic
     and gap-signal tests are the ones that fail without the fix.
+- 2026-12-01, review of build step 5f, third pull request (three Fable
+  5.2 reviewers: correctness, D31 enforcement, hygiene and docs):
+  - **ci reads the lint settings in effect.** `check-redesign-web`
+    compared text only, so an `ignores` entry before the block, an entry
+    pushed onto the array after it, a filtered export, another
+    `eslint.config.js` (which ESLint reads first) or a `lint` target
+    written by hand left the block inert while ci passed. Where ESLint is
+    installed, ci now loads the app's config and compares it with the same
+    config plus the kit's block appended again, for sample files of each
+    kind (D31), and fails a hand-written `lint` target.
+  - **Strings count.** The text check removed whitespace inside strings
+    too, so `files: ['**/*.ts ']` (which matches nothing) passed. The
+    lint block is now compared with its strings kept as written.
+  - **Earlier entries cannot loosen a rule.** ESLint keeps an earlier
+    entry's options when a later one gives a severity alone, so
+    `no-explicit-any` with `ignoreRestArgs`, `prefer-signals` without
+    input signals, or `no-unknown-classes` with `ignore: ['.*']` before
+    the block weakened it. Every rule in the block that takes options now
+    has them, the Tailwind rules of every framework included
+    (`['error', {}]`).
+  - **More ways to the network.** Members named `fetch`, `XMLHttpRequest`,
+    `WebSocket`, `EventSource`, `WebTransport` or `sendBeacon` on any
+    object (`(window as Window).fetch`, `top.fetch`,
+    `document.defaultView.fetch`), declarations with those names (which
+    hid the global), `require()`, `import('…')` types, `rxjs/webSocket`,
+    `rxjs` internal paths, `XhrFactory`, a path into `node_modules`, more
+    client packages and stub suffixes (`_pb_service`, `.pb`, `.pbsc`), and
+    `.mts`, `.cts` and `.js` sources all passed lint; each now fails. So
+    does a deep import into `src/app/api/`, a re-export of a transport
+    from it, and a component inside it.
+  - **Styling outside class attributes.** An arbitrary value in `host`,
+    in a computed class string or in a template binding, inline styles,
+    component `styles`, a `templateUrl` that is not `.html` and an inline
+    template built from a variable all passed; each now fails.
+    `no-queries-metadata-property` and `ban-ts-comment` were added (signal
+    queries; `@ts-expect-error` hid an implicit `any`).
+  - **The screen key `api` is reserved** (D36): screens live in
+    `src/app/<key>/`, so a screen named `api` would have sat in the API
+    client's exempt folder.
+  - **Generated code is not linted.** Generators write `eslint-disable`
+    and `any`, which the block would fail; `src/app/api/generated/` is
+    ignored by the block itself, so 5g needs no `ignores` entry of its own
+    (which ci would now refuse).
+  - **The skills.** `frontend-rules-angular` applies only when the
+    recorded redesign framework is Angular (Phase 6 can install it beside
+    a React redesign app), points to `angular-developer` for services
+    (`@Service({ autoProvided: false })`) instead of repeating it, says
+    signal properties are `readonly`, the size limit is per file, and
+    which styling rules are advice, and names the smoke test in "Done
+    when". `ngrx-signalstore` no longer carries the redesign app's rules
+    into an existing frontend, says when `rxMethod` needs an injection
+    context, and its example imports only what it uses.
+  - **Docs.** D20 lists the two local skills in its table and scopes the
+    rules skills away from another framework's redesign app; D31's table
+    and limits match the block; the READMEs, the generator's schema and
+    `check-redesign-web`'s summary describe the whole lint block.
+  - **Tests.** `tools:test` now has the kit folders it reads as inputs,
+    so a cached pass is not replayed after a skill or the wiring changes.
+    The e2e probes now run with a team entry before the block that turns
+    every probed rule off, since four of them were already errors from
+    Nx's own Angular config, and add the new rules, generated code and
+    the three drifts above. Each unit test added here fails on the first
+    commit of this pull request.

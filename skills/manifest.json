@@ -22,7 +22,7 @@
       "default": false
     },
     "framework-angular": {
-      "description": "Official Angular skills.",
+      "description": "Official Angular skills, and the kit's ngrx-signalstore and frontend-rules-angular for the redesign app.",
       "default": false
     },
     "framework-react": {
@@ -381,6 +381,16 @@
         "path": "angular-new-app",
         "license": "MIT (SKILL.md frontmatter only; the repo has no LICENSE file)"
       }
+    },
+    {
+      "name": "ngrx-signalstore",
+      "set": "framework-angular",
+      "mode": "local"
+    },
+    {
+      "name": "frontend-rules-angular",
+      "set": "framework-angular",
+      "mode": "local"
     },
     {
       "name": "vercel-react-best-practices",
