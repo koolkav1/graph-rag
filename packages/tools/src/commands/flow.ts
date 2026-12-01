@@ -724,7 +724,14 @@ export const ciCommand: Command = {
         step(`detect-conventions ${repo}`, () => conventionsDrift(ctx, repo));
     }
     if (exists(ctx.paths.jobs) || exists(ctx.paths.jobInputs))
-      step('check-jobs', () => checkJobs(ctx.paths));
+      // The jobs' inputs must follow the roadmap and signals only when a
+      // pull request changes the jobs; a person's roadmap decision or a new
+      // gap analysis leaves them behind, and status names Phase 6 again.
+      step('check-jobs', () =>
+        checkJobs(ctx.paths, {
+          current: !!changed?.some((f) => f.startsWith('redesign/jobs/')),
+        }),
+      );
     // Phase 7. Each check is strict for the files it protects, so a lapsed
     // or changed approval never blocks unrelated work: the ranking must be
     // current when a pull request changes the ranking or the approval, and
