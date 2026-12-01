@@ -31,13 +31,13 @@ prompts/0.1-bootstrap.md". npm and pnpm are tested; yarn and bun are not.
 options through `nx add`. To choose, run it again before committing, as
 `npx nx g @graph-rag-kit/nx:init` with these options:
 
-| Option             | Default                       | What it does                                                               |
-| ------------------ | ----------------------------- | -------------------------------------------------------------------------- |
-| `--harnesses`      | `agents,claude,cursor,github` | Agent harnesses that get the skills and role wrappers                      |
-| `--frameworks`     | none                          | Framework skill sets: `angular`, `react`, `next`, `vue`, `svelte`, `astro` |
-| `--design`         | `false`                       | The Phases 5.5 to 7 design skills                                          |
-| `--packageManager` | the workspace's               | What the CI workflows install with                                         |
-| `--force`          | `false`                       | Replace skills or role files of the same name the kit did not write        |
+| Option             | Default                       | What it does                                                        |
+| ------------------ | ----------------------------- | ------------------------------------------------------------------- |
+| `--harnesses`      | `agents,claude,cursor,github` | Agent harnesses that get the skills and role wrappers               |
+| `--frameworks`     | none                          | Framework skill sets: `angular`, `react`, `next`, `vue`, `svelte`   |
+| `--design`         | `false`                       | The Phases 5.5 to 7 design skills                                   |
+| `--packageManager` | the workspace's               | What the CI workflows install with                                  |
+| `--force`          | `false`                       | Replace skills or role files of the same name the kit did not write |
 
 Running it again keeps the earlier choices unless you pass new ones. The
 role wrappers take their models from `MODEL_*` in the environment or in

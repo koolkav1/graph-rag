@@ -216,22 +216,32 @@ capabilities repo.
 | framework-next    | `next-dev-loop`, `next-cache-components-adoption`, `next-bundle-optimizer`                                                                         | upstream |
 | framework-vue     | `vue-best-practices`, `vue-pinia-best-practices`, `vue-router-best-practices`, `vue-testing-best-practices` (experimental, not yet in the Vue org) | upstream |
 | framework-svelte  | `svelte-code-writer`, `svelte-core-bestpractices`                                                                                                  | upstream |
-| framework-astro   | none official; Astro docs MCP server plus the kit's own `astro-app`                                                                                | —        |
 | kit-maintenance   | `skill-creator` (Anthropic), for people working on the kit only                                                                                    | upstream |
 
-Written by this kit (later steps): `preflight`, `git-history-mine`,
-`jira-fetch`, `commit-ticket-linker`, `capability-taxonomy`, the role skills
-(D17, including `screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`, `design-brief`,
-`chat-panel-builder`, `job-analyst`, `continue-flow`, `ngrx-signalstore`,
-`tailwind-v4-tokens`, `astro-app` and one `frontend-rules-<framework>` per
-framework.
+Written by this kit: `preflight`, `build-extractor`, `git-history-mine`,
+`jira-fetch`, `capability-taxonomy`, the role skills (D17, including
+`screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`,
+`design-brief`, `chat-panel-builder`, `job-analyst`, `tailwind-v4-tokens`,
+`ngrx-signalstore` (framework-angular) and one `frontend-rules-<framework>`
+per redesign framework (Angular, React, Next.js, Vue; D30, D31), each in
+its framework's set. The kit writes a skill only where no official one
+exists; the rules skills hold the kit's own rules (D31, D32), which no
+upstream skill covers. The commit-to-ticket linker is the `link-tickets` command, which
+`git-history-mine` runs, and continue-flow is `prompts/continue-flow.md`,
+backed by `kit-tools status`; neither is a skill. Astro has no set: it is
+deferred (D30) and has no official skill, so the planned `astro-app` is
+dropped. Svelte keeps its official set for a Svelte frontend in Phase 6, but
+gets no rules skill while it is deferred. `backend-rules-nestrs` waits for
+the backend design that the 6b go/no-go spike settles.
 
 Not adopted: GitNexus (non-commercial licence), Serena and code-maat (GPL-3.0;
 fine to run as tools, not to redistribute), hercules (unmaintained).
 
 **D21. Only the chosen framework's skills are installed.**
 `REDESIGN_FRAMEWORK` picks the framework set for Phase 7; Phase 6 also installs
-the set for the existing frontend's framework.
+the set for the existing frontend's framework (an Astro frontend has none,
+D30). A person installs a set with `npx nx g @graph-rag-kit/nx:init
+--frameworks <framework>`; the `redesign-web` generator installs its own.
 
 **D22. Kit releases.**
 Semver versions of `@graph-rag-kit/nx` via `nx release`: a maintainer runs
@@ -335,8 +345,10 @@ Angular, React, Vue and Next.js. The capabilities repo is the Nx workspace
 Nx plugin (`@nx/angular`, `@nx/react`, `@nx/vue`, `@nx/next`), so Nx manages
 its dependencies, versions and migrations; the plugin needs Nx 24. Astro and
 Svelte are deferred until a plugin supports the current Nx major: the
-community plugins found declare Nx 23 or older, or are weeks old. Their
-skills stay in the manifest. Nx 23 removed its own Tailwind generators, so
+community plugins found declare Nx 23 or older, or are weeks old. Until
+then the kit writes no rules skill for either; Svelte's official skills
+stay in the manifest for a Svelte frontend in Phase 6, and Astro has no
+skill set. Nx 23 removed its own Tailwind generators, so
 the kit's generator writes the Tailwind v4 setup, the token import and the
 lint rules itself (D31, D33). A person runs the generator, never an agent;
 it loads the framework's plugin with `ensurePackage` at the workspace's own
@@ -1250,3 +1262,33 @@ a model use recorded outputs, so the gates are tested without model calls.
     class, builds with the banner off, and adds an overriding entry after
     the kit's block; the graph end-to-end test forges a declaration hash,
     drops `{out}` and names an endpoint the inventory lacks.
+- 2026-12-01, skills pass (build step 5f):
+  - **Renumbering.** The 5e entry says 5f builds `frontend-rules-angular`,
+    the conversion role and the rest of Phase 7. That remaining Phase 7
+    work is now build step 5g, except `frontend-rules-angular`, which moves
+    into 5f. Build step 5f is the skills pass: every skill D20 lists exists
+    or is struck from it, and each redesign framework gets its rules skill.
+  - **D20 corrected.** `commit-ticket-linker` and `continue-flow` were
+    still listed as skills although build step 2 made them the
+    `link-tickets` command and a prompt backed by `status`; they are
+    struck. `build-extractor`, which exists since build step 2, is listed.
+  - **Astro has no skill set** (D20, D21, D30). The `framework-astro` set
+    and `--frameworks astro` are removed and the planned `astro-app` is
+    dropped. Asking for Astro fails with the reason; an install that
+    recorded the set drops it with a warning, so the sync migration still
+    runs. Preflight's Phase 6 check looked for `astro-app`, which nothing
+    installs, so an Astro frontend always warned; it now says the kit has
+    no Astro skills, and a test holds preflight's skill per framework to
+    the manifest. `detect-conventions` still recognises an Astro app,
+    since it describes the existing frontend.
+  - **Backend rules wait.** `backend-rules-nestrs` is written once the 6b
+    go/no-go spike has fixed the backend design.
+  - **Pins checked** (2026-12-01): every vendored and upstream pin in the
+    manifest (28) resolves to its skill at the pinned commit. Each source
+    has newer commits; none was bumped in this step.
+  - **No new official skills.** NgRx has none (the only skill in its
+    repository is for writing its own docs; the SignalStore skills found
+    are third-party), so the kit writes `ngrx-signalstore`. TanStack ships
+    skills inside some npm packages, but the Query packages (5.108.4, the
+    pinned and latest version) carry none. Pinia has none. The Vue skills
+    are still in `vuejs-ai/skills`, not the Vue org.

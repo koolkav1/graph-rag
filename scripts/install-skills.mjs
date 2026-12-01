@@ -40,14 +40,16 @@ import {
 } from './lib/skills.mjs';
 
 const KIT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const FRAMEWORKS = [
-  'angular',
-  'react',
-  'next',
-  'vue',
-  'svelte',
-  'astro',
-];
+export const FRAMEWORKS = ['angular', 'react', 'next', 'vue', 'svelte'];
+
+/**
+ * Frameworks the kit once listed and now has no skill set for. Asked for,
+ * they fail with the reason; recorded by an older install, init drops them.
+ */
+export const DROPPED_FRAMEWORKS = {
+  astro:
+    'Astro is deferred (D30) and the kit has no skills for it; use the Astro docs MCP server',
+};
 const LOCK_FILE = 'skills-lock.json';
 
 // Harnesses with subagents get a thin wrapper per role that points at the
@@ -94,6 +96,22 @@ function splitList(value) {
     : [];
 }
 
+/**
+ * The frameworks a recorded install chose, from its sets, without the ones
+ * the kit has since dropped (each named in `dropped` with its reason).
+ */
+export function recordedFrameworks(sets = []) {
+  const all = sets
+    .filter((s) => s.startsWith('framework-'))
+    .map((s) => s.slice('framework-'.length));
+  return {
+    frameworks: all.filter((fw) => !DROPPED_FRAMEWORKS[fw]),
+    dropped: all
+      .filter((fw) => DROPPED_FRAMEWORKS[fw])
+      .map((fw) => `${fw}: ${DROPPED_FRAMEWORKS[fw]}`),
+  };
+}
+
 export function resolveSets(
   manifest,
   { sets, frameworks = [], design = false },
@@ -104,6 +122,8 @@ export function resolveSets(
         .filter(([, def]) => def.default)
         .map(([name]) => name);
   for (const fw of frameworks) {
+    if (DROPPED_FRAMEWORKS[fw])
+      throw new Error(`no skill set for "${fw}": ${DROPPED_FRAMEWORKS[fw]}`);
     if (!FRAMEWORKS.includes(fw)) {
       throw new Error(
         `unknown framework "${fw}"; expected one of ${FRAMEWORKS.join(', ')}`,

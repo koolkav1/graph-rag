@@ -518,6 +518,19 @@ function installedSkills(root: string): Set<string> | null {
 }
 
 /** Phases 5.5 and 6 read the records, the roadmap and (for the chat) the frontend. */
+/**
+ * One skill of each framework set (D20, D21) that preflight looks for when
+ * the existing frontend uses that framework; null where the kit has no set.
+ */
+export const FRAMEWORK_SKILL: Record<string, string | null> = {
+  angular: 'angular-developer',
+  react: 'vercel-react-best-practices',
+  next: 'next-dev-loop',
+  vue: 'vue-best-practices',
+  svelte: 'svelte-code-writer',
+  astro: null,
+};
+
 function redesignPreflight(
   ctx: Ctx,
   config: Config,
@@ -735,20 +748,17 @@ function redesignPreflight(
     const fw = repo.frameworks.find((f) =>
       ['angular', 'react', 'next', 'vue', 'svelte', 'astro'].includes(f),
     );
-    if (fw === 'angular')
+    // D21: the existing frontend's framework set. Astro has none (D30).
+    const skill = fw ? FRAMEWORK_SKILL[fw] : undefined;
+    if (fw && !skill)
+      findings.push({
+        level: 'warn',
+        check: 'framework skills',
+        detail: `the kit has no ${fw} skills (deferred, D30); the chat panel builder follows the detected conventions only`,
+      });
+    else if (fw && skill)
       needSkill(
-        'angular-developer',
-        'a person runs npx nx g @graph-rag-kit/nx:init --frameworks angular (D21)',
-      );
-    else if (fw)
-      needSkill(
-        {
-          react: 'vercel-react-best-practices',
-          next: 'next-dev-loop',
-          vue: 'vue-best-practices',
-          svelte: 'svelte-code-writer',
-          astro: 'astro-app',
-        }[fw]!,
+        skill,
         `a person runs npx nx g @graph-rag-kit/nx:init --frameworks ${fw} (D21)`,
       );
     needSkill(
