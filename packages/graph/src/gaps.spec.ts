@@ -7,7 +7,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Paths, writeJson } from '@graph-rag-kit/tools/lib';
-import { askState, computeGaps, normaliseRoute, operationOf } from './gaps.js';
+import {
+  askState,
+  computeGaps,
+  normaliseRoute,
+  operationOf,
+  pairPlurals,
+} from './gaps.js';
 import { MemoryStore } from './memory-store.js';
 import { BatchBuilder, type NodeRef } from './model.js';
 
@@ -72,6 +78,70 @@ describe('gap helpers', () => {
     ).toBe('done');
     expect(askState({ type: 'Story', resolution: 'Released' })).toBe('done');
     expect(askState({ type: 'Story', resolution: 'Duplicate' })).toBeNull();
+  });
+
+  it('reads the operation of a gRPC standard method from its name', () => {
+    const svc = 'invoicing.v1.InvoiceService';
+    expect(operationOf('GRPC', `${svc}/GetInvoice`, true)).toEqual({
+      resource: `${svc}/Invoice`,
+      op: 'read',
+    });
+    expect(operationOf('GRPC', `${svc}/ListInvoices`, true)).toEqual({
+      resource: `${svc}/Invoices`,
+      op: 'list',
+    });
+    for (const [method, op] of [
+      ['CreateInvoice', 'create'],
+      ['UpdateInvoice', 'update'],
+      ['DeleteInvoice', 'delete'],
+    ])
+      expect(operationOf('GRPC', `${svc}/${method}`, true)).toEqual({
+        resource: `${svc}/Invoice`,
+        op,
+      });
+    // Custom methods act on a resource; they create, read or change nothing by name.
+    for (const method of ['IssueCreditNote', 'BatchGetInvoices', 'Listen'])
+      expect(operationOf('GRPC', `${svc}/${method}`, true)).toBeNull();
+    expect(operationOf('GRPC', 'not a method name', true)).toBeNull();
+  });
+
+  it('pairs a List method with the singular resource of the same service only', () => {
+    const s = 'invoicing.v1.InvoiceService';
+    expect(
+      pairPlurals([
+        { resource: `${s}/Invoice`, op: 'read' },
+        { resource: `${s}/Invoices`, op: 'list' },
+        { resource: `${s}/Address`, op: 'create' },
+        { resource: `${s}/Addresses`, op: 'list' },
+        { resource: `${s}/Category`, op: 'create' },
+        { resource: `${s}/Categories`, op: 'list' },
+        { resource: `${s}/Person`, op: 'create' },
+        { resource: `${s}/People`, op: 'list' },
+        { resource: `${s}/Shelf`, op: 'read' },
+        { resource: `${s}/Shelves`, op: 'list' },
+        { resource: `${s}/Quiz`, op: 'read' },
+        { resource: `${s}/Quizzes`, op: 'list' },
+        { resource: `${s}/Note`, op: 'read' },
+        { resource: `${s}/Notebooks`, op: 'list' },
+        { resource: 'invoicing.v1.Other/Invoices', op: 'list' },
+      ]).map((o) => o.resource),
+    ).toEqual([
+      `${s}/Invoice`,
+      `${s}/Invoice`,
+      `${s}/Address`,
+      `${s}/Address`,
+      `${s}/Category`,
+      `${s}/Category`,
+      `${s}/Person`,
+      `${s}/Person`,
+      `${s}/Shelf`,
+      `${s}/Shelf`,
+      `${s}/Quiz`,
+      `${s}/Quiz`,
+      `${s}/Note`,
+      `${s}/Notebooks`,
+      'invoicing.v1.Other/Invoices',
+    ]);
   });
 
   it('creates nothing with a POST to an action word', () => {
@@ -189,6 +259,32 @@ describe('computeGaps', () => {
       caps.receipts,
     );
     endpoint('EP-0006', 'GET', 'legacy/report', 'unknown', caps.invoices);
+    // A gRPC service partners use: credit notes are created and listed, never read one by one or updated.
+    endpoint(
+      'EP-0008',
+      'GRPC',
+      'invoicing.v1.CreditNoteService/CreateCreditNote',
+      'partner_api',
+      caps.invoices,
+      'invoicing.v1.CreateCreditNoteRequest',
+    );
+    endpoint(
+      'EP-0009',
+      'GRPC',
+      'invoicing.v1.CreditNoteService/ListCreditNotes',
+      'partner_api',
+      caps.invoices,
+      'invoicing.v1.ListCreditNotesRequest',
+    );
+    // A Create no other method names is not taken for a resource.
+    endpoint(
+      'EP-0010',
+      'GRPC',
+      'invoicing.v1.CreditNoteService/CreateUploadUrl',
+      'partner_api',
+      caps.invoices,
+      'invoicing.v1.CreateUploadUrlRequest',
+    );
     const shown = endpoint(
       'EP-0007',
       'GET',
@@ -254,6 +350,7 @@ describe('computeGaps', () => {
       'repeated_ask:billing.receipts',
       'declined:T-2',
       'asymmetry:api:api/receipts',
+      'asymmetry:api:invoicing.v1.CreditNoteService/CreditNote',
       'orphan:EP-0001',
       'orphan:EP-0002',
       'duplicate:billing.invoices.bbbb+billing.receipts.aaaa',
@@ -267,6 +364,14 @@ describe('computeGaps', () => {
       ops_present: ['create', 'update'],
       ops_missing: ['list', 'read'],
       endpoints: ['EP-0001', 'EP-0002'],
+    });
+    expect(
+      byId['asymmetry:api:invoicing.v1.CreditNoteService/CreditNote'],
+    ).toMatchObject({
+      capability: 'billing.invoices',
+      ops_present: ['create', 'list'],
+      ops_missing: ['read', 'update'],
+      endpoints: ['EP-0008', 'EP-0009'],
     });
     expect(
       byId['duplicate:billing.invoices.bbbb+billing.receipts.aaaa'].similarity,
@@ -289,6 +394,18 @@ describe('computeGaps', () => {
         reason:
           'entry class unknown: classify it in the extractor before it can be a retire candidate',
       },
+      {
+        endpoint_id: 'EP-0008',
+        reason: 'entry class partner_api: has no screen by design',
+      },
+      {
+        endpoint_id: 'EP-0009',
+        reason: 'entry class partner_api: has no screen by design',
+      },
+      {
+        endpoint_id: 'EP-0010',
+        reason: 'entry class partner_api: has no screen by design',
+      },
     ]);
     expect(s.endpoints['EP-0007'].frontend).toBe('component');
     expect(s.tickets['T-1']).toMatchObject({
@@ -308,6 +425,7 @@ describe('computeGaps', () => {
       'parked:T-1',
       'parked:T-3',
       'asymmetry:api:api/receipts',
+      'asymmetry:api:invoicing.v1.CreditNoteService/CreditNote',
       'orphan:EP-0001',
       'orphan:EP-0002',
     ]);

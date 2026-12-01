@@ -21,6 +21,7 @@ extracts (D5.1 in the kit's decisions).
 | [go-web.md](go-web.md)                         | Go: net/http, chi, gin, echo                                                                  |
 | [sql-tsql.md](sql-tsql.md)                     | SQL Server scripts and database projects                                                      |
 | [sql-postgres.md](sql-postgres.md)             | PostgreSQL scripts and migrations: functions, triggers, views                                 |
+| [grpc.md](grpc.md)                             | gRPC services and generated clients, with any profile above                                   |
 | [scip.md](scip.md)                             | SCIP indexers as the symbol and call-graph layer under any profile above                      |
 
 ## How the build-extractor step uses them
@@ -101,6 +102,10 @@ stable name:
 
 Frontends use the same verb and route form for hub invocations and server
 actions so the join can match them.
+
+**gRPC.** A repo that serves gRPC or calls it through generated clients
+also follows [grpc.md](grpc.md): names from the `.proto`, shapes from its
+messages, and where generated clients keep the names.
 
 **entry_class rules file.** A person maintains
 `tools/extract-<repo-id>/entry-rules.json` in the capabilities repo (the
@@ -197,7 +202,9 @@ exactly as before.
 target frameworks, load mode, counts of skipped files and why. **reason_if_empty**
 is a sentence naming what was searched when every array is empty, else `null`.
 
-**Frontend URLs** (Angular, React, Vue, Svelte profiles).
+**Frontend URLs** (Angular, React, Vue, Svelte profiles). For calls
+through generated gRPC clients, `url_pattern` and `resolved` follow
+[grpc.md](grpc.md); everything else here applies.
 
 - `http_calls[].id` is `HC-<n>`, numbered from 1 after sorting by file then line.
 - `url_pattern`: no query string. Path parameters as `{name}`, named after the

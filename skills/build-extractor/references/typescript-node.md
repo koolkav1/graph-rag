@@ -41,7 +41,13 @@ NestJS (decorators):
   `@EventPattern` (`MESSAGE`, route `<transport>/<pattern>`); `@Process` /
   `@Processor('queue')` for Bull/BullMQ (`MESSAGE bull/<queue>`);
   `@WebSocketGateway` + `@SubscribeMessage('e')` (`HUB <namespace>/e`);
-  `@GrpcMethod('Service', 'Method')` (`GRPC`).
+  `@GrpcMethod('Service', 'Method')` (`GRPC`). Route ([grpc.md](grpc.md)):
+  `<package>.<Service>/<Method>`, the package from the microservice's
+  `package` option (a list: the one whose `.proto` declares the service).
+  `@GrpcMethod()` defaults to the class name and the handler name with its
+  first letter upper-cased (NestJS 12.6.3). For `@grpc/grpc-js`
+  `server.addService(...)` and Connect-Node `router.service(...)`, follow
+  the argument to the `.proto` it was loaded or generated from.
 
 Express, Fastify, Hono (router calls):
 
@@ -135,10 +141,12 @@ Not applicable.
 | `@Cron('0 6 * * *') sendReminders()`                                                                                      | `JOB job/ReminderService.sendReminders`, entry_class `job`                             |
 | `@EventPattern('invoice.created')`                                                                                        | `MESSAGE`, entry_class `message`                                                       |
 | `@Get(':id') getInvoice(@Param('id') id: string): Promise<Invoice>` with `interface Invoice { status: 'Open' \| 'Paid' }` | `types` Invoice with `status: { enum: [...] }`, `params: [{ name: "id", in: "path" }]` |
+| `@GrpcMethod('InvoiceService', 'GetInvoice')`, microservice `package: 'invoicing.v1'`                                     | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`                            |
 
 ## 9. Done when
 
 - [ ] Every fixture passes and the output validates against the schema.
 - [ ] All prefixes (global, module, router, plugin) are applied.
-- [ ] Jobs, consumers and gateways are present.
+- [ ] Jobs, consumers, gateways and gRPC methods are present; GRPC routes
+      are the `.proto` full names.
 - [ ] No endpoint shares an `action_symbol` with another.

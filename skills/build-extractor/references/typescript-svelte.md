@@ -98,6 +98,10 @@ HTTP call sites:
 - Remote function calls from components: verb `ACTION`, same `_action/...`
   route as the endpoint.
 - Base URLs: `PUBLIC_API_URL` from `$env/static/public` gives `{PUBLIC_API_URL}`.
+- gRPC clients ([grpc.md](grpc.md)): `createClient(InvoiceService, transport)`
+  in a `$lib` module, called from `load` or components. Calls from
+  `+page.server.ts` to a gRPC backend are calls too. The transport module is
+  configuration.
 - `service_symbol`: the function containing the call (`load`, a `$lib`
   function). `callers`: components or route files reaching it. A `+page.ts`
   `load` lists its own `+page.svelte` as caller.
@@ -115,16 +119,17 @@ HTTP call sites:
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                 | Expected fragment                                             |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `routes/api/invoices/[id]/+server.ts` exporting `GET`, `DELETE`                                         | endpoints `GET api/invoices/{id}`, `DELETE api/invoices/{id}` |
-| `routes/invoices/[id]/+page.server.ts` with `actions = { credit }`                                      | endpoint `POST invoices/{id}?/credit`                         |
-| Matching `<form method="POST" action="?/credit">`                                                       | `http_calls` `POST invoices/{id}?/credit`                     |
-| `routes/invoices/[id]/+page.ts` `load` calling ``fetch(`${PUBLIC_API_URL}/api/invoices/${params.id}`)`` | `GET {PUBLIC_API_URL}/api/invoices/{id}`, caller the page     |
-| `routes/(app)/invoices/+page.svelte`                                                                    | route `invoices`                                              |
-| `invoices.remote.ts` exporting `getInvoice = query(...)`                                                | endpoint `ACTION _action/src/lib/invoices.remote/getInvoice`  |
-| `hooks.server.ts` `handle` redirecting when no session under `/invoices`                                | `guards` on `invoices/*` routes include `hooks.server:handle` |
-| `fetch(urls[kind])`                                                                                     | `resolved: false`                                             |
+| Fixture                                                                                                                       | Expected fragment                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `routes/api/invoices/[id]/+server.ts` exporting `GET`, `DELETE`                                                               | endpoints `GET api/invoices/{id}`, `DELETE api/invoices/{id}`           |
+| `routes/invoices/[id]/+page.server.ts` with `actions = { credit }`                                                            | endpoint `POST invoices/{id}?/credit`                                   |
+| Matching `<form method="POST" action="?/credit">`                                                                             | `http_calls` `POST invoices/{id}?/credit`                               |
+| `routes/invoices/[id]/+page.ts` `load` calling ``fetch(`${PUBLIC_API_URL}/api/invoices/${params.id}`)``                       | `GET {PUBLIC_API_URL}/api/invoices/{id}`, caller the page               |
+| `routes/(app)/invoices/+page.svelte`                                                                                          | route `invoices`                                                        |
+| `invoices.remote.ts` exporting `getInvoice = query(...)`                                                                      | endpoint `ACTION _action/src/lib/invoices.remote/getInvoice`            |
+| `hooks.server.ts` `handle` redirecting when no session under `/invoices`                                                      | `guards` on `invoices/*` routes include `hooks.server:handle`           |
+| `fetch(urls[kind])`                                                                                                           | `resolved: false`                                                       |
+| `$lib/invoices.ts` calling a Connect client's `getInvoice` from `load`, beside `fetch('/api/auth/login', { method: 'POST' })` | `GRPC invoicing.v1.InvoiceService/GetInvoice` and `POST api/auth/login` |
 
 ## 9. Done when
 
@@ -133,3 +138,5 @@ HTTP call sites:
       appear as endpoints.
 - [ ] Lines inside `.svelte` files are correct (spot-check three).
 - [ ] `detected.fullstack` is set.
+- [ ] Every generated gRPC client method call is a `GRPC` call named from
+      the generated code, or `resolved: false`.

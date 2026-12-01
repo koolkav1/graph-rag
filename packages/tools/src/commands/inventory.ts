@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPath, loadConfig, previousSnapshot } from '../lib/config.js';
 import { git } from '../lib/git.js';
+import { GRPC_ROUTE, isGrpc } from '../lib/grpc.js';
 import { validate } from '../lib/schemas.js';
 import {
   mergeShapes,
@@ -272,9 +273,10 @@ function best<T extends { score: number }>(
 }
 
 /**
- * Link frontend HTTP calls to backend endpoints on verb plus path. Exact match
+ * Link frontend calls to backend endpoints on verb plus path. Exact match
  * first; then the frontend path may carry a prefix the backend route lacks
  * (a base URL). Several matches are ambiguous and never resolved by guessing.
+ * gRPC calls (verb GRPC) match a GRPC endpoint's full method name exactly.
  */
 export function joinInventories(
   snapshot: string,
@@ -285,6 +287,7 @@ export function joinInventories(
     (inv.endpoints ?? []).map((e) => ({
       id: e.id!,
       verb: e.verb.toUpperCase(),
+      route: e.route,
       segs: normaliseRoute(e.route),
       entry: e.entry_class,
     })),
@@ -296,6 +299,24 @@ export function joinInventories(
     frontend_unmatched: [],
     backend_unmatched: [],
     join_rate: 0,
+  };
+  // One match links; several are ambiguous and never resolved by guessing.
+  const record = (
+    repo: string,
+    http_call_id: string,
+    hits: { id: string }[],
+    match: 'exact' | 'pattern',
+    reason: 'no_endpoint' | 'grpc_name_case' = 'no_endpoint',
+  ) => {
+    if (hits.length === 1)
+      join.links.push({ endpoint_id: hits[0].id, repo, http_call_id, match });
+    else if (hits.length > 1)
+      join.ambiguous.push({
+        repo,
+        http_call_id,
+        candidates: hits.map((h) => h.id).sort(),
+      });
+    else join.frontend_unmatched.push({ repo, http_call_id, reason });
   };
 
   for (const inv of inventories) {
@@ -309,10 +330,31 @@ export function joinInventories(
         continue;
       }
       const verb = call.verb.toUpperCase();
+      let hits: { id: string }[] = [];
+      let match: 'exact' | 'pattern' = 'exact';
+      if (isGrpc(verb)) {
+        // A gRPC method links only to a GRPC endpoint of the same full name:
+        // case-sensitive and whole, never by a base-URL suffix, a parameter
+        // or a handler for ANY verb, so a wrong name links to nothing.
+        const grpc = endpoints.filter((e) => e.verb === 'GRPC');
+        hits = GRPC_ROUTE.test(call.url_pattern)
+          ? grpc.filter((e) => e.route === call.url_pattern)
+          : [];
+        // A name that differs only in case is still no match, but it is the
+        // likeliest extractor bug (a JS key such as getInvoice), so say so.
+        const lower = call.url_pattern.toLowerCase();
+        const caseOnly = grpc.some((e) => e.route.toLowerCase() === lower);
+        record(
+          inv.repo,
+          call.id,
+          hits,
+          match,
+          caseOnly ? 'grpc_name_case' : 'no_endpoint',
+        );
+        continue;
+      }
       const segs = normaliseRoute(call.url_pattern);
       // Handlers for this verb first; handlers accepting any verb only if none match.
-      let hits: { id: string; score: number }[] = [];
-      let match: 'exact' | 'pattern' = 'exact';
       for (const candidates of [
         endpoints.filter((e) => e.verb === verb),
         endpoints.filter((e) => e.verb === 'ANY'),
@@ -339,26 +381,7 @@ export function joinInventories(
         }
         if (hits.length) break;
       }
-      if (hits.length === 1) {
-        join.links.push({
-          endpoint_id: hits[0].id,
-          repo: inv.repo,
-          http_call_id: call.id,
-          match,
-        });
-      } else if (hits.length > 1) {
-        join.ambiguous.push({
-          repo: inv.repo,
-          http_call_id: call.id,
-          candidates: hits.map((h) => h.id).sort(),
-        });
-      } else {
-        join.frontend_unmatched.push({
-          repo: inv.repo,
-          http_call_id: call.id,
-          reason: 'no_endpoint',
-        });
-      }
+      record(inv.repo, call.id, hits, match);
     }
   }
 
@@ -379,7 +402,7 @@ export function joinInventories(
 export const joinCommand: Command = {
   name: 'join',
   summary:
-    'Link frontend HTTP calls to backend endpoints; reports the join rate',
+    'Link frontend calls (HTTP and gRPC) to backend endpoints; reports the join rate',
   usage: '--snapshot <label>',
   options: { snapshot: { type: 'string' } },
   run(ctx) {

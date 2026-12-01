@@ -93,6 +93,15 @@ HTTP call sites:
 - Generated clients (OpenAPI generator output under a folder such as
   `api/` or `generated/`): process them like any wrapper. The `basePath`
   property becomes `{basePath}`.
+- gRPC clients ([grpc.md](grpc.md)): a client is usually provided once,
+  `{ provide: INVOICE_CLIENT, useFactory: () => createClient(InvoiceService, inject(TRANSPORT)) }`
+  or a service field `new InvoiceServiceClient(environment.grpcUrl)`, and
+  wrapped by a repo service (`InvoiceApiService.getInvoice` calling
+  `this.client.getInvoice({ id })`). Resolve the token through `providers`
+  like any `InjectionToken`; the call is `GRPC` with the wrapper method as
+  `service_symbol`. Observables over the call (`from(this.client.getInvoice(...))`)
+  change nothing. The transport provider and its interceptors are
+  configuration.
 
 URL resolution: follow the README rules. Angular specifics:
 
@@ -123,24 +132,27 @@ URL resolution: follow the README rules. Angular specifics:
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                     | Expected fragment                                            |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `inject(HttpClient)`, ``base = `${environment.apiUrl}/api/invoices` ``, ``get(`${this.base}/${id}`)``       | `GET {apiUrl}/api/invoices/{id}`, `resolved: true`           |
-| Constructor-injected `HttpClient`, `post(this.base + '/' + id + '/credit-notes', body)`                     | `POST {apiUrl}/api/invoices/{id}/credit-notes`               |
-| ``httpResource(() => `/api/invoices/${this.id()}`)`` in a component                                         | `GET api/invoices/{id}`, `service_symbol` = component member |
-| Wrapper `ApiService.get<T>(path)` called from two services                                                  | two calls, one per call site, verb `GET`                     |
-| URL from `this.links[kind]` map                                                                             | `resolved: false`, known text kept                           |
-| `provideRouter([{ path: 'invoices', children: [{ path: ':id/credit', component: CreditNoteComponent }] }])` | route `invoices/:id/credit`                                  |
-| `loadChildren: () => import('./invoices/routes').then(m => m.ROUTES)`                                       | child paths prefixed, `module` = routes file                 |
-| Functional guard `authGuard` on parent, class guard on child                                                | child guards `["authGuard", "<ClassGuard>"]`                 |
-| NgModule app with `RouterModule.forChild` in a lazy module                                                  | routes found, `module` = NgModule name                       |
-| Component -> store -> service -> `http.get`                                                                 | component listed in `callers`                                |
+| Fixture                                                                                                        | Expected fragment                                                                              |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `inject(HttpClient)`, ``base = `${environment.apiUrl}/api/invoices` ``, ``get(`${this.base}/${id}`)``          | `GET {apiUrl}/api/invoices/{id}`, `resolved: true`                                             |
+| Constructor-injected `HttpClient`, `post(this.base + '/' + id + '/credit-notes', body)`                        | `POST {apiUrl}/api/invoices/{id}/credit-notes`                                                 |
+| ``httpResource(() => `/api/invoices/${this.id()}`)`` in a component                                            | `GET api/invoices/{id}`, `service_symbol` = component member                                   |
+| Wrapper `ApiService.get<T>(path)` called from two services                                                     | two calls, one per call site, verb `GET`                                                       |
+| URL from `this.links[kind]` map                                                                                | `resolved: false`, known text kept                                                             |
+| `provideRouter([{ path: 'invoices', children: [{ path: ':id/credit', component: CreditNoteComponent }] }])`    | route `invoices/:id/credit`                                                                    |
+| `loadChildren: () => import('./invoices/routes').then(m => m.ROUTES)`                                          | child paths prefixed, `module` = routes file                                                   |
+| Functional guard `authGuard` on parent, class guard on child                                                   | child guards `["authGuard", "<ClassGuard>"]`                                                   |
+| NgModule app with `RouterModule.forChild` in a lazy module                                                     | routes found, `module` = NgModule name                                                         |
+| Component -> store -> service -> `http.get`                                                                    | component listed in `callers`                                                                  |
+| `InvoiceApiService` wrapping a Connect client from an `InjectionToken`; `AuthService` posting `api/auth/login` | `GRPC invoicing.v1.InvoiceService/GetInvoice` and `POST api/auth/login`, both `resolved: true` |
 
 ## 9. Done when
 
 - [ ] Every fixture passes and the output validates against the schema.
 - [ ] Every `HttpClient`, `httpResource` and `fetch` site appears once, or
       is replaced by its wrapper call sites.
+- [ ] Every generated gRPC client method call is a `GRPC` call named from
+      the generated code, or `resolved: false`.
 - [ ] No URL is invented: unknown parts are `{name}` or `resolved: false`.
 - [ ] Lazy routes are expanded with their full prefix.
 - [ ] `node_modules` was not installed.

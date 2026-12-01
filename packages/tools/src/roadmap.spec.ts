@@ -272,6 +272,67 @@ describe('traffic', () => {
     expect(Object.fromEntries(requests)).toEqual({ 'EP-1': 900, 'EP-2': 5 });
     expect(unmatched.map((u) => u.requests)).toEqual([500, 7]);
   });
+
+  it('fits the HTTP request a gRPC method arrives as to its GRPC endpoint, by exact name', () => {
+    const { requests, unmatched } = attributeTraffic(
+      {
+        source: 'logs',
+        from: '2026-01-01',
+        to: '2026-01-31',
+        endpoints: [
+          // gRPC, gRPC-Web and Connect all POST to /<package.Service>/<Method>.
+          {
+            verb: 'POST',
+            route: '/invoicing.v1.InvoiceService/GetInvoice',
+            requests: 800,
+          },
+          // Connect sends side-effect-free methods as GET, message in the query.
+          {
+            verb: 'GET',
+            route:
+              '/invoicing.v1.InvoiceService/GetInvoice?connect=v1&encoding=json&message=e30',
+            requests: 40,
+          },
+          {
+            verb: 'GRPC',
+            route: 'invoicing.v1.InvoiceService/ListInvoices',
+            requests: 30,
+          },
+          // Names are case-sensitive; other verbs are not gRPC.
+          {
+            verb: 'POST',
+            route: '/invoicing.v1.invoiceservice/getinvoice',
+            requests: 3,
+          },
+          {
+            verb: 'PUT',
+            route: '/invoicing.v1.InvoiceService/GetInvoice',
+            requests: 2,
+          },
+          { verb: 'POST', route: '/api/auth/login', requests: 60 },
+        ],
+      },
+      [
+        {
+          id: 'EP-1',
+          verb: 'GRPC',
+          route: 'invoicing.v1.InvoiceService/GetInvoice',
+        },
+        {
+          id: 'EP-2',
+          verb: 'GRPC',
+          route: 'invoicing.v1.InvoiceService/ListInvoices',
+        },
+        { id: 'EP-3', verb: 'POST', route: 'api/auth/login' },
+      ],
+    );
+    expect(Object.fromEntries(requests)).toEqual({
+      'EP-1': 840,
+      'EP-2': 30,
+      'EP-3': 60,
+    });
+    expect(unmatched.map((u) => u.requests)).toEqual([3, 2]);
+  });
 });
 
 describe('check-roadmap', () => {
