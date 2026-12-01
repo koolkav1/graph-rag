@@ -7,13 +7,15 @@ description: Checks that everything a phase needs is in place before the phase s
 
 Run the check for the phase you are about to start:
 
-    npx --no kit-tools preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs> [--snapshot <label>]
+    npx --no kit-tools preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign> [--snapshot <label>]
 
 The graph phases (`graph`, `triage-eval`, `serve`, `roadmap`) need no source clones; they
 check the graph store, the embedding model and, through
 `kit-graph ping`, that both answer. The redesign phases
-(`design`, `chat`, `jobs`) need the roadmap decided; `chat` also needs the
-frontend clone, its target branch and `gh`.
+(`design`, `chat`, `jobs`, `redesign`) need the roadmap decided; `chat` also needs the
+frontend clone, its target branch and `gh`. `redesign` is Phase 7's: it
+needs the Phase 5.5 theme and the Phase 6 jobs, and checks Stitch only
+once a person has approved the screens.
 
 Read every line. Each is `ok`, `warn` or `FAIL`.
 
@@ -49,6 +51,9 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `stitch`                         | Set `STITCH_API_KEY`, or ask a person to export every screen from Claude Design (D35)                           |
 | `chat`, `target branch`          | Set `chat.repo` and `chat.targetBranch` in the config; fetch the branch in the frontend clone                   |
 | `chat designs`                   | Follow `prompts/phase55-design.md` first                                                                        |
+| `theme`                          | Phase 7 needs `redesign/theme.css`: follow `prompts/phase55-design.md` first                                    |
+| `jobs`                           | Phase 7 ranks checked jobs: follow `prompts/phase6-jobs.md` first                                               |
+| `screens`                        | A warning until a person approves the screens in `redesign/screens/decision.json`; never write it yourself      |
 | `gh`                             | Install the GitHub CLI and sign in with a token that may push one branch to the frontend repo                   |
 | `write access`                   | A warning only: `chat-pr` pushes one branch to the frontend repo, the kit's only write to a source              |
 | `skill <name>`                   | A warning only: a person runs `npx nx g @graph-rag-kit/nx:init --design` or `--frameworks <name>` (D21)         |

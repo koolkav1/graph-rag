@@ -37,10 +37,13 @@ Below, `kit` means `npx --no kit-tools` and `graph` means
    without a person's approval on the current evidence, nothing is
    designed. A warning that Stitch is not configured does not stop you:
    then a person exports every screen from Claude Design after step 3.
-2. **Branch.** Create `design/screens` from the main branch. If that
-   branch already exists on the remote, a run is waiting for review: stop.
-3. **Brief.** If `redesign/screens/brief.json` does not exist, or names
-   other screens than the approval, start `design-brief` in a fresh session
+2. **Branch.** If `design/screens` exists on the remote, a run stopped
+   part way (a screen to wait for, or exports a person still owes): check it
+   out and continue on it, pulling the main branch in first. Otherwise
+   create it from the main branch.
+3. **Brief.** If `redesign/screens/brief.json` does not exist, or
+   `kit check-screens-brief` fails on it (it names other screens than the
+   approval, for example after a person swapped one), start `design-brief` in a fresh session
    with the paths of `redesign/screens/decision.json`,
    `redesign/screens/inputs.json`, `redesign/jobs/jobs.json`, the scenario
    folder of the snapshot the inputs name, `jira/issues.json` and
@@ -49,9 +52,10 @@ Below, `kit` means `npx --no kit-tools` and `graph` means
    failure, stop and open the pull request as a draft with the output.
 4. **Designs.** A screen a person exported from Claude Design is
    `redesign/inputs/claude-design/<screen key>/index.html`; those win, and
-   the runner skips them. Without Stitch credentials, stop here until a
-   person has exported every screen. Otherwise `graph stitch --subject
-screens`. It refuses to run unless the approval counts. It takes minutes
+   the runner skips them. Without Stitch credentials, commit the brief and
+   open the pull request as a draft that lists, per screen, its key and
+   prompt for a person to export, and stop; the next run continues on the
+   branch. Otherwise run `graph stitch --subject screens`. It refuses to run unless the approval counts. It takes minutes
    per screen; if it reports failures, run it once more; if it says to
    wait, open the pull request as a draft that says so. Never retype or
    tidy the HTML it saves.

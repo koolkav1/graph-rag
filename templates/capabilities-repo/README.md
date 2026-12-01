@@ -98,7 +98,8 @@ a starting point for how the app could look, not a specification.
   design tool. Set `STITCH_API_KEY` for the agent, or export each screen
   from Claude Design yourself, as
   `redesign/inputs/claude-design/<screen key>/index.html` (the `key` of each
-  screen in `redesign/chat/brief.json`).
+  screen in `redesign/chat/brief.json`, and for Phase 7 in
+  `redesign/screens/brief.json`, where the key is the job's).
 - Before Phase 6: set `chat.repo` (the frontend's repo id) and
   `chat.targetBranch` (the frontend branch the draft pull request targets)
   in `capabilities.config.yaml`, and give the agent `gh` signed in with a

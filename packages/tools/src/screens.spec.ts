@@ -88,6 +88,22 @@ describe('the screen ranking (D36)', () => {
     ).toEqual([]);
   });
 
+  it('counts a key as named only as a word of its own (review of build step 5d)', () => {
+    const near = inputsOf([job('big', [5, 2, 2]), job('small', [1, 1, 1])]);
+    expect(
+      rankingProblems(
+        near,
+        ranking(['small', 'Above big-picture work on purpose.'], ['big']),
+      ),
+    ).toHaveLength(1);
+    expect(
+      rankingProblems(
+        near,
+        ranking(['small', 'Above big, on purpose.'], ['big']),
+      ),
+    ).toEqual([]);
+  });
+
   it('ranks every job once, and only jobs in the inputs', () => {
     expect(
       rankingProblems(inputs, {
@@ -187,6 +203,16 @@ describe('the approval pull request rule (D36)', () => {
     );
     expect(problems[3]).toContain(
       'agent-bot is not one of the screen deciders',
+    );
+  });
+
+  it('reports an unreadable inputs.json instead of crashing (review of build step 5d)', () => {
+    const root = repo({});
+    writeFileSync(join(root, 'redesign', 'screens', 'inputs.json'), '{');
+    const problems = checkScreenDecisionPr(root, [FILE]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(
+      'redesign/screens/inputs.json is not valid JSON',
     );
   });
 

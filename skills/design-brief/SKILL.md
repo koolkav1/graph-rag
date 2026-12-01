@@ -6,9 +6,12 @@ description: Writes a design brief for the design tool - for the Phase 5.5 chat 
 # Design brief
 
 You write what Google Stitch (or a person using Claude Design) is asked to
-draw. There are two briefs: the chat panel (Phase 5.5, this section and the
-next) and the first screens of the redesign (Phase 7, see "The screens"
-below). For the chat: the panel that Phase 6 builds into the existing frontend. The
+draw. There are two briefs. For the chat panel (Phase 5.5, when you are asked
+for `redesign/chat/brief.json`), follow every section up to "The screens".
+For the first screens of the redesign (Phase 7, when you are asked for
+`redesign/screens/brief.json`), skip straight to "The screens (Phase 7)":
+of the sections before it, only ground rules 4 and 5 apply. For the chat:
+the panel that Phase 6 builds into the existing frontend. The
 panel asks the kit's triage service what the current screen does, and sends
 problem reports and requests to it; the service answers bug, regression,
 feature request, works as designed or unclear, with the scenarios it rests
@@ -124,7 +127,8 @@ the redesign, not the existing app.
    every approved screen by title in the decision's order. Then say what
    this screen does for the job, step by step through its use cases.
 3. **Name the endpoints** the screen calls in `endpoints`: entry points of
-   the job (`entry_points[].id` in the inputs), and only those. The sample
+   the job (`entry_points[].id` in the inputs), and only those; at least
+   one when the job has any. The sample
    app's mock API is generated from them later.
 4. **Quote examples** from the scenarios of the job's capabilities or the
    tickets the inputs list for the job, word for word: at least one per

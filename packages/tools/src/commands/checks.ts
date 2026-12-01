@@ -540,7 +540,14 @@ export function checkPr(
   rules: DeciderRules & { screenDeciders?: string[] } = {},
 ): string[] {
   const problems: string[] = [];
-  const changed = git(root, ['diff', '--name-only', `${base}...HEAD`])
+  // --no-renames: a renamed file shows as deleted, so moving a person's
+  // file away counts as removing it.
+  const changed = git(root, [
+    'diff',
+    '--name-only',
+    '--no-renames',
+    `${base}...HEAD`,
+  ])
     .split('\n')
     .filter(Boolean);
 

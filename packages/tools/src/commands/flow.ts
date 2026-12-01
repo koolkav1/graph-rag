@@ -385,6 +385,21 @@ function redesignStatus(ctx: Ctx, done: string, pending: string[]): Status {
   return screensStatus(ctx, pending);
 }
 
+/**
+ * The approved screens have a brief that passes its checks, and every one of
+ * them a normalized design. False when anything cannot be read.
+ */
+function screensDesigned(p: Ctx['paths']): boolean {
+  try {
+    const approved = screensState(p).approved;
+    if (!approved || checkScreensBrief(p).length) return false;
+    const ready = new Set(normalizedScreens(p, 'screens'));
+    return approved.every((k) => ready.has(k));
+  } catch {
+    return false;
+  }
+}
+
 /** Phase 7: rank the jobs, a person approves the screens, then the screens are designed. */
 function screensStatus(ctx: Ctx, pending: string[]): Status {
   const p = ctx.paths;
@@ -399,17 +414,24 @@ function screensStatus(ctx: Ctx, pending: string[]): Status {
       who: 'agent',
       pending,
     };
-  const committed = loadOptional<ScreenInputs>(p.screenInputs, 'screen-inputs');
-  const ranking = loadOptional<ScreenRanking>(
-    p.screenRanking,
-    'screen-ranking',
-  );
-  const ranked =
-    !!committed &&
-    !!ranking &&
-    committed.evidence_hash === state.inputs?.evidence_hash &&
-    !rankingProblems(committed, ranking).length;
-  if (!ranked)
+  // A ranking that cannot be read counts as no ranking; ci reports why.
+  let committed: ScreenInputs | null = null;
+  let ranked = false;
+  try {
+    committed = loadOptional<ScreenInputs>(p.screenInputs, 'screen-inputs');
+    const ranking = loadOptional<ScreenRanking>(
+      p.screenRanking,
+      'screen-ranking',
+    );
+    ranked =
+      !!committed &&
+      !!ranking &&
+      committed.evidence_hash === state.inputs?.evidence_hash &&
+      !rankingProblems(committed, ranking).length;
+  } catch {
+    ranked = false;
+  }
+  if (!ranked || !committed)
     return {
       stage: committed
         ? 'Phase 7: the screen ranking is behind the user jobs, or fails check-screens'
@@ -424,26 +446,16 @@ function screensStatus(ctx: Ctx, pending: string[]): Status {
   if (!state.approved)
     return {
       stage: `Phase 7: the first ${committed.count} screens wait for a person (${state.why})`,
-      next: `Read the ranking (npx --no kit-tools screens-report), then approve the proposed screens or swap other jobs in: in a pull request of your own that changes only redesign/screens/decision.json, list ${committed.count} job keys in navigation order, sign with your login and date, and copy evidence_hash ${committed.evidence_hash}. Nothing is designed until then`,
+      next: `Read the ranking (npx --no kit-tools screens-report), then approve the proposed screens or swap other jobs in: in a pull request of your own that changes only redesign/screens/decision.json, list ${committed.count} job keys in navigation order, sign with your login and date, and copy evidence_hash ${committed.evidence_hash}. Nothing is designed until then. Once per repository: set the repository variable SCREEN_DECIDERS (or ROADMAP_DECIDERS) to the logins who approve, and add redesign/screens/decision.json to CODEOWNERS with code-owner review required`,
       who: 'person',
       pending,
     };
   const approved = state.approved;
-  let briefKeysNow: string[] = [];
-  if (exists(p.brief('screens')))
-    try {
-      briefKeysNow = briefKeys(p, 'screens');
-    } catch {
-      briefKeysNow = [];
-    }
-  const ready = new Set(normalizedScreens(p, 'screens'));
-  const designed =
-    briefKeysNow.length === approved.length &&
-    approved.every((k) => briefKeysNow.includes(k) && ready.has(k));
+  const designed = screensDesigned(p);
   if (!designed)
     return {
       stage: exists(p.brief('screens'))
-        ? `Phase 7: ${approved.filter((k) => !ready.has(k) || !briefKeysNow.includes(k)).length} of ${approved.length} approved screens not designed and normalized yet`
+        ? `Phase 7: the screens brief or designs do not match the approved screens (${approved.join(', ')}) yet`
         : `Phase 7: screens approved (${approved.join(', ')}); designs`,
       next: 'Follow prompts/phase7-design.md',
       who: 'agent',
@@ -568,7 +580,7 @@ export const ciCommand: Command = {
   summary:
     'Run every pull request gate; clones source repos at manifest commits when needed',
   usage:
-    '[--base <ref>] [--author <login>]   env: APP_REPOS_TOKEN (read access to the source repos), ROADMAP_DECIDERS',
+    '[--base <ref>] [--author <login>]   env: APP_REPOS_TOKEN (read access to the source repos), ROADMAP_DECIDERS, SCREEN_DECIDERS',
   options: { base: { type: 'string' }, author: { type: 'string' } },
   async run(ctx) {
     const base = typeof ctx.opts.base === 'string' ? ctx.opts.base : undefined;
@@ -660,7 +672,12 @@ export const ciCommand: Command = {
     if (exists(ctx.paths.roadmapProposals) || exists(ctx.paths.roadmap))
       step('check-render roadmap', () => roadmapDrift(ctx.paths));
     const changed = base
-      ? git(ctx.paths.root, ['diff', '--name-only', `${base}...HEAD`])
+      ? git(ctx.paths.root, [
+          'diff',
+          '--name-only',
+          '--no-renames',
+          `${base}...HEAD`,
+        ])
           .split('\n')
           .filter(Boolean)
       : null;
@@ -708,29 +725,37 @@ export const ciCommand: Command = {
     }
     if (exists(ctx.paths.jobs) || exists(ctx.paths.jobInputs))
       step('check-jobs', () => checkJobs(ctx.paths));
-    // Phase 7. The ranking must be current when a pull request changes it;
-    // when the jobs change later, the approval lapses and status says so,
-    // without failing pull requests that do not touch the screens.
+    // Phase 7. Each check is strict for the files it protects, so a lapsed
+    // or changed approval never blocks unrelated work: the ranking must be
+    // current when a pull request changes the ranking or the approval, and
+    // the brief must match an approval that counts when a pull request
+    // changes what is drawn (the brief, the Stitch record or a design's
+    // source). A brief left behind by a new approval is status's matter:
+    // it names prompts/phase7-design.md again. Theme pull requests that only
+    // regenerate normalized files pass.
     const p = ctx.paths;
-    const touches = (re: RegExp) => !changed || changed.some((f) => re.test(f));
+    const changes = (re: RegExp) => !!changed?.some((f) => re.test(f));
     if (
       exists(p.screenInputs) ||
       exists(p.screenRanking) ||
       exists(p.screenDecision)
     )
       step('check-screens', () =>
-        checkScreens(p, { current: touches(/^redesign\/screens\//) }),
+        checkScreens(p, {
+          current: changes(
+            /^redesign\/screens\/(inputs|ranking|decision)\.json$/,
+          ),
+        }),
       );
     if (exists(p.brief('screens'))) {
-      // The brief is held to an approval that counts now, unless the
-      // approval lapsed after it was written and this pull request does not
-      // change it or its designs.
-      if (
-        screensState(p).approved ||
-        (changed &&
-          touches(/^redesign\/screens\/(brief\.json|stitch\.json|designs\/)/))
-      )
-        step('check-screens-brief', () => checkScreensBrief(p));
+      step('check-screens-brief', () =>
+        changes(
+          /^redesign\/(screens\/(brief\.json|stitch\.json|designs\/[^/]+\/(source\.html|screenshot\.png))|inputs\/claude-design\/)/,
+        ) ||
+        (!changed && screensDesigned(p))
+          ? checkScreensBrief(p)
+          : [],
+      );
       step('check-render screen designs', () =>
         normalizeDrift(p, ctx.env, 'screens', briefKeys(p, 'screens')),
       );

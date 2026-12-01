@@ -608,7 +608,9 @@ function redesignPreflight(
           },
     );
     findings.push(loadTokensSafe(ctx));
-    designToolPreflight(ctx, 'screens', findings);
+    // Stitch matters only once the screens can be designed: ranking them
+    // never waits for a design tool.
+    if (state.approved) designToolPreflight(ctx, 'screens', findings);
     for (const skill of ['screen-ranker', 'design-brief', 'design-md'])
       needSkill(
         skill,

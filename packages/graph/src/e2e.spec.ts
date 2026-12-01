@@ -46,7 +46,7 @@ import { MemoryStore } from './memory-store.js';
 import { Neo4jStore } from './neo4j-store.js';
 import type { GraphStore } from './store.js';
 import { loadProjection } from './projection.js';
-import { approvedRoadmap, Paths } from '@graph-rag-kit/tools/lib';
+import { approvedRoadmap, Paths, screensState } from '@graph-rag-kit/tools/lib';
 import type { ChatModel } from './providers.js';
 import { createHttpServer, retrieverFor, type ServeDeps } from './server.js';
 import type { StitchApi } from './stitch.js';
@@ -1949,6 +1949,11 @@ describe('Phase 7: the first screens of the redesign', () => {
     expect(r.err).toContain('no approval of the screens counts');
     expect(api.calls).toEqual([]);
     expect((await runTools('check-screens-brief')).code).toBe(1);
+    // Ranking never waits for a design tool, even with a brief and no
+    // designs and no Stitch credentials (review of build step 5d).
+    const pre = await runTools('preflight', '--phase', 'redesign');
+    expect(pre.code).toBe(0);
+    expect(pre.out).not.toContain('stitch');
     rmSync(join(caps, 'redesign', 'screens', 'brief.json'));
     git('checkout', '-q', 'main');
     git('merge', '-q', '--ff-only', 'rank');
@@ -2024,6 +2029,13 @@ describe('Phase 7: the first screens of the redesign', () => {
     const removed = await runTools('check-pr', '--base', 'main');
     expect(removed.code).toBe(1);
     expect(removed.err).toContain('decision.json was deleted');
+    // Moving it away is removing it (review of build step 5d).
+    git('reset', '-q', '--hard', 'HEAD~1');
+    git('mv', 'redesign/screens/decision.json', 'redesign/notes.json');
+    commit('Move the approval');
+    const moved = await runTools('check-pr', '--base', 'main');
+    expect(moved.code).toBe(1);
+    expect(moved.err).toContain('decision.json was deleted');
     git('checkout', '-q', 'main');
     git('branch', '-q', '-D', 'unapprove');
 
@@ -2110,6 +2122,48 @@ describe('Phase 7: the first screens of the redesign', () => {
     git('merge', '-q', '--ff-only', 'design-screens');
   });
 
+  it('lets a person swap a screen after the designs exist; status sends the brief back to design (review of build step 5d)', async () => {
+    git('checkout', '-q', '-b', 'swap');
+    const d = recorded('decision.json');
+    d.screens[4] = 'issue-a-credit-note';
+    d.date = '2026-04-07';
+    writeCaps('redesign/screens/decision.json', d);
+    commit('Swap a screen');
+    // The person's own pull request passes, though the brief is now stale.
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'pat-doe')),
+    ).toContain('ci: all gates passed');
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 7: the screens brief or designs do not match the approved screens',
+    );
+    expect(status).toContain('next (agent): Follow prompts/phase7-design.md');
+    const stale = await runTools('check-screens-brief');
+    expect(stale.code).toBe(1);
+    expect(stale.err).toContain(
+      'approved screen "issue-a-credit-note" has no entry in the brief',
+    );
+    // Stitch will not draw from the old brief.
+    const api = fakeStitch();
+    expect((await runStitch(api)).err).toContain(
+      'the screens brief has screens no person approved (explain-a-rejected-credit-note)',
+    );
+    expect(api.calls).toEqual([]);
+    // A broken decision or hand-edited inputs never count, and never stop status.
+    writeCaps('redesign/screens/decision.json', { ...d, date: '7 April' });
+    expect(await ok(runTools('status'))).toContain(
+      'Phase 7: the first 5 screens wait for a person',
+    );
+    git('checkout', '-q', '--', '.');
+    const inputs = readJson('redesign/screens/inputs.json');
+    inputs.jobs[0].measures.tickets = 99;
+    writeCaps('redesign/screens/inputs.json', inputs);
+    expect(screensState(new Paths(caps)).approved).toBeNull();
+    git('checkout', '-q', '--', '.');
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'swap');
+  });
+
   it('lets the approval lapse when the jobs change, without failing pull requests that do not touch the screens', async () => {
     git('checkout', '-q', '-b', 'jobs-again');
     const jobs = readJson('redesign/jobs/jobs.json');
@@ -2133,6 +2187,23 @@ describe('Phase 7: the first screens of the redesign', () => {
       'the user jobs changed since the screens were ranked',
     );
     expect(api.calls).toEqual([]);
+    // A theme change regenerates the screens' normalized files, and still
+    // passes while the approval has lapsed (review of build step 5d).
+    const tokens = readJson('inputs/design/tokens.json');
+    tokens.color.status.info = {
+      $value: '#0369a1',
+      $extensions: { mode: { dark: '#38bdf8' } },
+    };
+    writeCaps('inputs/design/tokens.json', tokens);
+    await ok(runTools('design-theme'));
+    await ok(runTools('normalize-design'));
+    commit('Add an info colour');
+    expect(git('diff', '--name-only', 'HEAD~1').split('\n')).toContain(
+      'redesign/screens/designs/check-an-invoice/normalize.json',
+    );
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
+    ).toContain('ci: all gates passed');
     // A pull request that changes the brief then fails until a person approves again.
     const brief = readJson('redesign/screens/brief.json');
     brief.screens[0].title = 'Month end';

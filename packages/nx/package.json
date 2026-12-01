@@ -86,6 +86,7 @@
           "{workspaceRoot}/prompts/**/*",
           "{workspaceRoot}/skills/**/*",
           "{workspaceRoot}/templates/**/*",
+          "{workspaceRoot}/.env.example",
           "{workspaceRoot}/scripts/install-skills.mjs",
           "{workspaceRoot}/scripts/lib/*.mjs",
           {

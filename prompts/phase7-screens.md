@@ -4,6 +4,10 @@ Start with: "Follow prompts/phase7-screens.md". `status` names this prompt
 once the chat panel's draft pull request and the user jobs exist, and again
 when the jobs change after the screens were ranked.
 
+Phase 7 ends in AI-generated designs, and AI design tools can
+hallucinate: the screens are a starting point for how the new app could
+look, not a specification (D37).
+
 ## Role
 
 You propose the first five screens of the redesign (D36): one screen per
@@ -45,7 +49,11 @@ Below, `kit` means `npx --no kit-tools`.
    these screens or swaps others in, in a pull request of their own that
    adds only `redesign/screens/decision.json` (the report ends with one to
    copy). Nothing is designed until then. Check the jobs with two or three
-   users or support staff first."
+   users or support staff first. Once per repository, set the repository
+   variable `SCREEN_DECIDERS` (or `ROADMAP_DECIDERS`) to the logins who
+   approve, and add `redesign/screens/decision.json` to `CODEOWNERS` with
+   code-owner review required: only that tells a person from an agent's
+   account."
 
 ## Rules
 

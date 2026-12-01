@@ -24,8 +24,9 @@ for them.
    `measures.entry_points`. More of each means more reason to start there.
    Weigh the three together, and say in each reason which of them placed
    the job.
-3. You may rank a job above one that has as many or more of every measure,
-   but its `reason` must name that job's key and say why (for example, one
+3. You may rank a job above one that beats it on the numbers (as many or
+   more of every measure, and more of at least one), but its `reason` must
+   name that job's key and say why (for example, one
    job is the first step of the other). The script fails a ranking that
    does this without naming it.
 4. Rank every job in the inputs exactly once. Never add, rename or merge

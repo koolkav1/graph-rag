@@ -135,6 +135,10 @@ const dominates = (b: Job, a: Job) => {
   );
 };
 
+/** The reason names the job's key as a word of its own, not inside a longer key. */
+const names = (reason: string, key: string) =>
+  new RegExp(`(?<![a-z0-9-])${key}(?![a-z0-9-])`).test(reason);
+
 /** Problems with the screen-ranker's ranking, judged against the inputs. */
 export function rankingProblems(
   inputs: ScreenInputs,
@@ -163,7 +167,7 @@ export function rankingProblems(
     const a = jobs.get(r.job)!;
     for (const later of ranked.slice(i + 1)) {
       const b = jobs.get(later.job)!;
-      if (dominates(b, a) && !r.reason.includes(b.key))
+      if (dominates(b, a) && !names(r.reason, b.key))
         problems.push(
           `"${a.key}" (${measures(a)}) is ranked above "${b.key}" (${measures(b)}), which has as many or more of each; its reason must name ${b.key} and say why`,
         );
@@ -241,6 +245,15 @@ export interface ScreensState {
  * the evidence the jobs give now. The hash is recomputed, never trusted.
  */
 export function screensState(paths: Paths): ScreensState {
+  try {
+    return screensStateOf(paths);
+  } catch (err) {
+    // A file that cannot be read is no approval; ci and validate report it.
+    return { inputs: null, approved: null, why: (err as Error).message };
+  }
+}
+
+function screensStateOf(paths: Paths): ScreensState {
   if (!exists(paths.screenInputs))
     return { inputs: null, approved: null, why: 'the jobs are not ranked yet' };
   let now: ScreenInputs;
@@ -253,7 +266,12 @@ export function screensState(paths: Paths): ScreensState {
     paths.screenInputs,
     'screen-inputs',
   );
-  if (committed?.evidence_hash !== now.evidence_hash)
+  // The hash is recomputed from the file, never taken as written.
+  if (
+    !committed ||
+    screenEvidenceHash(committed) !== now.evidence_hash ||
+    committed.evidence_hash !== now.evidence_hash
+  )
     return {
       inputs: now,
       approved: null,
@@ -265,7 +283,13 @@ export function screensState(paths: Paths): ScreensState {
       approved: null,
       why: 'no person has approved the screens yet',
     };
-  const d = loadScreenDecision(paths);
+  let d: ScreenDecision;
+  try {
+    d = loadScreenDecision(paths);
+  } catch (err) {
+    // An unreadable decision is no approval; validate and ci report it.
+    return { inputs: now, approved: null, why: (err as Error).message };
+  }
   if (d.evidence_hash !== now.evidence_hash)
     return {
       inputs: now,
@@ -421,9 +445,17 @@ export function checkScreenDecisionPr(
       `${file} does not match its schema: ${invalid.join('; ')}`,
     ];
   const inputsPath = join(root, 'redesign', 'screens', 'inputs.json');
-  const inputs = exists(inputsPath)
-    ? (JSON.parse(readFileSync(inputsPath, 'utf8')) as ScreenInputs)
-    : null;
+  let inputs: ScreenInputs | null = null;
+  try {
+    inputs = exists(inputsPath)
+      ? (JSON.parse(readFileSync(inputsPath, 'utf8')) as ScreenInputs)
+      : null;
+  } catch (err) {
+    return [
+      ...problems,
+      `redesign/screens/inputs.json is not valid JSON: ${(err as Error).message}`,
+    ];
+  }
   if (!inputs)
     problems.push(
       `${file} is set, but there is no redesign/screens/inputs.json`,
@@ -466,16 +498,22 @@ export function screensMarkdown(paths: Paths): string {
   );
   const state = screensState(paths);
   const jobs = new Map(inputs.jobs.map((j) => [j.key, j]));
-  const order = ranking
-    ? ranking.ranking.map((r) => r.job).filter((k) => jobs.has(k))
-    : inputs.jobs.map((j) => j.key);
+  const ranked = ranking
+    ? [...new Set(ranking.ranking.map((r) => r.job))].filter((k) => jobs.has(k))
+    : [];
+  // Jobs the ranking leaves out still appear, after the ranked ones.
+  const order = [
+    ...ranked,
+    ...inputs.jobs.map((j) => j.key).filter((k) => !ranked.includes(k)),
+  ];
   const reasons = new Map(ranking?.ranking.map((r) => [r.job, r.reason]) ?? []);
   const proposed = order.slice(0, inputs.count);
   const lines = [
     `# The first screens of the redesign (${inputs.snapshot})`,
     '',
     `${inputs.jobs.length} user jobs ranked${ranking ? ` by ${ranking.model}` : ''}; the first ${inputs.count} are proposed, one screen per job. ` +
-      'Nothing is designed until a person approves them or swaps others in.',
+      'Nothing is designed until a person approves them or swaps others in. ' +
+      'The designs that follow come from AI design tools, which can hallucinate: they are a starting point for how the app could look, not a specification.',
     '',
     '| Rank | Job | Role | Tickets | Clients | Entry points | Proposed | Why |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
