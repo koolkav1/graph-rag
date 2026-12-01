@@ -64,6 +64,13 @@ Express, Fastify, Hono (router calls):
 - Non-HTTP: `node-cron` `schedule(expr, fn)` (`JOB`), BullMQ `new Worker('queue', fn)`
   (`MESSAGE bull/queue`), `amqplib` `consume(queue, fn)`, KafkaJS
   `consumer.run({ eachMessage })` with `subscribe({ topic })`.
+- Types and parameters (README, "types and params"): walk each request and
+  response type with the type checker (`getPropertiesOfType`, optional
+  members not required, string-literal unions as `enum`, `Date` as
+  `string` with `format: date-time`). class-transformer `@Expose({ name })`
+  renames; `@Exclude()` drops. Params: `@Param`, `@Query`, `@Headers` with
+  their types; Express and Fastify path params from the route, typed from
+  route schemas when present, else `string`.
 
 ## 4. Call chain resolution
 
@@ -115,18 +122,19 @@ Not applicable.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                           | Expected fragment                                               |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| NestJS `@Controller('invoices')`, `@Get(':id')`, `setGlobalPrefix('api')`                         | `GET api/invoices/{id}`, symbol `InvoicesController.getInvoice` |
-| `@Post(':id/credit-notes') @Roles('Finance.Write')`                                               | `auth: ["Finance.Write"]`, `request_type` from `@Body()`        |
-| Express `app.use('/api', invoicesRouter)`; router `get('/invoices/:id', requireAuth, getInvoice)` | `GET api/invoices/{id}`, `auth: ["requireAuth"]`                |
-| Express 5 `get('/files/*splat')`                                                                  | `GET files/{*splat}`                                            |
-| Fastify plugin registered with `{ prefix: '/api' }`                                               | prefix applied                                                  |
-| Hono `app.route('/api/invoices', invoices)`                                                       | prefix applied                                                  |
-| NestJS service injected via token with two providers                                              | `unresolved_calls` entry                                        |
-| Prisma `prisma.invoice.update` with `@@map("invoices")`                                           | `db_objects: ["invoices"]`                                      |
-| `@Cron('0 6 * * *') sendReminders()`                                                              | `JOB job/ReminderService.sendReminders`, entry_class `job`      |
-| `@EventPattern('invoice.created')`                                                                | `MESSAGE`, entry_class `message`                                |
+| Fixture                                                                                                                   | Expected fragment                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| NestJS `@Controller('invoices')`, `@Get(':id')`, `setGlobalPrefix('api')`                                                 | `GET api/invoices/{id}`, symbol `InvoicesController.getInvoice`                        |
+| `@Post(':id/credit-notes') @Roles('Finance.Write')`                                                                       | `auth: ["Finance.Write"]`, `request_type` from `@Body()`                               |
+| Express `app.use('/api', invoicesRouter)`; router `get('/invoices/:id', requireAuth, getInvoice)`                         | `GET api/invoices/{id}`, `auth: ["requireAuth"]`                                       |
+| Express 5 `get('/files/*splat')`                                                                                          | `GET files/{*splat}`                                                                   |
+| Fastify plugin registered with `{ prefix: '/api' }`                                                                       | prefix applied                                                                         |
+| Hono `app.route('/api/invoices', invoices)`                                                                               | prefix applied                                                                         |
+| NestJS service injected via token with two providers                                                                      | `unresolved_calls` entry                                                               |
+| Prisma `prisma.invoice.update` with `@@map("invoices")`                                                                   | `db_objects: ["invoices"]`                                                             |
+| `@Cron('0 6 * * *') sendReminders()`                                                                                      | `JOB job/ReminderService.sendReminders`, entry_class `job`                             |
+| `@EventPattern('invoice.created')`                                                                                        | `MESSAGE`, entry_class `message`                                                       |
+| `@Get(':id') getInvoice(@Param('id') id: string): Promise<Invoice>` with `interface Invoice { status: 'Open' \| 'Paid' }` | `types` Invoice with `status: { enum: [...] }`, `params: [{ name: "id", in: "path" }]` |
 
 ## 9. Done when
 

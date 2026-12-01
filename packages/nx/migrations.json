@@ -3,8 +3,9 @@
   "generators": {
     "sync-kit-files": {
       "version": "release",
-      "description": "Replace the kit-owned files (prompts, schemas, skills, AGENTS.md, CI workflows) with this release's. The build stamps it with each release's version, so every upgrade runs it.",
+      "description": "Replace the kit-owned files (prompts, schemas, skills, AGENTS.md, CI workflows) with this release's, and put back the redesign app's wiring (Tailwind, theme, lint block, pinned versions) when apps/redesign-web exists. The build stamps it with each release's version, so every upgrade runs it.",
       "implementation": "./migrations/sync-kit-files"
     }
-  }
+  },
+  "packageJsonUpdates": {}
 }

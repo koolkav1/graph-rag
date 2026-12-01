@@ -159,6 +159,39 @@ complete.
 `service_symbol` and every caller. `hash` is `sha256:` plus the hex digest of
 the symbol's `lines` text with line endings normalised to `\n`.
 
+**types and params** (backend repos; D36's mock API is generated from them).
+Optional in the schema, so an older extractor stays valid; `kit-tools
+extract-types` adds them to an inventory that is already committed and
+refuses any other change, so a run with types must give every other fact
+exactly as before.
+
+- `types[]`: one entry per type an endpoint's `request_type` or
+  `response_type` names, by that exact string, and per type those
+  reference, transitively. `file`, `lines` and `hash` as for `symbols`
+  (the declaration), or all three `null` for a library type.
+- `schema` is JSON Schema 2020-12 in the subset OpenAPI 3.1 uses: `type`
+  (or a list with `"null"` for a nullable value), `properties`,
+  `required`, `items`, `additionalProperties` (maps), `enum`, `const`,
+  `format` (`date`, `date-time`, `uuid`, `int64`, `decimal`, ...),
+  `oneOf` (unions) and `description`. A named type is
+  `{ "$ref": "#/types/<name>" }`; never inline a type that has a name.
+- Names on the wire: apply the serializer's naming policy and rename
+  attributes (camelCase by default in ASP.NET Core, `[JsonPropertyName]`,
+  `@JsonProperty`, pydantic aliases, Go `json:"..."` tags, `omitempty` as
+  not required). A field the serializer skips is left out.
+- What the compiler cannot resolve (`any`, `object`, `dynamic`, a type from
+  a package that is not loaded, an open generic) is
+  `{ "unresolved": "<reason>" }`. Never guess a shape.
+- A collection response (`Invoice[]`, `List<Invoice>`, `IEnumerable<T>`)
+  is an entry of its own, named as written, with `type: "array"`.
+- `params` on each endpoint: `{ name, in, required, schema }` for every path,
+  query and header parameter the framework binds (`in` is `path`, `query` or
+  `header`; the body is `request_type`). Every `{name}` in the route has a
+  `path` param of that name. An endpoint with none has `params: []`.
+- Sort `types` by name. `kit-tools validate` checks that every `$ref` and
+  every `request_type` and `response_type` has an entry, and that path
+  params match the route.
+
 **detected.** Facts, not opinions: language, framework and major version,
 target frameworks, load mode, counts of skipped files and why. **reason_if_empty**
 is a sentence naming what was searched when every array is empty, else `null`.

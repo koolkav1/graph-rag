@@ -2,9 +2,9 @@ name: Hygiene
 
 # Checks that keep this public kit safe to publish and working: formatting,
 # script, kit-tools, kit-graph and plugin tests on every supported Node
-# version, the plugin's setup end to end, the graph service image, vendored skills
-# unchanged from their pinned upstream copies, no secrets in history, no
-# private terms.
+# version, the plugin's setup and the sample app end to end, the graph
+# service image, vendored skills unchanged from their pinned upstream copies,
+# no secrets in history, no private terms.
 
 on:
   push:
@@ -55,8 +55,33 @@ jobs:
           cache: 'npm'
       - run: npm ci
       # Publishes the plugin to a local registry, then runs the README's setup
-      # (create-nx-workspace, nx add, commit, push) with npm and with pnpm.
+      # (create-nx-workspace, nx add, commit, push) with npm and with pnpm,
+      # then installs the Phase 7 sample app in Angular (redesign-web) and
+      # runs its build, lint, unit tests and Playwright smoke test in both
+      # themes.
       - run: npx nx run nx-e2e:e2e
+
+  plugin-e2e-frameworks:
+    name: Sample app end to end (${{ matrix.framework }})
+    runs-on: ubuntu-latest
+    # Not required at first (D30): React, Next.js and Vue are checked here,
+    # and a failure does not fail the workflow while they settle.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [react, vue, next]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: 'npm'
+      - run: npm ci
+      - run: npx nx run nx-e2e:e2e
+        env:
+          KIT_E2E_PACKAGE_MANAGERS: npm
+          KIT_E2E_FRAMEWORKS: ${{ matrix.framework }}
 
   image:
     name: Graph service image

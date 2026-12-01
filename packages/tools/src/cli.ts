@@ -36,6 +36,7 @@ import {
 } from './commands/history.js';
 import {
   assignEndpointIdsCommand,
+  extractTypesCommand,
   initSnapshotCommand,
   joinCommand,
   runExtractorsCommand,
@@ -69,6 +70,7 @@ import {
   screenInputsCommand,
   screensReportCommand,
 } from './commands/redesign.js';
+import { checkRedesignWebCommand, redesignEnvCommand } from './commands/app.js';
 import {
   batchReportCommand,
   checkRenderCommand,
@@ -104,6 +106,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       assignEndpointIdsCommand,
       joinCommand,
       initSnapshotCommand,
+      extractTypesCommand,
     ],
   },
   {
@@ -155,8 +158,8 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     ],
   },
   {
-    group: 'Phase 7 (the first screens of the redesign)',
-    commands: [screenInputsCommand, screensReportCommand],
+    group: 'Phase 7 (the first screens of the redesign, the sample app)',
+    commands: [screenInputsCommand, screensReportCommand, redesignEnvCommand],
   },
   {
     group: 'Checks',
@@ -171,6 +174,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkDeltasCommand,
       checkRoadmapCommand,
       checkBriefCommand,
+      checkRedesignWebCommand,
       checkChatCommand,
       checkJobsCommand,
       checkScreensCommand,

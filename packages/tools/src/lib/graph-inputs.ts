@@ -6,10 +6,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { exists, listFiles } from './io.js';
+import { exists, listFiles, toJson } from './io.js';
 import type { Paths } from './paths.js';
 import { loadOptional } from './snapshot.js';
-import type { Config, GraphLoaded } from './types.js';
+import type { Config, GraphLoaded, Inventory } from './types.js';
 
 export const GLOBAL_UNIT = 'global';
 
@@ -69,13 +69,36 @@ export function unitInputs(paths: Paths, unit: string): string[] {
   return [...new Set(files)].filter((f) => exists(join(paths.root, f))).sort();
 }
 
-/** sha256 over each file's path and bytes, in order. */
+const INVENTORY = /^snapshots\/[^/]+\/inventory\/(?!join\.json$)[^/]+\.json$/;
+
+/**
+ * A file's bytes as the graph sees them. The graph never loads an
+ * inventory's type shapes, so an inventory is read without them: adding
+ * shapes later (extract-types) leaves the graph current. Without shapes the
+ * file's own bytes are used, so hashes from before shapes existed still hold.
+ */
+function graphBytes(root: string, f: string): Buffer | string {
+  const bytes = readFileSync(join(root, f));
+  if (!INVENTORY.test(f)) return bytes;
+  let inv: Inventory;
+  try {
+    inv = JSON.parse(bytes.toString('utf8')) as Inventory;
+  } catch {
+    return bytes;
+  }
+  if (!inv.types && !(inv.endpoints ?? []).some((e) => e.params)) return bytes;
+  delete inv.types;
+  for (const e of inv.endpoints ?? []) delete e.params;
+  return toJson(inv);
+}
+
+/** sha256 over each file's path and bytes, in order (inventories without their type shapes). */
 export function hashFiles(root: string, files: string[]): string {
   const hash = createHash('sha256');
   for (const f of files) {
     hash.update(f);
     hash.update('\0');
-    hash.update(readFileSync(join(root, f)));
+    hash.update(graphBytes(root, f));
     hash.update('\0');
   }
   return `sha256:${hash.digest('hex')}`;

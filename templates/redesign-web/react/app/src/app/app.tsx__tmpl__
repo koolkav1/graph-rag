@@ -1,0 +1,53 @@
+import { NavLink, Route, Routes } from 'react-router-dom';
+import { redesignEnv } from '../redesign-env';
+import { DisclaimerBanner } from './disclaimer-banner';
+import { routes } from './routes';
+import { ThemeToggle } from './theme-toggle';
+
+const TITLE = <%- titleLiteral %>;
+
+export function App() {
+  const navigation = routes.filter((route) => route.title);
+  return (
+    <div className="flex min-h-screen flex-col">
+      {redesignEnv.showDisclaimerBanner && <DisclaimerBanner />}
+      <header className="flex items-center justify-between gap-4 border-b px-6 py-3">
+        <NavLink to="/" className="font-semibold">
+          {TITLE}
+        </NavLink>
+        <ThemeToggle />
+      </header>
+      <div className="flex flex-1">
+        <nav aria-label="Screens" className="w-56 border-r p-4">
+          {navigation.length ? (
+            <ul className="flex flex-col gap-1">
+              {navigation.map((route) => (
+                <li key={route.path}>
+                  <NavLink
+                    to={route.path}
+                    className={({ isActive }) =>
+                      isActive ? 'block px-2 py-1 font-semibold' : 'block px-2 py-1'
+                    }
+                  >
+                    {route.title}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm">No screens yet.</p>
+          )}
+        </nav>
+        <main className="flex-1 p-6">
+          <Routes>
+            {routes.map((route) => (
+              <Route key={route.path} path={route.path} element={route.element} />
+            ))}
+          </Routes>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default App;

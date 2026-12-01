@@ -1,6 +1,6 @@
 ---
 name: build-extractor
-description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP calls, database objects) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo.
+description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP calls, database objects, request and response type shapes) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo, or prompt phase7-types asks an extractor to add type shapes.
 ---
 
 # Build an extractor
@@ -31,7 +31,8 @@ a guessed target is a bug.
    With `--detect-only`, print what it detects (language and framework
    versions, projects) and exit.
 4. Implement each section the profile lists for this repo's role:
-   - backend: `endpoints` (including non-HTTP entry points) and `symbols`
+   - backend: `endpoints` (including non-HTTP entry points), `symbols`,
+     and `types` and `params` (see "Types and parameters" below)
    - frontend: `routes` and `http_calls`
    - database or SQL in the repo: `db_objects`
      Put detected versions in `detected`. If nothing can be extracted, write an
@@ -50,6 +51,28 @@ a guessed target is a bug.
    command that runs it, with `{repo}`, `{snapshot}`, `{commit}` and `{out}`
    as placeholders, e.g.
    `node tools/extract-REPO_ID/dist/main.js --repo {repo} --snapshot {snapshot} --commit {commit} --out {out}`.
+
+## Types and parameters
+
+For a backend repo, the extractor also writes `types` (the shape of every
+type an endpoint's `request_type` or `response_type` names, and of every
+type those reference) and `params` on each endpoint (path, query and header
+parameters). The redesign app's mock API is generated from them (D36). The
+shared contract is in `references/README.md` ("types and params"); each
+backend profile says how its compiler gives them. A new extractor writes
+them from the start. An existing one gains them when prompt
+`phase7-types` asks:
+
+1. Add the types and params to the extractor, from the compiler's type
+   information, never from names or guesses. A type it cannot resolve is
+   `{ "unresolved": "<reason>" }`.
+2. Add fixtures: a request and a response type with a nested named type, a
+   nullable field, an optional field, a string enum, a renamed field (the
+   serializer's naming), a collection response and an endpoint with path
+   and query parameters. Assert the output, as for every other section.
+3. Change nothing else the extractor writes: `kit-tools extract-types`
+   compares the new run with the committed inventory and refuses any other
+   difference.
 
 ## Rules
 

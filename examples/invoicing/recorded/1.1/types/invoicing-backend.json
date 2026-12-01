@@ -1,0 +1,149 @@
+{
+  "$comment": "What the invented backend's extractor adds once it writes type shapes (recorded-extractor.mjs --types merges it into the recorded inventory). kit-tools extract-types then adds it to the committed 1.1 inventory.",
+  "types": [
+    {
+      "name": "CreditNoteRequest",
+      "file": "src/invoices/credit-note.request.ts",
+      "lines": [
+        1,
+        3
+      ],
+      "hash": "sha256:51bb053f7f317931d88d1c18df5fda4d825635c3487d23aaee70ef4e5f9f28c0",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      }
+    },
+    {
+      "name": "Invoice",
+      "file": "src/invoices/invoice.ts",
+      "lines": [
+        8,
+        17
+      ],
+      "hash": "sha256:5892f642caf933a12a22f6d8a601d62ce3899decdacbbef912458e269b77fcef",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "customer": {
+            "type": "string"
+          },
+          "issuedOn": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/types/InvoiceStatus"
+          },
+          "total": {
+            "type": "number"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/types/InvoiceLine"
+            }
+          },
+          "creditedAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "customer",
+          "issuedOn",
+          "status",
+          "total",
+          "lines"
+        ]
+      }
+    },
+    {
+      "name": "InvoiceLine",
+      "file": "src/invoices/invoice.ts",
+      "lines": [
+        3,
+        6
+      ],
+      "hash": "sha256:d4826df5be1e495c06ee6f3bff6a5b87f3337fc05c726ec9ac456c0a24261c7b",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "description",
+          "amount"
+        ]
+      }
+    },
+    {
+      "name": "InvoiceStatus",
+      "file": "src/invoices/invoice.ts",
+      "lines": [
+        1,
+        1
+      ],
+      "hash": "sha256:18b9357cab588fe9e9e6006a3bac321d425a898b4eddb35a5e268df34839720d",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "Open",
+          "Paid",
+          "Locked"
+        ]
+      }
+    }
+  ],
+  "params": {
+    "InvoicesController.getInvoice": [
+      {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "InvoicesController.issueCreditNote": [
+      {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "InvoicesController.lockInvoice": [
+      {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "HealthController.check": []
+  }
+}

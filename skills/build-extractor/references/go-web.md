@@ -65,6 +65,13 @@ func(r chi.Router) {...})`, `r.Mount(prefix, sub)`, `r.Group(...)`,
   Kafka/NATS/AMQP subscription calls with a literal topic and a function
   handler (`MESSAGE <broker>/<topic>`); gRPC `pb.RegisterXServer(s, impl)`:
   each method of the service interface implemented by `impl` (`GRPC`).
+- Types and parameters (README, "types and params"): struct fields through
+  `go/types`, named by their `json:"..."` tags (`-` drops a field,
+  `omitempty` makes it not required, no tag keeps the Go name); pointer
+  fields add `"null"`; `time.Time` is `string` with `format: date-time`;
+  embedded structs promote their fields. Params: route parameters from the
+  router (`{id}`, `:id`), and query and header reads with a literal name
+  (`r.URL.Query().Get("from")`, `c.Query("from")`) as `string`.
 
 ## 4. Call chain resolution
 
@@ -121,6 +128,7 @@ Not applicable.
 | Interface with two impls                                                                                                          | `unresolved_calls` entry                                         |
 | `db.QueryContext(ctx, getInvoiceSQL, id)` with a const query                                                                      | `db_objects` from the SQL                                        |
 | `cron.AddFunc("@daily", jobs.SendReminders)`                                                                                      | `JOB job/jobs.SendReminders`                                     |
+| `c.JSON(200, Invoice{...})` with `` Status string `json:"status,omitempty"` ``                                                    | `types` Invoice with `status` not required                       |
 
 ## 9. Done when
 

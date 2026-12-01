@@ -1,0 +1,16 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import StartView from '../views/StartView.vue';
+
+/**
+ * One route per approved screen (redesign/screens/decision.json), at
+ * /<screen key>, in the decision's order. A route with meta.title is listed
+ * in the navigation.
+ */
+export const routes = [{ path: '/', name: 'start', component: StartView }];
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes,
+});
+
+export default router;

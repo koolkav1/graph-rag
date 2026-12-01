@@ -1,0 +1,28 @@
+import { StrictMode } from 'react';
+import * as ReactDOM from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+<% if (state === 'tanstack-query') { %>import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+<% } %>import App from './app/app';
+import { applyTheme, storedTheme } from './theme';
+
+applyTheme(storedTheme());
+<% if (state === 'tanstack-query') { %>
+// D32: server data goes through TanStack Query; the rest is React's own state.
+const queryClient = new QueryClient();
+<% } %>
+const root = ReactDOM.createRoot(
+  document.getElementById('root') as HTMLElement,
+);
+
+root.render(
+  <StrictMode>
+<% if (state === 'tanstack-query') { %>    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </QueryClientProvider>
+<% } else { %>    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+<% } %>  </StrictMode>,
+);

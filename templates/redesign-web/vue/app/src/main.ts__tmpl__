@@ -1,0 +1,13 @@
+import './styles.css';
+import { createApp } from 'vue';
+<% if (state === 'pinia') { %>import { createPinia } from 'pinia';
+<% } %>import App from './app/App.vue';
+import router from './router';
+import { applyTheme, storedTheme } from './theme';
+
+applyTheme(storedTheme());
+const app = createApp(App);
+<% if (state === 'pinia') { %>// D32: shared state lives in Pinia stores.
+app.use(createPinia());
+<% } %>app.use(router);
+app.mount('#root');

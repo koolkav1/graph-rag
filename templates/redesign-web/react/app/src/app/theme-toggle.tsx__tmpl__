@@ -1,0 +1,18 @@
+import { useSyncExternalStore } from 'react';
+import { applyTheme, currentTheme, otherTheme, subscribeTheme } from '../theme';
+
+/** Switches between light and dark; until it is used, the system setting decides. */
+export function ThemeToggle() {
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme);
+  const next = otherTheme(theme);
+  return (
+    <button
+      type="button"
+      className="rounded-sm border px-3 py-1 text-sm"
+      aria-label={`Switch to the ${next} theme`}
+      onClick={() => applyTheme(next)}
+    >
+      {theme === 'dark' ? 'Light theme' : 'Dark theme'}
+    </button>
+  );
+}

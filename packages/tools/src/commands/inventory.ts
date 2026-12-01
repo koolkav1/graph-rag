@@ -1,7 +1,11 @@
 import { execSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { checkoutPath, loadConfig, previousSnapshot } from '../lib/config.js';
 import { git } from '../lib/git.js';
 import { validate } from '../lib/schemas.js';
+import { mergeShapes, shapeProblems } from '../lib/shapes.js';
 import { type Command, type Ctx, flag, required } from '../lib/command.js';
 import { exists, readJson, UserError, writeJson } from '../lib/io.js';
 import {
@@ -11,6 +15,7 @@ import {
   loadOptional,
 } from '../lib/snapshot.js';
 import type {
+  Config,
   EndpointIdRow,
   Inventory,
   Join,
@@ -447,6 +452,69 @@ export const initSnapshotCommand: Command = {
 
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
+/**
+ * Run one repo's extractor at the snapshot's pinned commit into `out`.
+ * Returns the problems; the source repo must stay untouched.
+ */
+function runExtractor(
+  ctx: Ctx,
+  repo: Config['repos'][number],
+  snapshot: string,
+  manifest: Manifest,
+  out: string,
+): string[] {
+  if (!repo.extractor)
+    throw new UserError(
+      `${repo.id} has no extractor; follow prompts/0.2-build-extractor.md`,
+    );
+  const pinned = manifest.repos[repo.id];
+  if (!pinned)
+    throw new UserError(
+      `${repo.id} is not in snapshots/${snapshot}/manifest.json`,
+    );
+  const dir = checkoutPath(ctx.paths, repo);
+  const head = git(dir, ['rev-parse', 'HEAD']).trim();
+  if (head !== pinned.commit)
+    throw new UserError(
+      `${repo.id} is at ${head}, not ${pinned.commit}; run pin-sources`,
+    );
+  const command = repo.extractor
+    .replaceAll('{repo}', shellQuote(dir))
+    .replaceAll('{snapshot}', shellQuote(snapshot))
+    .replaceAll('{commit}', shellQuote(pinned.commit))
+    .replaceAll('{out}', shellQuote(out));
+  ctx.out(`${repo.id}: ${command}`);
+  try {
+    execSync(command, {
+      cwd: ctx.paths.root,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+  } catch {
+    return [`${repo.id}: extractor exited with an error`];
+  }
+  const problems: string[] = [];
+  const dirty = git(dir, ['status', '--porcelain']).trim();
+  if (dirty)
+    problems.push(
+      `${repo.id}: the extractor changed the source repo:\n${dirty}`,
+    );
+  if (!exists(out)) {
+    problems.push(`${repo.id}: no inventory written to ${out}`);
+    return problems;
+  }
+  const inv = readJson<Inventory>(out);
+  const invalid = validate('inventory', inv);
+  for (const p of invalid) problems.push(`${repo.id}: inventory ${p}`);
+  if (!invalid.length)
+    for (const p of shapeProblems(inv))
+      problems.push(`${repo.id}: inventory ${p}`);
+  if (inv.commit !== pinned.commit)
+    problems.push(
+      `${repo.id}: inventory commit ${inv.commit} is not ${pinned.commit}`,
+    );
+  return problems;
+}
+
 export const runExtractorsCommand: Command = {
   name: 'run-extractors',
   summary:
@@ -461,56 +529,81 @@ export const runExtractorsCommand: Command = {
     const manifest = readJson<Manifest>(ctx.paths.manifest(snapshot));
     const only = typeof ctx.opts.repo === 'string' ? ctx.opts.repo : null;
     const problems: string[] = [];
-    for (const repo of config.repos.filter((r) => !only || r.id === only)) {
-      if (!repo.extractor)
-        throw new UserError(
-          `${repo.id} has no extractor; follow prompts/0.2-build-extractor.md`,
-        );
-      const pinned = manifest.repos[repo.id];
-      if (!pinned)
-        throw new UserError(
-          `${repo.id} is not in snapshots/${snapshot}/manifest.json`,
-        );
-      const dir = checkoutPath(ctx.paths, repo);
-      const head = git(dir, ['rev-parse', 'HEAD']).trim();
-      if (head !== pinned.commit)
-        throw new UserError(
-          `${repo.id} is at ${head}, not ${pinned.commit}; run pin-sources`,
-        );
-      const out = ctx.paths.inventory(snapshot, repo.id);
-      const command = repo.extractor
-        .replaceAll('{repo}', shellQuote(dir))
-        .replaceAll('{snapshot}', shellQuote(snapshot))
-        .replaceAll('{commit}', shellQuote(pinned.commit))
-        .replaceAll('{out}', shellQuote(out));
-      ctx.out(`${repo.id}: ${command}`);
-      try {
-        execSync(command, {
-          cwd: ctx.paths.root,
-          stdio: ['ignore', 'inherit', 'inherit'],
-        });
-      } catch {
-        problems.push(`${repo.id}: extractor exited with an error`);
-        continue;
-      }
-      const dirty = git(dir, ['status', '--porcelain']).trim();
-      if (dirty)
-        problems.push(
-          `${repo.id}: the extractor changed the source repo:\n${dirty}`,
-        );
-      if (!exists(out)) {
-        problems.push(`${repo.id}: no inventory written to ${out}`);
-        continue;
-      }
-      const inv = readJson<Inventory>(out);
-      for (const p of validate('inventory', inv))
-        problems.push(`${repo.id}: inventory ${p}`);
-      if (inv.commit !== pinned.commit)
-        problems.push(
-          `${repo.id}: inventory commit ${inv.commit} is not ${pinned.commit}`,
-        );
-    }
+    for (const repo of config.repos.filter((r) => !only || r.id === only))
+      problems.push(
+        ...runExtractor(
+          ctx,
+          repo,
+          snapshot,
+          manifest,
+          ctx.paths.inventory(snapshot, repo.id),
+        ),
+      );
     for (const p of problems) ctx.err(`run-extractors: ${p}`);
     return problems.length ? 1 : 0;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// extract-types
+// ---------------------------------------------------------------------------
+
+export const extractTypesCommand: Command = {
+  name: 'extract-types',
+  summary:
+    "Add the type shapes (types, params) to a committed inventory by running the repo's extractor again; nothing else may change",
+  usage: '--snapshot <label> --repo <id>',
+  options: { snapshot: { type: 'string' }, repo: { type: 'string' } },
+  run(ctx) {
+    const snapshot = required(ctx, 'snapshot');
+    const repoId = required(ctx, 'repo');
+    const config = loadConfig(ctx.paths);
+    const repo = config.repos.find((r) => r.id === repoId);
+    if (!repo)
+      throw new UserError(
+        `${repoId} is not a repo in capabilities.config.yaml`,
+      );
+    const target = ctx.paths.inventory(snapshot, repo.id);
+    if (!exists(target))
+      throw new UserError(
+        `snapshots/${snapshot}/inventory/${repo.id}.json does not exist; follow prompts/phase0-extract.md for ${snapshot} first`,
+      );
+    if (!exists(ctx.paths.manifest(snapshot)))
+      throw new UserError(`run pin-sources --snapshot ${snapshot} first`);
+    const manifest = readJson<Manifest>(ctx.paths.manifest(snapshot));
+    const scratch = mkdtempSync(join(tmpdir(), 'kit-extract-types-'));
+    try {
+      const fresh = join(scratch, `${repo.id}.json`);
+      const problems = runExtractor(ctx, repo, snapshot, manifest, fresh);
+      if (!problems.length) {
+        const merged = mergeShapes(
+          readJson<Inventory>(target),
+          readJson<Inventory>(fresh),
+        );
+        if ('problems' in merged) problems.push(...merged.problems);
+        else {
+          problems.push(
+            ...shapeProblems(merged.inventory).map((p) => `merged: ${p}`),
+          );
+          if (!problems.length) {
+            writeJson(target, merged.inventory);
+            const types = merged.inventory.types ?? [];
+            const unresolved = types.filter((t) => t.schema.unresolved);
+            const withParams = (merged.inventory.endpoints ?? []).filter(
+              (e) => e.params,
+            ).length;
+            ctx.out(
+              `${repo.id}: ${types.length} types (${unresolved.length} unresolved), params on ${withParams} endpoints; nothing else changed`,
+            );
+            for (const t of unresolved)
+              ctx.out(`  unresolved ${t.name}: ${t.schema.unresolved}`);
+          }
+        }
+      }
+      for (const p of problems) ctx.err(`extract-types: ${p}`);
+      return problems.length ? 1 : 0;
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   },
 };

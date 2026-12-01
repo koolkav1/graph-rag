@@ -153,7 +153,12 @@ The inventory schemas (`backend.json`, `frontend.json`, `database.json`,
 capabilities repo from a prompt template plus a stack profile document
 (language, framework, compiler API to use). Profiles cover common stacks;
 SCIP indexers are listed as an option in them. A compiler or parser extracts;
-a model never does.
+a model never does. That includes the shapes of the request and response
+types an endpoint names (`types`, in the JSON Schema subset OpenAPI 3.1
+uses) and its path, query and header parameters (`params`): optional in the
+contract, they feed the redesign app's mock API (D36), and
+`kit-tools extract-types` adds them to an inventory that is already
+committed, refusing any other change.
 
 **D15. One runtime for the kit's tools.**
 TypeScript on Node. `engines` is `>=24`; CI tests on Node 24 and 26. The git
@@ -243,7 +248,10 @@ replaces every kit-owned file (`AGENTS.md`, `CLAUDE.md`, `prompts/`,
 `schemas/`, the skills, the `capabilities-*` workflows); releases that move
 the data layout add migrations of their own. `kit-tools ci` fails when a
 kit-owned file differs from the installed version's, which catches a hand
-edit and a half-run migration alike. The kit's commands stay commands
+edit and a half-run migration alike. The same migration puts back the
+redesign app's wiring when the app is installed; a release that bumps one
+of its pinned versions lists it in `packageJsonUpdates` too. The kit's
+commands stay commands
 (`npx --no kit-tools`, `npx --no kit-graph`); one Nx target, `capabilities:ci`, runs
 the gates.
 
@@ -330,8 +338,16 @@ Svelte are deferred until a plugin supports the current Nx major: the
 community plugins found declare Nx 23 or older, or are weeks old. Their
 skills stay in the manifest. Nx 23 removed its own Tailwind generators, so
 the kit's generator writes the Tailwind v4 setup, the token import and the
-lint rules itself (D31, D33). Backend demos (`apps/redesign-api-*`, generated
-from the same inventory types) are future work.
+lint rules itself (D31, D33). A person runs the generator, never an agent;
+it loads the framework's plugin with `ensurePackage` at the workspace's own
+Nx version and pins it there, writes the kit's wiring and an app shell
+(navigation, the light/dark toggle, the banner, a Playwright smoke test in
+both themes), and records the framework and state in `kit-install.json`.
+`kit-tools ci` fails when the wiring differs from the installed kit's
+(`check-redesign-web`); the generator run again, or the release migration,
+puts the wiring back and leaves the rest of the app alone. Backend demos
+(`apps/redesign-api-*`, generated from the same inventory types) are future
+work.
 
 **D31. Code rules enforced by lint.**
 One `frontend-rules-<framework>` skill per framework. For Angular: NgRx
@@ -339,13 +355,18 @@ SignalStore, standalone components, signal inputs, `@if`/`@for`, OnPush, no
 `any`, a size limit per component, and token-only Tailwind classes. Wherever a
 lint rule can enforce a rule, it does (`eslint-plugin-better-tailwindcss`
 banning arbitrary values, plus each framework's own ESLint plugin); a rule only
-in prose is advice.
+in prose is advice. Token-only is enforced, not described: the app's
+stylesheet removes Tailwind's default colours before it imports the theme, so
+the plugin's `no-unknown-classes` rejects any colour that is not a token, and
+`no-restricted-classes` rejects every arbitrary value.
 
 **D32. Default state management.**
 Angular: NgRx SignalStore. React: built-ins plus TanStack Query. Next.js: Server
 Components with `"use cache"`, React built-ins on the client. Vue: Pinia.
 Svelte: runes in `.svelte.ts` modules. Astro: islands plus Nano Stores.
-`REDESIGN_STATE` overrides.
+`REDESIGN_STATE` overrides: `none` for Angular, React and Vue (the
+framework's own state only). This is the state of the app's data; the shell's
+light/dark choice is view state, held with each framework's built-ins.
 
 **D33. Theme tokens.**
 Optional input in W3C Design Tokens (DTCG) JSON at `inputs/design/tokens.json`
@@ -381,14 +402,20 @@ system setting, and build, lint, unit tests and a Playwright smoke test pass in
 both themes. Data comes from a mock API generated from the inventory's request
 and response types, behind an API client that one environment flag can point
 at the real backend later. The capabilities' Gherkin scenarios become
-Playwright acceptance tests.
+Playwright acceptance tests. The request and response shapes come from the
+inventory's `types` and `params` (D14) of the brief's snapshot; an endpoint
+the brief names without them makes the mock generator fail, and `status`
+names `prompts/phase7-types.md`, which extends the extractor.
 
 **D37. Disclaimers.**
 Stitch can hallucinate, and these designs will not be perfect: the first 5
 screens are a starting point for how the new app could look, not a
 specification. This is said in the README, the Phase 5.5 and 7 documents, every
 design pull request description, and a banner in the generated app that
-`REDESIGN_SHOW_DISCLAIMER_BANNER=false` removes.
+`REDESIGN_SHOW_DISCLAIMER_BANNER=false` removes. The setting reaches the app
+at build time: the app's `redesign-env` target writes an uncommitted
+settings module from the environment (then `.env`) before every build,
+serve and test, and only the kit's `REDESIGN_*` settings are read.
 
 ## Quality
 
@@ -1066,3 +1093,80 @@ a model use recorded outputs, so the gates are tested without model calls.
     screens' approval lapses until the jobs are rerun and re-ranked. The
     `check-jobs` command, which the Phase 6 prompt runs, still holds the
     inputs to the roadmap, as does `screen-inputs`.
+- 2026-12-01, the Phase 7 sample app's shell (build step 5e):
+  - **Split** (chosen by the person running the kit). 5e builds the type
+    shapes, the `redesign-web` generator for all four frameworks, the app
+    shell and its checks, and the plugin's end-to-end runs. 5f builds
+    `frontend-rules-angular`, the conversion role and its check, the mock
+    API and its client, the Playwright acceptance tests, the
+    `/preview/chat/<state>` route and the recorded converted app. Until
+    5f, `status` ends once the app is installed and the screens' endpoints
+    have their shapes.
+  - **Type shapes** (D14, D36; the person chose this over a separate types
+    file or pulling the planned OpenAPI contract forward). The inventory
+    recorded only type names, and nothing in the evidence carries shapes.
+    It gains optional `types` (`name`, `file`, `lines`, `hash`, `schema`)
+    and per-endpoint `params`, in the JSON Schema 2020-12 subset OpenAPI
+    3.1 uses, so a later API contract can take them over as they are. Named
+    types are `{"$ref": "#/types/<name>"}`; what the compiler cannot resolve
+    is `{"unresolved": "<reason>"}`. `validate` checks refs, missing
+    entries and path params against the route. The extractor skill and the
+    five backend profiles say how each compiler gives them.
+  - **A frozen inventory gains shapes only.** A snapshot's inventory is
+    frozen once Phase 1 work starts, so `kit-tools extract-types` runs the
+    extractor at the pinned commit and adds only `types` and `params`,
+    failing on any other difference, and keeps the committed `extractor`
+    record. `check-pr` accepts an inventory change that differs in the
+    shapes only. The graph's input hash reads an inventory without its
+    shapes, and reproduces the old bytes, so adding shapes does not send
+    the pipeline back to Phase 3.
+  - **Flow.** After the designs, `status` names the person's install step
+    (`nx g @graph-rag-kit/nx:redesign-web`; agents never run generators),
+    then `prompts/phase7-types.md` while an endpoint the screens brief
+    names lacks a shape (an unresolved type is listed as pending; the mock
+    API will refuse it). Preflight gained the phase `types`.
+  - **The generator** (D30 rewritten). It refuses the kit repository, a
+    workspace without the kit, a missing `redesign/theme.css`, a framework
+    other than the recorded one, and an existing `apps/redesign-web` it did
+    not make. The framework comes from `--framework`, the record, then
+    `REDESIGN_FRAMEWORK` (the environment, then `.env`). The framework
+    plugin is pinned to the workspace's exact Nx version. With `--skills`
+    (the default) it installs the framework's skill set through `init`.
+  - **The wiring is one module**, `scripts/lib/redesign-web.mjs`, which the
+    generator writes and `kit-tools ci` checks (`check-redesign-web`,
+    wherever the kit-owned files are checked). The stylesheet starts with
+    `@import 'tailwindcss' source(...)`, `redesign-base.css` (which removes
+    Tailwind's default colours and lets the browser's own colours follow the
+    toggle) and `redesign/theme.css`; PostCSS for Angular and Next.js, the
+    Vite plugin for React and Vue; the `eslint-plugin-better-tailwindcss`
+    block goes into the app's own flat config, not the workspace's root, so
+    other projects are untouched. The check reads the files as a formatter
+    cannot change them (whitespace, quotes, trailing commas), so a team
+    that runs Prettier keeps passing. Versions are exact: tailwindcss and
+    its plugins 4.3.5, postcss 8.5.34, the lint plugin 4.11.0,
+    `@ngrx/signals` 22.0.1, `@tanstack/react-query` 5.108.4, pinia 4.1.0.
+    `migrations.json` gained `packageJsonUpdates` for later bumps, and the
+    sync migration runs the generator's repair when the app exists.
+  - **Build-time settings.** Nx hashes a task before the `redesign-env`
+    target it depends on has run, so a changed setting was served from
+    the cache; the settings are now `env` inputs in the workspace's
+    `sharedGlobals`, which the check also requires. Setting `dependsOn` in
+    `project.json` replaces an inferred list, so the generator keeps
+    `^build`/`^typecheck` where Nx infers them.
+  - **The shell.** Next.js gets `cacheComponents: true` for D32's
+    `"use cache"`, and `allowedDevOrigins: ['127.0.0.1']`: the generated
+    Playwright config reaches the dev server by that address, and Next.js
+    16 refuses its scripts to another origin, so the page never hydrated. Unit tests replace `localStorage`: Node 25 and later
+    define one of their own that hides jsdom's.
+  - **Tests.** The generator's unit tests replay what each official
+    generator wrote (recorded from Nx 24.1.0) and hold the result to the
+    ci check. `nx-e2e` installs the app in the npm setup workspace with a
+    theme made from the example's tokens, runs build, lint (and that a
+    default-palette class and an arbitrary value fail it), unit tests, the
+    smoke test with the browser in light and in dark, and the drift check
+    and repair; Angular in the required job, React, Vue and Next.js in a
+    matrix job that may fail. The example's backend gained `invoice.ts` in
+    both snapshots (so the diff is unchanged) and recorded shapes for 1.1;
+    the graph end-to-end test installs the app, refuses the old extractor's
+    run, adds the shapes, and shows that changing any other fact in the
+    frozen inventory fails `check-pr`.

@@ -1,0 +1,47 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { redesignEnv } from '../redesign-env';
+import { DisclaimerBanner } from './disclaimer-banner';
+import { screens } from './screens';
+import { ThemeToggle } from './theme-toggle';
+import './global.css';
+
+const TITLE = <%- titleLiteral %>;
+
+export const metadata = { title: TITLE };
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <div className="flex min-h-screen flex-col">
+          {redesignEnv.showDisclaimerBanner && <DisclaimerBanner />}
+          <header className="flex items-center justify-between gap-4 border-b px-6 py-3">
+            <Link href="/" className="font-semibold">
+              {TITLE}
+            </Link>
+            <ThemeToggle />
+          </header>
+          <div className="flex flex-1">
+            <nav aria-label="Screens" className="w-56 border-r p-4">
+              {screens.length ? (
+                <ul className="flex flex-col gap-1">
+                  {screens.map((screen) => (
+                    <li key={screen.href}>
+                      <Link href={screen.href} className="block px-2 py-1">
+                        {screen.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm">No screens yet.</p>
+              )}
+            </nav>
+            <main className="flex-1 p-6">{children}</main>
+          </div>
+        </div>
+      </body>
+    </html>
+  );
+}

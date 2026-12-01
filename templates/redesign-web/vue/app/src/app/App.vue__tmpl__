@@ -1,0 +1,44 @@
+<script setup lang="ts">
+import { RouterLink, RouterView } from 'vue-router';
+import { redesignEnv } from '../redesign-env';
+import { routes } from '../router';
+import DisclaimerBanner from './DisclaimerBanner.vue';
+import ThemeToggle from './ThemeToggle.vue';
+
+const title = <%- titleLiteral %>;
+const showBanner = redesignEnv.showDisclaimerBanner;
+const navigation = routes
+  .map((route) => ({
+    path: route.path,
+    title: (route as { meta?: { title?: string } }).meta?.title,
+  }))
+  .filter((route) => route.title);
+</script>
+
+<template>
+  <div class="flex min-h-screen flex-col">
+    <DisclaimerBanner v-if="showBanner" />
+    <header class="flex items-center justify-between gap-4 border-b px-6 py-3">
+      <RouterLink to="/" class="font-semibold">{{ title }}</RouterLink>
+      <ThemeToggle />
+    </header>
+    <div class="flex flex-1">
+      <nav aria-label="Screens" class="w-56 border-r p-4">
+        <ul v-if="navigation.length" class="flex flex-col gap-1">
+          <li v-for="item in navigation" :key="item.path">
+            <RouterLink
+              :to="item.path"
+              active-class="font-semibold"
+              class="block px-2 py-1"
+              >{{ item.title }}</RouterLink
+            >
+          </li>
+        </ul>
+        <p v-else class="text-sm">No screens yet.</p>
+      </nav>
+      <main class="flex-1 p-6">
+        <RouterView />
+      </main>
+    </div>
+  </div>
+</template>

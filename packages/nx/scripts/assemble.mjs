@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Assemble the published package after the TypeScript build: dist/kit gets
 // the kit's own folders in the repository's layout (prompts, skills,
-// templates, the skill and kit-file scripts) and bin/ with the kit-tools and
+// templates, the skill, kit-file and redesign-app scripts) and bin/ with the kit-tools and
 // kit-graph bundles, their schemas and the chat client. dist/migrations.json
 // is migrations.json with the sync migration stamped with this version, so
 // every release re-syncs the kit-owned files.
@@ -32,13 +32,19 @@ const copy = (from, to) => {
 };
 
 rmSync(kit, { recursive: true, force: true });
-for (const dir of ['prompts', 'skills', join('templates', 'capabilities-repo')])
+for (const dir of [
+  'prompts',
+  'skills',
+  join('templates', 'capabilities-repo'),
+  join('templates', 'redesign-web'),
+])
   copy(join(repo, dir), join(kit, dir));
 copy(join(repo, '.env.example'), join(kit, 'env.example'));
 for (const file of [
   'install-skills.mjs',
   join('lib', 'skills.mjs'),
   join('lib', 'kit-files.mjs'),
+  join('lib', 'redesign-web.mjs'),
 ])
   copy(join(repo, 'scripts', file), join(kit, 'scripts', file));
 

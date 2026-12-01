@@ -80,6 +80,41 @@ export interface Endpoint {
   db_objects: string[];
   flags: string[];
   unresolved_calls: { call: string; file: string; line: number }[];
+  params?: EndpointParam[];
+}
+
+/** A type's shape: the JSON Schema 2020-12 subset OpenAPI 3.1 uses (inventory `$defs.shape`). */
+export interface Shape {
+  type?: ShapePrimitive | ShapePrimitive[];
+  properties?: Record<string, Shape>;
+  required?: string[];
+  additionalProperties?: boolean | Shape;
+  items?: Shape;
+  enum?: (string | number | boolean | null)[];
+  const?: string | number | boolean | null;
+  format?: string;
+  oneOf?: Shape[];
+  $ref?: string;
+  description?: string;
+  unresolved?: string;
+}
+
+export type ShapePrimitive =
+  'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean' | 'null';
+
+export interface EndpointParam {
+  name: string;
+  in: 'path' | 'query' | 'header';
+  required: boolean;
+  schema: Shape;
+}
+
+export interface TypeShape {
+  name: string;
+  file: string | null;
+  lines: [number, number] | null;
+  hash: string | null;
+  schema: Shape;
 }
 
 export interface HttpCall {
@@ -106,6 +141,7 @@ export interface Inventory {
     lines: [number, number];
     hash: string;
   }[];
+  types?: TypeShape[];
   routes?: {
     path: string;
     component: string | null;

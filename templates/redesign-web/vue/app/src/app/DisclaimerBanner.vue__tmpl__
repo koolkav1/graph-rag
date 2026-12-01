@@ -1,0 +1,9 @@
+<script setup lang="ts">
+import { DISCLAIMER } from '../disclaimer';
+</script>
+
+<template>
+  <p role="note" aria-label="Disclaimer" class="border-b px-6 py-2 text-sm">
+    {{ DISCLAIMER }}
+  </p>
+</template>

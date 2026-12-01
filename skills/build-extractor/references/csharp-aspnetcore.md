@@ -85,6 +85,19 @@ one `HUB` per public hub method; `MapGrpcService<T>` gives `GRPC`; Azure
 Functions `[Function]` with `HttpTrigger` (route from `Route`, default
 `api/<name>`) or timer and queue triggers.
 
+- Types and parameters (README, "types and params"): read each type's
+  public properties from Roslyn's `ITypeSymbol`, through base types.
+  Names follow the serializer: System.Text.Json's camelCase by default (or
+  the policy set in `AddJsonOptions`), `[JsonPropertyName]`, `[JsonIgnore]`;
+  Newtonsoft's `[JsonProperty]` when the app uses it. Non-nullable value
+  types and `required` members are required; `Nullable<T>` and `T?` under
+  nullable reference types add `"null"`. Enums are strings when
+  `JsonStringEnumConverter` is registered, else integers with their values.
+  `DateTime`/`DateTimeOffset` are `string` with `format: date-time`,
+  `Guid` `uuid`, `decimal` `number` with `format: decimal`. Params from
+  `[FromRoute]`, `[FromQuery]`, `[FromHeader]` and the route template,
+  with route constraints as types (`{id:int}` gives `integer`).
+
 ## 4. Call chain resolution
 
 - Use `SemanticModel.GetSymbolInfo` on every invocation and object creation in
@@ -141,21 +154,22 @@ calls services in process, not over HTTP.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                 | Expected fragment                                                  |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `[Route("api/[controller]")] InvoicesController` + `[HttpGet("{id:int}")]`              | `GET api/invoices/{id}`, symbol `InvoicesController.Get`           |
-| Method template `"~/health"`                                                            | `GET health`, entry_class from rules (`health`)                    |
-| `[HttpGet("a")][HttpGet("b")]` on one method                                            | two endpoints, `...Get` and `...Get~2`                             |
-| `MapGroup("api/v1").MapGroup("invoices").MapPost("{id}/credit-notes", Handlers.Credit)` | `POST api/v1/invoices/{id}/credit-notes`, symbol `Handlers.Credit` |
-| Controller -> `IInvoiceService` registered with `AddScoped` -> repository               | `calls` lists the implementation methods in order                  |
-| Interface with two implementations, no registration                                     | `unresolved_calls` entry naming 2 implementations                  |
-| `_mediator.Send(new IssueCreditNote(...))`                                              | `calls` contains `IssueCreditNoteHandler.Handle`                   |
-| `BackgroundService` `InvoiceReminderService`                                            | `JOB job/InvoiceReminderService.ExecuteAsync`, entry_class `job`   |
-| `[Authorize(Roles = "Finance.Write")]` on class, `[AllowAnonymous]` on one action       | `auth: ["Finance.Write"]` vs `["anonymous"]`                       |
-| EF `_db.Invoices.Add(x)` with `ToTable("Invoices","billing")`                           | `db_objects: ["billing.Invoices"]`                                 |
-| Dapper `QueryAsync("dbo.GetInvoice", commandType: StoredProcedure)`                     | `db_objects: ["dbo.GetInvoice"]`                                   |
-| `ExecuteSqlRaw("DELETE FROM " + table)`                                                 | `unresolved_calls` dynamic SQL entry                               |
-| Non-SDK `.csproj` (net48 Web API 2) with `[RoutePrefix]`                                | endpoints found, `load_mode: "syntax-only"`                        |
+| Fixture                                                                                 | Expected fragment                                                                                                                               |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[Route("api/[controller]")] InvoicesController` + `[HttpGet("{id:int}")]`              | `GET api/invoices/{id}`, symbol `InvoicesController.Get`                                                                                        |
+| Method template `"~/health"`                                                            | `GET health`, entry_class from rules (`health`)                                                                                                 |
+| `[HttpGet("a")][HttpGet("b")]` on one method                                            | two endpoints, `...Get` and `...Get~2`                                                                                                          |
+| `MapGroup("api/v1").MapGroup("invoices").MapPost("{id}/credit-notes", Handlers.Credit)` | `POST api/v1/invoices/{id}/credit-notes`, symbol `Handlers.Credit`                                                                              |
+| Controller -> `IInvoiceService` registered with `AddScoped` -> repository               | `calls` lists the implementation methods in order                                                                                               |
+| Interface with two implementations, no registration                                     | `unresolved_calls` entry naming 2 implementations                                                                                               |
+| `_mediator.Send(new IssueCreditNote(...))`                                              | `calls` contains `IssueCreditNoteHandler.Handle`                                                                                                |
+| `BackgroundService` `InvoiceReminderService`                                            | `JOB job/InvoiceReminderService.ExecuteAsync`, entry_class `job`                                                                                |
+| `[Authorize(Roles = "Finance.Write")]` on class, `[AllowAnonymous]` on one action       | `auth: ["Finance.Write"]` vs `["anonymous"]`                                                                                                    |
+| EF `_db.Invoices.Add(x)` with `ToTable("Invoices","billing")`                           | `db_objects: ["billing.Invoices"]`                                                                                                              |
+| Dapper `QueryAsync("dbo.GetInvoice", commandType: StoredProcedure)`                     | `db_objects: ["dbo.GetInvoice"]`                                                                                                                |
+| `ExecuteSqlRaw("DELETE FROM " + table)`                                                 | `unresolved_calls` dynamic SQL entry                                                                                                            |
+| Non-SDK `.csproj` (net48 Web API 2) with `[RoutePrefix]`                                | endpoints found, `load_mode: "syntax-only"`                                                                                                     |
+| `ActionResult<InvoiceDto> Get(int id)` with `public decimal Total { get; init; }`       | `types` InvoiceDto `{ total: { type: number, format: decimal } }`, camelCase, `params: [{ name: "id", in: "path", schema: { type: integer } }]` |
 
 ## 9. Done when
 

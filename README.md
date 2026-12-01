@@ -237,9 +237,18 @@ naming the evidence hash they read, in a pull request of their own; set
 `SCREEN_DECIDERS` (or rely on `ROADMAP_DECIDERS`) and code-owner review on
 that file. Nothing is designed until then. The approved screens are drawn
 by the same route as the chat panel: a `design-brief` agent, Stitch or
-Claude Design, and `normalize-design` onto your theme. The sample app that
-turns them into code, in `apps/redesign-web`, comes in the next kit
-release.
+Claude Design, and `normalize-design` onto your theme. Then a person
+installs the sample app, `apps/redesign-web`, with the plugin's
+`redesign-web` generator (`REDESIGN_FRAMEWORK`: Angular, React, Next.js or
+Vue, made by the framework's official Nx plugin). It writes Tailwind v4 on
+your theme, lint rules that allow only theme tokens (no arbitrary values,
+no default palette), a light/dark toggle that follows the system setting,
+the disclaimer banner and a Playwright smoke test in both themes, and
+`kit-tools ci` holds that wiring to the installed kit. The extractors add
+the request and response shapes of the screens' endpoints to the inventory
+(`kit-tools extract-types`), for the app's mock API. Converting the screens
+into the app, with the mock API and the acceptance tests, comes in the
+next kit release.
 
 ## Harness support
 
@@ -286,8 +295,8 @@ says so, and the generated app shows a banner saying so.
 ## Roadmap
 
 - Phase prompts and tools, in phase order (next: the rest of Phase 7, the
-  `redesign-web` generator and the sample app built from the approved
-  screens)
+  screens converted into the sample app, its mock API and acceptance
+  tests)
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.

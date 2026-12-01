@@ -2,7 +2,11 @@
 // Stand-in extractor for the invented example: writes the recorded inventory
 // for the repo and snapshot, stamped with the pinned commit. A real extractor
 // reads the source with a compiler instead (see skills/build-extractor/references/).
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Once tools/extract-<repo>/writes-types exists in the capabilities repo
+// (the run's working directory), it stands in for an extractor extended to
+// write the type shapes: the recorded types and params, when there are any.
+// --types does the same.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -12,17 +16,36 @@ const { values } = parseArgs({
     snapshot: { type: 'string' },
     commit: { type: 'string' },
     out: { type: 'string' },
+    types: { type: 'boolean' },
   },
 });
-const recorded = join(
-  import.meta.dirname,
-  'recorded',
-  values.snapshot,
-  'inventory',
-  `${basename(values.repo)}.json`,
+const recorded = (kind) =>
+  join(
+    import.meta.dirname,
+    'recorded',
+    values.snapshot,
+    kind,
+    `${basename(values.repo)}.json`,
+  );
+const inventory = JSON.parse(
+  readFileSync(recorded('inventory'), 'utf8').replace(
+    '__COMMIT__',
+    values.commit,
+  ),
 );
+const extended =
+  values.types ||
+  existsSync(join('tools', `extract-${basename(values.repo)}`, 'writes-types'));
+if (extended && existsSync(recorded('types'))) {
+  const { types, params } = JSON.parse(readFileSync(recorded('types'), 'utf8'));
+  inventory.extractor = {
+    ...inventory.extractor,
+    version: `${inventory.extractor.version}+types`,
+  };
+  inventory.types = types;
+  for (const endpoint of inventory.endpoints ?? [])
+    if (params[endpoint.action_symbol])
+      endpoint.params = params[endpoint.action_symbol];
+}
 mkdirSync(dirname(values.out), { recursive: true });
-writeFileSync(
-  values.out,
-  readFileSync(recorded, 'utf8').replace('__COMMIT__', values.commit),
-);
+writeFileSync(values.out, `${JSON.stringify(inventory, null, 2)}\n`);

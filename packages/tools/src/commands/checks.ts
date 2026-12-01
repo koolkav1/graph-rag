@@ -1,6 +1,8 @@
 // The gates. Checks never repair data: they report and fail. None of them can
 // be skipped by a flag or an environment variable.
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import {
   type Command,
@@ -27,6 +29,7 @@ import {
 import { loadChanges } from '../lib/phase2.js';
 import { checkRoadmapPr, type DeciderRules } from '../lib/roadmap.js';
 import { checkScreenDecisionPr } from '../lib/screens.js';
+import { onlyShapesDiffer, shapeProblems } from '../lib/shapes.js';
 import {
   deltaContext,
   deltaProblems,
@@ -34,6 +37,7 @@ import {
 } from './delta-checks.js';
 import type {
   Evidence,
+  Inventory,
   Ledger,
   Manifest,
   ScenarioFile,
@@ -115,8 +119,11 @@ export function validateRepo(root: string): string[] {
       const data = rule.yaml
         ? readYaml(`${root}/${file}`)
         : readJson(`${root}/${file}`);
-      for (const p of validate(rule.schema, data))
-        problems.push(`${file} ${p}`);
+      const found = validate(rule.schema, data);
+      for (const p of found) problems.push(`${file} ${p}`);
+      if (rule.schema === 'inventory' && !found.length)
+        for (const p of shapeProblems(data as Inventory))
+          problems.push(`${file} ${p}`);
     } catch (err) {
       problems.push((err as Error).message);
     }
@@ -621,8 +628,14 @@ export function checkPr(
         `snapshots/${snapshot}: rendered files changed without any data change; edit data and re-render`,
       );
     }
-    // 3. The inventory is frozen once work has started on the snapshot.
-    if (files.some((f) => f.startsWith('inventory/'))) {
+    // 3. The inventory is frozen once work has started on the snapshot,
+    // except that extract-types may add the type shapes (types, params).
+    const facts = files.filter(
+      (f) =>
+        f.startsWith('inventory/') &&
+        !shapesOnly(root, base, `snapshots/${snapshot}/${f}`),
+    );
+    if (facts.length) {
       const ledger = showFile(root, base, `snapshots/${snapshot}/ledger.json`);
       if (
         ledger &&
@@ -645,6 +658,22 @@ export function checkPr(
     }),
   );
   return problems;
+}
+
+/** A changed inventory file whose facts are unchanged: only its type shapes differ from the base. */
+function shapesOnly(root: string, base: string, path: string): boolean {
+  if (path.endsWith('/join.json')) return false;
+  const before = showFile(root, base, path);
+  const now = join(root, path);
+  if (!before || !existsSync(now)) return false;
+  try {
+    return onlyShapesDiffer(
+      JSON.parse(before) as Inventory,
+      JSON.parse(readFileSync(now, 'utf8')) as Inventory,
+    );
+  } catch {
+    return false;
+  }
 }
 
 const logins = (raw: string | undefined) =>

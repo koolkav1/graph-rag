@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test';
+
+// The app's smoke test (D36), run once with the browser set to light and once
+// set to dark (the two projects in playwright.config.mts): the app follows
+// the system setting until the toggle is used, the toggle switches the theme
+// and the choice survives a reload, and the disclaimer banner shows (D37).
+
+test('follows the system theme, switches on the toggle and shows the disclaimer', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  const html = page.locator('html');
+  await expect(html).not.toHaveAttribute('data-theme');
+  const system = await page.evaluate(() =>
+    matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  );
+  // The browser's own text colour follows the theme (src/redesign-base.css).
+  const textColour = () =>
+    page.evaluate(() => getComputedStyle(document.body).color);
+  const before = await textColour();
+
+  await page
+    .getByRole('button', { name: /switch to the (light|dark) theme/i })
+    .click();
+  const other = system === 'dark' ? 'light' : 'dark';
+  await expect(html).toHaveAttribute('data-theme', other);
+  expect(await textColour()).not.toBe(before);
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', other);
+
+  if (process.env['REDESIGN_SHOW_DISCLAIMER_BANNER'] !== 'false')
+    await expect(page.getByRole('note', { name: 'Disclaimer' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

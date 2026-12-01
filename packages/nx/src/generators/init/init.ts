@@ -79,7 +79,7 @@ interface InstallModule {
  * Node 24 can require an ES module; a transpiler (Nx running a local plugin
  * from source) may turn import() into require(), which cannot take a URL.
  */
-const load = <T>(root: string, rel: string): Promise<T> => {
+export const load = <T>(root: string, rel: string): Promise<T> => {
   const file = join(root, rel);
   return typeof require === 'function'
     ? Promise.resolve(require(file) as T)
@@ -98,6 +98,8 @@ interface KitInstall {
   packageManager?: string;
   sets?: string[];
   harnesses?: string[];
+  /** Written by the redesign-web generator; init keeps it. */
+  redesignWeb?: unknown;
 }
 
 /** A file the kit wrote, as opposed to one the workspace had before. */
@@ -228,11 +230,14 @@ export async function initGenerator(
   tree.write(
     files.KIT_INSTALL,
     `${JSON.stringify(
-      files.kitInstallRecord({
-        version: kitVersion(),
-        packageManager,
-        plan: planned.plan,
-      }),
+      {
+        ...files.kitInstallRecord({
+          version: kitVersion(),
+          packageManager,
+          plan: planned.plan,
+        }),
+        ...(record?.redesignWeb ? { redesignWeb: record.redesignWeb } : {}),
+      },
       null,
       2,
     )}\n`,
