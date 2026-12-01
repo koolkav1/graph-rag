@@ -63,12 +63,15 @@ func(r chi.Router) {...})`, `r.Mount(prefix, sub)`, `r.Group(...)`,
   to `json.NewEncoder(w).Encode(v)`, `c.JSON(code, v)`.
 - Non-HTTP: `github.com/robfig/cron/v3` `AddFunc(spec, f)` (`JOB`);
   Kafka/NATS/AMQP subscription calls with a literal topic and a function
-  handler (`MESSAGE <broker>/<topic>`); gRPC `pb.RegisterXServer(s, impl)`:
-  each method of the service interface implemented by `impl` (`GRPC`).
-  Connect-Go `xconnect.NewXServiceHandler(impl)` likewise. Route (README,
-  "gRPC") from the generated constants: `X_GetInvoice_FullMethodName`
-  (protoc-gen-go-grpc, grpc-go 1.85.0) or `XGetInvoiceProcedure`
-  (connect-go 2.0.2), leading slash dropped; never from `go_package`.
+  handler (`MESSAGE <broker>/<topic>`); gRPC
+  `invoicingv1.RegisterInvoiceServiceServer(s, impl)` and Connect-Go
+  `invoicingv1connect.RegisterInvoiceServiceHandler(server, impl)` (v2;
+  v1 `NewInvoiceServiceHandler(impl)`): one `GRPC` endpoint per method of
+  the service interface `impl` implements. Route ([grpc.md](grpc.md)) from
+  the generated constant `InvoiceService_GetInvoice_FullMethodName`
+  (grpc-go 1.85.0) or `InvoiceServiceGetInvoiceProcedure` (connect-go
+  2.0.2), leading slash dropped, or from the `.proto` when the generated
+  files are not committed.
 - Types and parameters (README, "types and params"): struct fields through
   `go/types`, named by their `json:"..."` tags (`-` drops a field,
   `omitempty` makes it not required, no tag keeps the Go name); pointer
@@ -133,10 +136,12 @@ Not applicable.
 | `db.QueryContext(ctx, getInvoiceSQL, id)` with a const query                                                                      | `db_objects` from the SQL                                        |
 | `cron.AddFunc("@daily", jobs.SendReminders)`                                                                                      | `JOB job/jobs.SendReminders`                                     |
 | `c.JSON(200, Invoice{...})` with `` Status string `json:"status,omitempty"` ``                                                    | `types` Invoice with `status` not required                       |
+| `invoicingv1connect.RegisterInvoiceServiceHandler(server, &invoiceServer{})`, `.proto` `package invoicing.v1`                     | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`      |
 
 ## 9. Done when
 
 - [ ] Every fixture passes and the output validates against the schema.
 - [ ] `go.mod`/`go.sum` unchanged after a run; restore recorded.
 - [ ] Prefixes from groups, routes and mounts are applied.
-- [ ] Cron jobs, consumers and gRPC methods are present.
+- [ ] Cron jobs, consumers and gRPC methods are present; GRPC routes are
+      the `.proto` full names.

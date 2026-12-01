@@ -93,11 +93,19 @@ const GRPC_OPS: [string, Operation['op']][] = [
   ['Delete', 'delete'],
 ];
 
+/** English plurals that are not the singular plus -s, -es or y to -ies. */
+const IRREGULAR: Record<string, string> = {
+  Person: 'People',
+  Child: 'Children',
+  Man: 'Men',
+  Woman: 'Women',
+};
+
 /**
  * A List method names its resource in the plural (AIP-132): `ListInvoices`
- * lists what `GetInvoice` reads. Pair a plural with the singular resource of
- * the same service whose regular English plural it is; an irregular plural
- * ("People") is not paired, so nothing is invented.
+ * lists what `GetInvoice` reads. Pair a plural with the one singular
+ * resource of the same service it is the English plural of; a plural that
+ * pairs with none stays as written.
  */
 export function pairPlurals<T extends { resource: string; op: string }>(
   ops: T[],
@@ -105,11 +113,19 @@ export function pairPlurals<T extends { resource: string; op: string }>(
   const singulars = new Set(
     ops.filter((o) => o.op !== 'list').map((o) => o.resource),
   );
-  const pluralsOf = (r: string) => [
-    `${r}s`,
-    `${r}es`,
-    ...(/[^aeiou]y$/.test(r) ? [`${r.slice(0, -1)}ies`] : []),
-  ];
+  const pluralsOf = (r: string) => {
+    const [, head, last] = /^(.*?)([A-Z][a-z0-9]*)?$/.exec(r)!;
+    const word = last ?? '';
+    return [
+      `${r}s`,
+      `${r}es`,
+      `${r}zes`, // Quiz, Quizzes
+      ...(/[^aeiou]y$/.test(r) ? [`${r.slice(0, -1)}ies`] : []),
+      ...(/f$/.test(r) ? [`${r.slice(0, -1)}ves`] : []), // Shelf, Shelves
+      ...(/fe$/.test(r) ? [`${r.slice(0, -2)}ves`] : []),
+      ...(IRREGULAR[word] ? [`${head}${IRREGULAR[word]}`] : []),
+    ];
+  };
   const byPlural = new Map<string, string[]>();
   for (const r of singulars)
     for (const p of pluralsOf(r))
@@ -582,7 +598,12 @@ export async function computeGaps(
   // Asymmetry: per resource, the operations its endpoints offer.
   const resources = new Map<
     string,
-    { ops: Set<string>; endpoints: string[]; capability: string | null }
+    {
+      ops: Set<string>;
+      endpoints: string[];
+      capability: string | null;
+      grpc: boolean;
+    }
   >();
   const operations = [...endpointsAt].flatMap(([id, { node, at: e }]) => {
     if (PLUMBING.includes(String(e.entry_class))) return [];
@@ -591,7 +612,7 @@ export async function computeGaps(
     const resource = `${node.props.repo}:${op.resource}`;
     return [{ id, e, op: op.op, resource, grpc: isGrpc(String(e.verb)) }];
   });
-  for (const { id, e, op, resource: key } of [
+  for (const { id, e, op, resource: key, grpc } of [
     ...operations.filter((o) => !o.grpc),
     ...pairPlurals(operations.filter((o) => o.grpc)),
   ]) {
@@ -599,6 +620,7 @@ export async function computeGaps(
       ops: new Set(),
       endpoints: [],
       capability: null,
+      grpc,
     };
     r.ops.add(op);
     r.endpoints.push(id);
@@ -607,6 +629,9 @@ export async function computeGaps(
   }
   for (const [key, r] of [...resources].sort(([a], [b]) => byKey(a, b))) {
     if (!r.ops.has('create')) continue;
+    // A gRPC name alone is weak evidence of a resource (CreateSession,
+    // CreateUploadUrl): it counts once another standard method names it too.
+    if (r.grpc && r.ops.size === 1) continue;
     const missing = ['list', 'read', 'update'].filter((x) => !r.ops.has(x));
     const unread = !r.ops.has('list') && !r.ops.has('read');
     if (!unread && r.ops.has('update')) continue;

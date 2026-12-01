@@ -16,8 +16,9 @@ a guessed target is a bug.
 - The repo's `languages` and `frameworks` in that file.
 - The stack profiles in this skill's `references/` folder. Read
   `references/README.md` first (the conventions every extractor follows),
-  then the profile for each of the repo's languages and frameworks. If no
-  profile fits, say so in the pull request and stop.
+  then the profile for each of the repo's languages and frameworks, and
+  `references/grpc.md` when the repo has `.proto` files or gRPC packages.
+  If no profile fits, say so in the pull request and stop.
 - The contract: `schemas/inventory.schema.json`. Read it fully. Leave
   endpoint `id` out: `kit-tools assign-endpoint-ids` adds ids.
 
@@ -67,7 +68,7 @@ them from the start. An existing one gains them when prompt
 1. Add the types and params to the extractor, from the compiler's type
    information, never from names or guesses. A type it cannot resolve is
    `{ "unresolved": "<reason>" }`. GRPC endpoints take their shapes from
-   the `.proto` messages (README, "gRPC").
+   the `.proto` messages (`references/grpc.md`).
 2. Add fixtures: a request and a response type with a nested named type, a
    nullable field, an optional field, a string enum, a renamed field (the
    serializer's naming), a collection response and an endpoint with path

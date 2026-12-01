@@ -117,6 +117,12 @@ describe('gap helpers', () => {
         { resource: `${s}/Categories`, op: 'list' },
         { resource: `${s}/Person`, op: 'create' },
         { resource: `${s}/People`, op: 'list' },
+        { resource: `${s}/Shelf`, op: 'read' },
+        { resource: `${s}/Shelves`, op: 'list' },
+        { resource: `${s}/Quiz`, op: 'read' },
+        { resource: `${s}/Quizzes`, op: 'list' },
+        { resource: `${s}/Note`, op: 'read' },
+        { resource: `${s}/Notebooks`, op: 'list' },
         { resource: 'invoicing.v1.Other/Invoices', op: 'list' },
       ]).map((o) => o.resource),
     ).toEqual([
@@ -127,7 +133,13 @@ describe('gap helpers', () => {
       `${s}/Category`,
       `${s}/Category`,
       `${s}/Person`,
-      `${s}/People`,
+      `${s}/Person`,
+      `${s}/Shelf`,
+      `${s}/Shelf`,
+      `${s}/Quiz`,
+      `${s}/Quiz`,
+      `${s}/Note`,
+      `${s}/Notebooks`,
       'invoicing.v1.Other/Invoices',
     ]);
   });
@@ -264,6 +276,15 @@ describe('computeGaps', () => {
       caps.invoices,
       'invoicing.v1.ListCreditNotesRequest',
     );
+    // A Create no other method names is not taken for a resource.
+    endpoint(
+      'EP-0010',
+      'GRPC',
+      'invoicing.v1.CreditNoteService/CreateUploadUrl',
+      'partner_api',
+      caps.invoices,
+      'invoicing.v1.CreateUploadUrlRequest',
+    );
     const shown = endpoint(
       'EP-0007',
       'GET',
@@ -379,6 +400,10 @@ describe('computeGaps', () => {
       },
       {
         endpoint_id: 'EP-0009',
+        reason: 'entry class partner_api: has no screen by design',
+      },
+      {
+        endpoint_id: 'EP-0010',
         reason: 'entry class partner_api: has no screen by design',
       },
     ]);

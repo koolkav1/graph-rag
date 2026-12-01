@@ -99,21 +99,20 @@ Functions `[Function]` with `HttpTrigger` (route from `Route`, default
   `[FromRoute]`, `[FromQuery]`, `[FromHeader]` and the route template,
   with route constraints as types (`{id:int}` gives `integer`).
 
-gRPC (README, "gRPC"; checked against Grpc.Tools 2.86.0): for
+gRPC ([grpc.md](grpc.md); checked against Grpc.Tools 2.86.0): for
 `app.MapGrpcService<T>()`, `T` derives from `<Service>.<Service>Base`,
-generated at build time from a `.proto` in the project's `<Protobuf>`
-items, so read the `.proto`: compile it with the `protoc` in the restored
+which Grpc.Tools generates at build time from a `.proto` in the project's
+`<Protobuf>` items. Compile those files with the `protoc` in the restored
 Grpc.Tools package (`tools/linux_x64/protoc`, includes in
-`build/native/include`) or `buf build` into a descriptor set with source
-info, and load it with `FileDescriptorSet.Parser`. The base's namespace is
-the file's `csharp_namespace` (else its package in PascalCase); the route
-is `<package>.<Service>/<Method>` from the `package` statement, never from
-`csharp_namespace`. One endpoint per rpc `T` overrides (symbol
-`T.<Method>`); the others answer Unimplemented and go in
-`detected.grpc_unimplemented`. `auth` as for controllers, plus
-`RequireAuthorization` on `MapGrpcService`. Types from the `.proto`
-messages. JSON transcoding (`AddJsonTranscoding()`, `google.api.http`
-options) adds one HTTP endpoint per rule, same symbol.
+`build/native/include`) and load the set with `FileDescriptorSet.Parser`.
+`T`'s service is the one named `<Service>` in the file whose C# namespace
+(`csharp_namespace`, else the package in PascalCase) is the base's
+namespace; when that leaves two, the endpoint is unresolved. One endpoint
+per rpc `T` overrides (symbol `T.<Method>`, the rpc name as written); the
+rest answer Unimplemented and go in `detected.grpc_unimplemented`. `auth`
+as for controllers, plus `RequireAuthorization` on `MapGrpcService`. JSON
+transcoding (`AddJsonTranscoding()`, `google.api.http` options) adds one
+HTTP endpoint per rule, symbol `T.<Method>~2`, `~3`...
 
 ## 4. Call chain resolution
 

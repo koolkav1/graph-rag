@@ -106,7 +106,7 @@ HTTP call sites:
   `import.meta.env.VITE_X` gives `{VITE_X}`. List `runtimeConfig` defaults
   from `nuxt.config` in `detected.base_urls`.
 - Relative `/api/...` in a Nuxt repo targets its own `server/api` handlers.
-- gRPC clients (README, "gRPC"): a client from
+- gRPC clients ([grpc.md](grpc.md)): a client from
   `createClient(InvoiceService, transport)`, often `provide`d by a plugin
   and `inject`ed in composables and stores, and TanStack Query options
   from `@connectrpc/connect-query-core`

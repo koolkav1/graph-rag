@@ -73,7 +73,8 @@
             "minLength": 1
           },
           "reason": {
-            "enum": ["unresolved_url", "no_endpoint"]
+            "enum": ["unresolved_url", "no_endpoint", "grpc_name_case"],
+            "description": "grpc_name_case: a GRPC call whose name matches a GRPC endpoint's only when case is ignored; gRPC names are case-sensitive, so it does not link."
           }
         },
         "additionalProperties": false,

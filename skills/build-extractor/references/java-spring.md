@@ -72,10 +72,14 @@ Controllers: classes annotated `@RestController`, or `@Controller` with
   (`MESSAGE kafka/<topic>`), `@RabbitListener(queues)` (`MESSAGE rabbitmq/<queue>`),
   `@JmsListener(destination)`, `@SqsListener`; Spring Cloud Stream
   `Consumer<T>` beans (`MESSAGE stream/<binding>`); `@MessageMapping`
-  (WebSocket/STOMP `HUB`, RSocket `MESSAGE`); `@GrpcService` classes (`GRPC`):
-  one endpoint per overridden method of `XGrpc.XImplBase`, route (README,
-  "gRPC") from the `.proto` `package` and service, the value of the
-  generated `XGrpc.SERVICE_NAME` (grpc-java 1.86.0), never `java_package`.
+  (WebSocket/STOMP `HUB`, RSocket `MESSAGE`); `@GrpcService` classes (`GRPC`)
+  extending `InvoiceServiceGrpc.InvoiceServiceImplBase`, generated at build
+  time, so read the `.proto` ([grpc.md](grpc.md)): the service is
+  `InvoiceService` in the file whose `java_package` (else package) is the
+  base's package. Each overridden method is the rpc whose grpc-java method
+  name it is (1.86.0 lower-cases the first letter and folds underscores:
+  `GetInvoice` gives `getInvoice`); one rpc per method or the endpoint is
+  unresolved. Route from the rpc's full name.
   Property placeholders (`${invoicing.topic}`) resolve from `application.*`;
   unresolved placeholders stay as written.
 - Types and parameters (README, "types and params"): fields and getters of
@@ -149,10 +153,12 @@ view names as endpoints; do not parse templates.
 | `@KafkaListener(topics = "${invoicing.topics.created}")`                                                                      | `MESSAGE kafka/<resolved topic>`                                       |
 | `@Value("${invoicing.credit-notes.enabled}")` read in the chain                                                               | `flags: ["config:invoicing.credit-notes.enabled"]`                     |
 | `@GetMapping("/{id}") InvoiceDto get(@PathVariable long id)` with a `record InvoiceDto(String number, BigDecimal total)`      | `types` InvoiceDto with both fields required, `params` id as `integer` |
+| `@GrpcService InvoiceGrpcService extends InvoiceServiceGrpc.InvoiceServiceImplBase` overriding `getInvoice`                   | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`            |
 
 ## 9. Done when
 
 - [ ] Every fixture passes and the output validates against the schema.
 - [ ] Context path and servlet path are applied.
-- [ ] Schedulers and listeners are present.
+- [ ] Schedulers, listeners and gRPC methods are present; GRPC routes are
+      the `.proto` full names.
 - [ ] The project was not built; any restore is recorded.

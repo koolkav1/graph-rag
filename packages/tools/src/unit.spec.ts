@@ -338,12 +338,14 @@ describe('join edge cases', () => {
         candidates: ['EP-0003', 'EP-0004'],
       },
     ]);
-    expect(join.frontend_unmatched.map((u) => u.http_call_id)).toEqual([
-      'HC-1',
-      'HC-2',
-      'HC-3',
-      'HC-4',
-      'HC-5',
+    expect(
+      join.frontend_unmatched.map((u) => `${u.http_call_id} ${u.reason}`),
+    ).toEqual([
+      'HC-1 grpc_name_case',
+      'HC-2 no_endpoint',
+      'HC-3 no_endpoint',
+      'HC-4 no_endpoint',
+      'HC-5 no_endpoint',
     ]);
   });
 
@@ -371,14 +373,24 @@ describe('join edge cases', () => {
       [],
       [
         call('HC-1', 'GRPC', 'invoicing.v1.InvoiceService/GetInvoice'),
-        call('HC-2', 'grpc', '{apiUrl}/invoicing.v1.InvoiceService/GetInvoice'),
+        call('HC-2', 'GRPC', '{apiUrl}/invoicing.v1.InvoiceService/GetInvoice'),
         { ...call('HC-3', 'GRPC', '{service}/GetInvoice'), resolved: false },
+        // Another spelling would skip the GRPC rules (and the exact join).
+        call(
+          'HC-4',
+          'GRPC-WEB',
+          '{apiUrl}/invoicing.v1.InvoiceService/GetInvoice',
+        ),
+        call('HC-5', 'grpc', 'invoicing.v1.InvoiceService/GetInvoice'),
       ],
     );
-    expect(validate('inventory', web)).toEqual([
+    const problems = validate('inventory', web);
+    expect(problems).toContain(
       '/http_calls/1/url_pattern: must match pattern "^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*/[A-Za-z_][A-Za-z0-9_]*$"',
-      '/http_calls/1: must match "then" schema',
-    ]);
+    );
+    expect(
+      [...new Set(problems.map((p) => p.split(/[:/]/)[2]))].sort(),
+    ).toEqual(['1', '3', '4']);
     // The schema and the join use one definition of a full name.
     const patterns = [
       inventorySchema.properties.http_calls.items.then.properties.url_pattern

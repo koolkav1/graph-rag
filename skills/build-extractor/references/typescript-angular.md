@@ -10,8 +10,7 @@ Read the shared contract in [README.md](README.md) first, especially
 - `detected`: `angular` major version (from the `@angular/core` range in
   `package.json`, or the lock file when present), `standalone` (bootstrap via
   `bootstrapApplication`) or `ngmodule`, `base_urls` per environment file,
-  `base_url_interceptor` when an interceptor rewrites `req.url`,
-  `grpc_transports` when generated gRPC clients are used.
+  `base_url_interceptor` when an interceptor rewrites `req.url`.
 
 ## 2. Parser and runtime
 
@@ -94,7 +93,7 @@ HTTP call sites:
 - Generated clients (OpenAPI generator output under a folder such as
   `api/` or `generated/`): process them like any wrapper. The `basePath`
   property becomes `{basePath}`.
-- gRPC clients (README, "gRPC"): a client is usually provided once,
+- gRPC clients ([grpc.md](grpc.md)): a client is usually provided once,
   `{ provide: INVOICE_CLIENT, useFactory: () => createClient(InvoiceService, inject(TRANSPORT)) }`
   or a service field `new InvoiceServiceClient(environment.grpcUrl)`, and
   wrapped by a repo service (`InvoiceApiService.getInvoice` calling

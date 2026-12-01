@@ -98,7 +98,7 @@ HTTP call sites:
 - Remote function calls from components: verb `ACTION`, same `_action/...`
   route as the endpoint.
 - Base URLs: `PUBLIC_API_URL` from `$env/static/public` gives `{PUBLIC_API_URL}`.
-- gRPC clients (README, "gRPC"): `createClient(InvoiceService, transport)`
+- gRPC clients ([grpc.md](grpc.md)): `createClient(InvoiceService, transport)`
   in a `$lib` module, called from `load` or components. Calls from
   `+page.server.ts` to a gRPC backend are calls too. The transport module is
   configuration.

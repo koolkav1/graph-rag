@@ -21,6 +21,7 @@ extracts (D5.1 in the kit's decisions).
 | [go-web.md](go-web.md)                         | Go: net/http, chi, gin, echo                                                                  |
 | [sql-tsql.md](sql-tsql.md)                     | SQL Server scripts and database projects                                                      |
 | [sql-postgres.md](sql-postgres.md)             | PostgreSQL scripts and migrations: functions, triggers, views                                 |
+| [grpc.md](grpc.md)                             | gRPC services and generated clients, with any profile above                                   |
 | [scip.md](scip.md)                             | SCIP indexers as the symbol and call-graph layer under any profile above                      |
 
 ## How the build-extractor step uses them
@@ -102,68 +103,9 @@ stable name:
 Frontends use the same verb and route form for hub invocations and server
 actions so the join can match them.
 
-**gRPC** (backend profiles say where their stack declares services;
-frontend profiles say where calls hide).
-
-- Route: the method's full name from the `.proto`,
-  `<package.Service>/<Method>` (`invoicing.v1.InvoiceService/GetInvoice`),
-  case kept, no leading slash. The `package` statement names it;
-  `csharp_namespace`, `java_package` and `go_package` only name generated
-  code. A file without `package` gives `<Service>/<Method>`. Read `.proto`
-  files with a compiler (`protoc --descriptor_set_out=<file>`
-  with `--include_imports --include_source_info`, or `buf build -o <file>`),
-  never with regexes.
-- `params` is `[]`. `request_type` and `response_type` are the input and
-  output message full names (`invoicing.v1.GetInvoiceRequest`); a streaming
-  method names its message and is listed in `detected.grpc_streaming`.
-- `types`: one entry per message, named by full name, with `file` the
-  `.proto` and `lines` from its source info. Shapes follow the protobuf JSON
-  mapping: field names are each field's `json_name` (lowerCamelCase); 64-bit
-  integers are `{ "type": "string", "format": "int64" }` (`uint64` for
-  unsigned); `int32` and friends `integer`; `float`/`double` `number`;
-  `bytes` `string` with `format: byte`; enums `string` with `enum` of the
-  value names; `repeated` an array; `map<K, V>` an object with
-  `additionalProperties`; `google.protobuf.Timestamp` `string` with
-  `format: date-time`; `Duration` and `FieldMask` `string`; wrappers
-  (`StringValue`...) the wrapped type plus `"null"`; `Empty` and `Struct` an
-  object; `Any` and `Value` `{ "unresolved": "<reason>" }`. `required`
-  means present once decoded (a decoder fills the zero values JSON omits):
-  plain scalars, enums, `repeated` and `map` are required; `optional`
-  fields, message fields and `oneof` members are not (the `oneof` name goes
-  in each member's `description`).
-- Frontend calls through a generated client: verb `GRPC`, `url_pattern` the
-  same full name with no base URL. `resolved: true` only when the full name
-  was read from the generated code in the table; with the service unknown,
-  write `{service}/<Method as written>` and `resolved: false`. Calls through
-  other clients in the same app (a REST sign-in) stay HTTP calls.
-
-  | Generator (version checked)                  | Where the full name is                                                                        |
-  | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-  | `protoc-gen-grpc-web` 2.1.1                  | The literal `'/invoicing.v1.InvoiceService/GetInvoice'` in each client method                 |
-  | `@bufbuild/protoc-gen-es` 2.17.0             | `@generated from rpc invoicing.v1.InvoiceService.GetInvoice` above each `GenService` key      |
-  | `@connectrpc/protoc-gen-connect-es` 1.7.0    | `typeName: "invoicing.v1.InvoiceService"` plus the method's `name: "GetInvoice"`              |
-  | `@protobuf-ts/plugin` 2.11.1                 | `new ServiceType("invoicing.v1.InvoiceService", [{ name: "GetInvoice" }])`, by `methods[<i>]` |
-  | `@connectrpc/protoc-gen-connect-query` 2.3.1 | `export const getInvoice = InvoiceService.method.getInvoice` (the protoc-gen-es service)      |
-
-  protoc-gen-es 2 is Connect-ES 2's generator. When its comments are
-  stripped, decode the `fileDesc("<base64>")` string with
-  `fromBinary(FileDescriptorProtoSchema, base64Decode(s))` from
-  `@bufbuild/protobuf` 2.17.0; `serviceDesc(file, n)` is service `n`, its
-  methods in the order of the generated keys.
-
-- What is a call: a method called on a client built from a generated
-  service (`createClient(InvoiceService, transport)`,
-  `new InvoiceServiceClient(...)`), or a Connect-Query hook given a
-  generated method (`useQuery(getInvoice, input)`). Follow the client
-  through fields, injection and context to the expression that builds it.
-  A repo service wrapping the client is a wrapper: the method holding the
-  call is `service_symbol`; a wrapper taking the method as an argument gives
-  one call per call site.
-- What is configuration: transports (`createConnectTransport`,
-  `createGrpcWebTransport`, `GrpcWebFetchTransport`, a grpc-web client's
-  `hostname`) and interceptors. They produce no calls; record base URLs in
-  `detected.base_urls` and the transports in `detected.grpc_transports`.
-- A hand-written `fetch` POST to a gRPC path stays an HTTP call as written.
+**gRPC.** A repo that serves gRPC or calls it through generated clients
+also follows [grpc.md](grpc.md): names from the `.proto`, shapes from its
+messages, and where generated clients keep the names.
 
 **entry_class rules file.** A person maintains
 `tools/extract-<repo-id>/entry-rules.json` in the capabilities repo (the
@@ -260,8 +202,9 @@ exactly as before.
 target frameworks, load mode, counts of skipped files and why. **reason_if_empty**
 is a sentence naming what was searched when every array is empty, else `null`.
 
-**Frontend URLs** (Angular, React, Vue, Svelte profiles). Calls through
-generated gRPC clients follow "gRPC" above instead.
+**Frontend URLs** (Angular, React, Vue, Svelte profiles). For calls
+through generated gRPC clients, `url_pattern` and `resolved` follow
+[grpc.md](grpc.md); everything else here applies.
 
 - `http_calls[].id` is `HC-<n>`, numbered from 1 after sorting by file then line.
 - `url_pattern`: no query string. Path parameters as `{name}`, named after the

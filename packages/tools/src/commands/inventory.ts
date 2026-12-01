@@ -306,6 +306,7 @@ export function joinInventories(
     http_call_id: string,
     hits: { id: string }[],
     match: 'exact' | 'pattern',
+    reason: 'no_endpoint' | 'grpc_name_case' = 'no_endpoint',
   ) => {
     if (hits.length === 1)
       join.links.push({ endpoint_id: hits[0].id, repo, http_call_id, match });
@@ -315,12 +316,7 @@ export function joinInventories(
         http_call_id,
         candidates: hits.map((h) => h.id).sort(),
       });
-    else
-      join.frontend_unmatched.push({
-        repo,
-        http_call_id,
-        reason: 'no_endpoint',
-      });
+    else join.frontend_unmatched.push({ repo, http_call_id, reason });
   };
 
   for (const inv of inventories) {
@@ -340,12 +336,21 @@ export function joinInventories(
         // A gRPC method links only to a GRPC endpoint of the same full name:
         // case-sensitive and whole, never by a base-URL suffix, a parameter
         // or a handler for ANY verb, so a wrong name links to nothing.
+        const grpc = endpoints.filter((e) => e.verb === 'GRPC');
         hits = GRPC_ROUTE.test(call.url_pattern)
-          ? endpoints.filter(
-              (e) => e.verb === 'GRPC' && e.route === call.url_pattern,
-            )
+          ? grpc.filter((e) => e.route === call.url_pattern)
           : [];
-        record(inv.repo, call.id, hits, match);
+        // A name that differs only in case is still no match, but it is the
+        // likeliest extractor bug (a JS key such as getInvoice), so say so.
+        const lower = call.url_pattern.toLowerCase();
+        const caseOnly = grpc.some((e) => e.route.toLowerCase() === lower);
+        record(
+          inv.repo,
+          call.id,
+          hits,
+          match,
+          caseOnly ? 'grpc_name_case' : 'no_endpoint',
+        );
         continue;
       }
       const segs = normaliseRoute(call.url_pattern);

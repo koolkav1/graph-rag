@@ -175,7 +175,7 @@ export interface Join {
   frontend_unmatched: {
     repo: string;
     http_call_id: string;
-    reason: 'unresolved_url' | 'no_endpoint';
+    reason: 'unresolved_url' | 'no_endpoint' | 'grpc_name_case';
   }[];
   backend_unmatched: string[];
   join_rate: number;

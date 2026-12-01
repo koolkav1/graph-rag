@@ -1326,25 +1326,37 @@ a model use recorded outputs, so the gates are tested without model calls.
   - **gRPC calls are first-class** (D14). A call through a generated client
     is an `http_calls` entry with verb `GRPC` and `url_pattern`
     `<package.Service>/<Method>`, `resolved: true` only when the name was
-    read from the generated code. The generators' output was generated and
-    read on 2026-12-01: `protoc-gen-grpc-web` 2.1.1 (the literal path),
-    `@bufbuild/protoc-gen-es` 2.17.0 (`@generated from rpc` comments and
-    the embedded descriptor), `@connectrpc/protoc-gen-connect-es` 1.7.0
-    (`typeName` and `name`), `@protobuf-ts/plugin` 2.11.1 (`ServiceType`)
-    and `@connectrpc/protoc-gen-connect-query` 2.3.1. On the backend side,
-    the generator sources of grpc (C#, 1.86.0, `__ServiceName` is the
-    `.proto` full name whatever `csharp_namespace` says), grpc-go 1.85.0,
-    connect-go 2.0.2 and grpc-java 1.86.0, and NestJS 12.6.3's
-    `@GrpcMethod` defaults. The profiles cite these versions.
+    read from the generated code; with the service unknown it is
+    `{service}/<method as written>`, unresolved. The shared rules are in
+    the `build-extractor` skill's `references/grpc.md`, read only for repos
+    with `.proto` files or gRPC packages, and the profiles point to it.
+    Generator output was produced and read on 2026-12-01:
+    `protoc-gen-grpc-web` 2.1.1 (the grpc-web GitHub release; npm's
+    package of that name stops at 1.5.0), `@bufbuild/protoc-gen-es`
+    2.17.0, `@connectrpc/protoc-gen-connect-es` 1.7.0,
+    `@protobuf-ts/plugin` 2.11.1 and `@connectrpc/protoc-gen-connect-query`
+    2.3.1. Backend: the grpc C# generator source at 1.86.0 (the one
+    Grpc.Tools 2.86.0 ships; `__ServiceName` is the `.proto` full name
+    whatever `csharp_namespace` says), with `Google.Protobuf` 3.36.2 to
+    read descriptor sets; grpc-go 1.85.0, connect-go 2.0.2, grpc-java
+    1.86.0 and NestJS 12.6.3's `@GrpcMethod` defaults. The profiles cite
+    these versions.
   - **GRPC shapes.** `params` is `[]`; `request_type` and `response_type`
     are message full names, and `types` follow the protobuf JSON mapping,
     `required` meaning present once decoded. The schema enforces the route
-    form on GRPC endpoints and resolved GRPC calls, and `params: []`.
+    form on GRPC endpoints and resolved GRPC calls, rejects any `params`
+    entry on a GRPC endpoint, and accepts a verb mentioning gRPC only as
+    exactly `GRPC`. New `detected` facts: `grpc_streaming`,
+    `grpc_transports`, `grpc_generated` and, for C#, `grpc_unimplemented`.
+    A method that ASP.NET Core JSON transcoding also serves over HTTP gets
+    one HTTP endpoint per rule beside its `GRPC` endpoint.
   - **The join matches gRPC names whole** (departs from build step 2's
     rules for this verb): case-sensitive, no base-URL suffix match, no
     parameters, no fallback to `ANY` handlers. A wrong or partly guessed
-    name links to nothing. A hand-written `fetch` POST to a gRPC path stays
-    an HTTP call as written and does not link (it shows as unmatched).
+    name links to nothing; one that differs from an endpoint only in case
+    is reported as `grpc_name_case` in `frontend_unmatched`. A hand-written
+    `fetch` POST to a gRPC path stays an HTTP call as written and does not
+    link.
   - **Traffic.** A `GRPC` endpoint fits a log entry
     `POST /<package.Service>/<Method>` (also `GET`, which Connect uses for
     side-effect-free methods, query string dropped, and `GRPC`), by the
@@ -1356,15 +1368,19 @@ a model use recorded outputs, so the gates are tested without model calls.
     Google's API Improvement Proposals AIP-131 to AIP-135 name the standard
     methods `Get<Resource>`, `List<Resources>`, `Create<Resource>`,
     `Update<Resource>` and `Delete<Resource>`, the naming Google's
-    published APIs use and its `api-linter` checks. So those five prefixes (followed by an upper-case
-    letter) map to read, list, create, update and delete of
-    `<package.Service>/<Resource>`; a List's plural pairs with a resource of
-    the same service only when it is that resource's regular English
-    plural. Custom methods (`IssueCreditNote`, `BatchGetInvoices`) map to
-    nothing, as an HTTP action word does. Accepted cost: a service that
-    reads with a non-standard name (`FetchInvoice`) gets an asymmetry
-    signal it should not; signals are inputs a person and the gap-analyst
-    role read, never decisions.
+    published APIs use and its `api-linter` checks. So those five prefixes
+    (followed by an upper-case letter) map to read, list, create, update
+    and delete of `<package.Service>/<Resource>`. A List's plural pairs
+    with the one resource of the same service it is the English plural of
+    (regular forms, `-ves`, `-zes` and a few irregulars such as `People`).
+    A resource counts only when two standard methods name it, so a lone
+    `CreateSession` or `CreateUploadUrl` raises nothing. Custom methods
+    (`IssueCreditNote`, `BatchGetInvoices`) map to nothing, as an HTTP
+    action word does. Accepted costs: a service that reads with a
+    non-standard name (`FetchInvoice`), or lists with a plural the pairing
+    misses, gets an asymmetry signal claiming a missing read or list.
+    Signals are inputs a person and the gap-analyst role read, never
+    decisions.
 - 2026-12-01, review of build step 5f, first pull request (three Fable 5.2
   reviewers):
   - **`--frameworks` replaces the recorded sets.** Preflight's Phase 6 hint
@@ -1383,3 +1399,37 @@ a model use recorded outputs, so the gates are tested without model calls.
     not "dropped"; preflight takes its framework list from its skill map;
     the unused `optionsFromRecord` is removed; preflight's skill gained
     the `framework skills` row.
+- 2026-12-01, review of build step 5f, second pull request (three Fable
+  5.2 reviewers: correctness, evidence and the join, hygiene and docs):
+  - **Verb spellings.** `GRPC-WEB` or `grpc ` skipped every GRPC rule and
+    took the HTTP join (lower-cased, by suffix). The schema now accepts a
+    verb mentioning gRPC only as exactly `GRPC`.
+  - **Case-only mismatches are visible.** A call named by a JavaScript key
+    (`invoicing.v1.InvoiceService/getInvoice`) still links nothing, but is
+    reported as `grpc_name_case` instead of `no_endpoint`.
+  - **Gap signals over-fired.** A lone `Create<X>` (`CreateSession`,
+    `CreateOrUpdateInvoice`) made a resource that "nothing reads back",
+    and `Shelves`, `Quizzes` and `People` stayed unpaired. A resource now
+    needs two standard methods, and the pairing covers those plurals; the
+    remaining cost is recorded above.
+  - **Missing evidence paths.** Generated clients absent from the checkout
+    are regenerated outside it with the repo's pinned generator, or the
+    calls are unresolved with `detected.grpc_generated` saying why.
+    Connect-ES 1's `createPromiseClient` and `createCallbackClient`, and
+    grpc-web's `PromiseClient`, are listed as client builders. grpc-web's
+    `commonjs+dts` output keeps the path in the `.js`, not the `.d.ts`.
+  - **Profile errors.** Connect-Go 2 registers with
+    `Register<Service>Handler` (v1: `New<Service>Handler`). Java maps each
+    override to its rpc through grpc-java's method naming, not by
+    capitalising the Java name. Transcoded C# endpoints take the `~2`
+    symbol suffix, so no two endpoints share a symbol. Node follows
+    `addService` and `router.service` to their `.proto`. Go, Java and Node
+    gained a gRPC fixture row and checklist line.
+  - **Docs.** The gRPC contract moved from the always-read README to
+    `references/grpc.md`, reached from the README, `SKILL.md` and each
+    profile; its JSON-mapping list became a table. `protoc-gen-grpc-web`
+    2.1.1 is named as the GitHub release. `frontend-explorer` and
+    `capability-taxonomy` say "calls (HTTP and gRPC)".
+  - **Tests.** The mixed gRPC and REST join test already passed before
+    this pull request (exact gRPC names linked); the exactness, traffic
+    and gap-signal tests are the ones that fail without the fix.

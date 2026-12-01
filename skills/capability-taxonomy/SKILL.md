@@ -20,7 +20,7 @@ request, and everything later hangs off it.
 
 - each backend `<repo>.json`: per endpoint id, verb, route, action symbol,
   entry class
-- each frontend `<repo>.json`: routes, components, HTTP calls
+- each frontend `<repo>.json`: routes, components, calls (HTTP and gRPC)
 - `join.json`: which calls reach which endpoint
 
 ## Steps

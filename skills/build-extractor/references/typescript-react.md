@@ -105,12 +105,12 @@ HTTP call sites:
   generated function holds the literal path; process it as a wrapper.
 - Server actions called from client components: emit an `http_calls` entry
   with verb `ACTION` and the same `_action/...` route, so the join can match.
-- gRPC clients (README, "gRPC"): `createClient(InvoiceService, transport)`
+- gRPC clients ([grpc.md](grpc.md)): `createClient(InvoiceService, transport)`
   in a module or a hook, and Connect-Query hooks whose first argument names
   the generated method (`useQuery(getInvoice, { id })`,
   `useMutation(createInvoice)`). `TransportProvider` and the transport factory are
   configuration. In Next.js, server components and route handlers calling a
-  gRPC backend are calls too; their `callers` follow the same rules.
+  gRPC backend are calls too.
 - Server components that `fetch` their own route handlers: normal calls.
 
 URL rules: README. React specifics: `import.meta.env.VITE_*` and

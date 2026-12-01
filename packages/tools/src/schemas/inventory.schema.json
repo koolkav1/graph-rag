@@ -46,7 +46,18 @@
           },
           "verb": {
             "type": "string",
-            "description": "HTTP verb in upper case, or the entry kind for non-HTTP entry points (JOB, MESSAGE, HUB, GRPC, ACTION). A gRPC method is GRPC whatever its transport."
+            "description": "HTTP verb in upper case, or the entry kind for non-HTTP entry points (JOB, MESSAGE, HUB, GRPC, ACTION). A gRPC method is GRPC whatever its transport. A verb mentioning gRPC is exactly GRPC.",
+            "anyOf": [
+              {
+                "const": "GRPC"
+              },
+              {
+                "type": "string",
+                "not": {
+                  "pattern": "[Gg][Rr][Pp][Cc]"
+                }
+              }
+            ]
           },
           "route": {
             "type": "string",
@@ -181,8 +192,7 @@
         "if": {
           "properties": {
             "verb": {
-              "type": "string",
-              "pattern": "^[Gg][Rr][Pp][Cc]$"
+              "const": "GRPC"
             }
           },
           "required": ["verb"]
@@ -327,7 +337,18 @@
           "verb": {
             "type": "string",
             "minLength": 1,
-            "description": "HTTP verb in upper case; GRPC for a call through a generated gRPC client (gRPC-Web, Connect, protobuf-ts); ACTION or HUB for server actions and hub invocations."
+            "description": "HTTP verb in upper case; GRPC for a call through a generated gRPC client (gRPC-Web, Connect, protobuf-ts); ACTION or HUB for server actions and hub invocations. A verb mentioning gRPC is exactly GRPC.",
+            "anyOf": [
+              {
+                "const": "GRPC"
+              },
+              {
+                "type": "string",
+                "not": {
+                  "pattern": "[Gg][Rr][Pp][Cc]"
+                }
+              }
+            ]
           },
           "url_pattern": {
             "type": "string",
@@ -380,8 +401,7 @@
         "if": {
           "properties": {
             "verb": {
-              "type": "string",
-              "pattern": "^[Gg][Rr][Pp][Cc]$"
+              "const": "GRPC"
             },
             "resolved": {
               "const": true

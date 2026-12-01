@@ -24,9 +24,9 @@ every snippet you record from git.
 ## Steps, for each endpoint id
 
 1. Get the endpoint's verb and route from the backend inventory.
-2. In `snapshots/SNAPSHOT/inventory/join.json`, take the HTTP calls linked to
-   this endpoint (`links`), and check `ambiguous` and `frontend_unmatched` for
-   calls that might also reach it. Then search the frontend repos for the
+2. In `snapshots/SNAPSHOT/inventory/join.json`, take the calls (HTTP and
+   gRPC) linked to this endpoint (`links`), and check `ambiguous` and
+   `frontend_unmatched` for calls that might also reach it. Then search the frontend repos for the
    route's distinctive segments to catch calls the join missed.
 3. From each call, go upward: the service method, the components that call it,
    and the routes that show those components (path, guards, lazy loading).
