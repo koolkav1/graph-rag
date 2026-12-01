@@ -350,7 +350,7 @@ describe('redesign-web', () => {
     tree.write(
       `${APP}/eslint.config.mjs`,
       text(tree, `${APP}/eslint.config.mjs`).replace(
-        "'better-tailwindcss/no-unknown-classes': 'error',",
+        "'better-tailwindcss/no-unknown-classes': ['error', {}],",
         "'better-tailwindcss/no-unknown-classes': 'off',",
       ),
     );

@@ -339,8 +339,88 @@ function angularRulesProbe(repo: string) {
       ['no-restricted-globals'],
     ],
     'src/app/probe/network-property.ts': [
-      "export const load = () => window.fetch('/api/invoices');\n",
-      ['no-restricted-properties'],
+      "export const load = () => (window as Window).fetch('/api/invoices');\n",
+      ['no-restricted-syntax'],
+    ],
+    // Found by the review of 5f: each passed lint before.
+    'src/app/probe/long.ts': [
+      Array.from({ length: 201 }, (_, i) => `export const v${i} = ${i};`).join(
+        '\n',
+      ),
+      ['max-lines'],
+    ],
+    'src/app/probe/stub.ts': [
+      "import { InvoiceService } from './invoice_pb';\n\nexport const service = InvoiceService;\n",
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/probe/deep-api.ts': [
+      "import { listInvoices } from '../api/invoices-api';\n\nexport const load = listInvoices;\n",
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/probe/web-socket.ts': [
+      "import { webSocket } from 'rxjs/webSocket';\n\nexport const socket = webSocket;\n",
+      ['@typescript-eslint/no-restricted-imports'],
+    ],
+    'src/app/probe/shadowed.ts': [
+      "declare const fetch: (url: string) => Promise<unknown>;\n\nexport const load = () => fetch('/api/invoices');\n",
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/required.ts': [
+      "declare function require(id: string): unknown;\n\nexport const ajax = () => require('rxjs/ajax');\n",
+      ['no-restricted-syntax', 'no-restricted-syntax'],
+    ],
+    'src/app/probe/ts-comment.ts': [
+      '// @ts-expect-error: untyped\nexport const parse = (value) => value;\n',
+      ['@typescript-eslint/ban-ts-comment'],
+    ],
+    'src/app/probe/queries.ts': [
+      component('queries', "template: '<p>f</p>', queries: {}"),
+      ['@angular-eslint/no-queries-metadata-property'],
+    ],
+    'src/app/probe/host-class.ts': [
+      component(
+        'host-class',
+        "template: '<p>g</p>', host: { class: 'p-[13px]' }",
+      ),
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/component-styles.ts': [
+      component(
+        'component-styles',
+        "template: '<p>h</p>', styles: 'p { color: red; }'",
+      ),
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/svg-template.ts': [
+      component('svg-template', "templateUrl: './svg-template.svg'"),
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/inline-style.html': [
+      '<p style="color: red">i</p>\n',
+      ['@angular-eslint/template/no-inline-styles'],
+    ],
+    // A comment in a template cannot switch a rule off either.
+    'src/app/probe/disabled.html': [
+      '<!-- eslint-disable -->\n<p *ngIf="open">j</p>\n',
+      ['@angular-eslint/template/prefer-control-flow'],
+    ],
+    'src/app/probe/module.mts': [
+      'export const value = 1;\n',
+      ['no-restricted-syntax'],
+    ],
+    // The API client hands out no transport and holds no screen.
+    'src/app/api/index.ts': [
+      "export { HttpClient } from '@angular/common/http';\n",
+      ['no-restricted-syntax'],
+    ],
+    'src/app/api/screen.ts': [
+      component('api-screen', "template: '<p>k</p>'"),
+      ['no-restricted-syntax'],
+    ],
+    // Code generated for a transport is not linted.
+    'src/app/api/generated/invoice_pb.ts': [
+      '/* eslint-disable */\nexport const raw: any = 1;\n',
+      [],
     ],
     'src/app/probe/dynamic-import.ts': [
       "export const load = () => import('axios');\n",
@@ -359,6 +439,20 @@ function angularRulesProbe(repo: string) {
     mkdirSync(join(app, rel, '..'), { recursive: true });
     writeFileSync(join(app, rel), text);
   }
+  // A team entry before the kit's block that turns every probed rule off,
+  // or loosens its options: the kit's block still decides.
+  const lintConfigPath = join(app, 'eslint.config.mjs');
+  const lintConfig = readFileSync(lintConfigPath, 'utf8');
+  const probed = [
+    ...new Set(Object.values(probes).flatMap(([, rules]) => rules)),
+  ];
+  const team = `  { files: ['**/*.ts', '**/*.html'], rules: { ${probed.map((id) => `'${id}': 'off'`).join(', ')} } },
+  { files: ['**/*.ts'], rules: { '@typescript-eslint/no-explicit-any': ['error', { ignoreRestArgs: true }], '@angular-eslint/prefer-signals': ['error', { preferInputSignals: false }] } },
+`;
+  const marker = '  // graph-rag kit: token-only Tailwind';
+  expect(lintConfig).toContain(marker);
+  writeFileSync(lintConfigPath, lintConfig.replace(marker, team + marker));
+  expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
   const lint = run(repo, 'npx nx run redesign-web:lint --skip-nx-cache');
   expect(lint.code, lint.out).toBe(1);
   const found = lintErrors(lint.out, app);
@@ -368,6 +462,49 @@ function angularRulesProbe(repo: string) {
   for (const rel of ['src/app/invoices', 'src/app/api', 'src/app/probe'])
     rmSync(join(app, rel), { recursive: true, force: true });
   writeFileSync(configPath, config);
+
+  // ci reads the lint settings in effect, not only the text (review of 5f).
+  const drifts: [string, () => void, string][] = [
+    [
+      'an ignores entry',
+      () =>
+        writeFileSync(
+          lintConfigPath,
+          lintConfig.replace(
+            marker,
+            `  { ignores: ['src/app/**'] },\n${marker}`,
+          ),
+        ),
+      'lint ignores apps/redesign-web/src/app/screen/screen.ts',
+    ],
+    [
+      'an entry pushed after the array',
+      () =>
+        writeFileSync(
+          lintConfigPath,
+          lintConfig.replace(
+            /export default (\w+);/,
+            "$1.push({ rules: { 'no-restricted-globals': 'off' } });\nexport default $1;",
+          ),
+        ),
+      'no-restricted-globals differ from the kit',
+    ],
+    [
+      'another config file',
+      () =>
+        writeFileSync(join(app, 'eslint.config.js'), 'export default [];\n'),
+      'ESLint reads apps/redesign-web/eslint.config.js',
+    ],
+  ];
+  for (const [what, drift, problem] of drifts) {
+    drift();
+    const ci = run(repo, 'npx --no kit-tools ci');
+    expect(ci.code, what).toBe(1);
+    expect(ci.out, what).toContain(problem);
+    writeFileSync(lintConfigPath, lintConfig);
+    rmSync(join(app, 'eslint.config.js'), { force: true });
+  }
+  expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
 }
 
 describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
@@ -506,7 +643,7 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     writeFileSync(
       lintConfig,
       readFileSync(lintConfig, 'utf8').replace(
-        "'better-tailwindcss/no-unknown-classes': 'error'",
+        "'better-tailwindcss/no-unknown-classes': ['error', {}]",
         "'better-tailwindcss/no-unknown-classes': 'off'",
       ),
     );

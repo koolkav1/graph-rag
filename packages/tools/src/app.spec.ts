@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { format } from 'prettier';
 import { main } from './cli.js';
 import { hashFiles } from './lib/graph-inputs.js';
 import { toJson } from './lib/io.js';
@@ -495,7 +496,7 @@ describe('the redesign app', () => {
     write(
       `${w.APP}/eslint.config.mjs`,
       read(`${w.APP}/eslint.config.mjs`).replace(
-        "'better-tailwindcss/no-unknown-classes': 'error',\n",
+        "'better-tailwindcss/no-unknown-classes': ['error', {}],\n",
         '',
       ),
     );
@@ -628,7 +629,7 @@ describe('the redesign app', () => {
     }
   });
 
-  it("holds D31's Angular rules and the API client seam, and fails an edited block (5f)", () => {
+  it("holds D31's Angular rules and the API client seam, and fails an edited block (5f)", async () => {
     const appConfig = (
       JSON.parse(
         readFileSync(
@@ -651,10 +652,17 @@ describe('the redesign app', () => {
     const config = w.withLintBlock(appConfig, 'angular', 'ngrx-signalstore');
     expect(lintProblems(config)).toEqual([]);
     expect(w.withLintBlock(config, 'angular', 'ngrx-signalstore')).toBe(config);
-    // A formatter changes quotes and indentation, not the regexes.
-    expect(
-      lintProblems(config.replaceAll("'", '"').replace(/\n {2}/g, '\n    ')),
-    ).toEqual([]);
+    // A formatter changes quotes and layout, not what the strings hold.
+    for (const singleQuote of [true, false])
+      expect(
+        lintProblems(
+          await format(config, {
+            parser: 'babel',
+            singleQuote,
+            printWidth: 60,
+          }),
+        ),
+      ).toEqual([]);
 
     // Every rule the skill marks "lint:" is configured as an error.
     const skill = readFileSync(
@@ -679,6 +687,10 @@ describe('the redesign app', () => {
         "'@angular-eslint/prefer-standalone': 'error',",
         "'@angular-eslint/prefer-standalone': 'off',",
       ],
+      ['allowExplicitOnPush: true', 'allowExplicitOnPush: false'],
+      // A space inside a string: the glob then matches nothing (review of 5f).
+      ["files: ['**/*.ts'],\n    rules", "files: ['**/*.ts '],\n    rules"],
+      ["'@angular-eslint/no-queries-metadata-property': 'error',", ''],
       ['max: 200', 'max: 400'],
       ["files: ['src/app/api/**/*.ts'", "files: ['src/app/**/*.ts'"],
       ['|axios|ky|ofetch', ''],
@@ -708,6 +720,23 @@ describe('the redesign app', () => {
     const none = w.withLintBlock(appConfig, 'angular', 'none');
     expect(lintProblems(none, 'none')).toEqual([]);
     expect(none).toContain('REDESIGN_STATE is none (D32)');
+    // A lint target written by hand could lint less than the app.
+    expect(
+      w
+        .wiringProblems({
+          framework: 'angular',
+          state: 'ngrx-signalstore',
+          read: (rel) =>
+            rel.endsWith('project.json')
+              ? JSON.stringify({
+                  targets: {
+                    lint: { command: 'eslint src/main.ts' },
+                  },
+                })
+              : null,
+        })
+        .join('\n'),
+    ).toContain('the lint target is set by hand');
     // Other frameworks keep the Tailwind block only.
     expect(w.lintBlock('react')).not.toContain('no-restricted-imports');
   });

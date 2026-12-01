@@ -1,6 +1,6 @@
 ---
 name: ngrx-signalstore
-description: How to write NgRx SignalStore stores (@ngrx/signals) - signalStore, withState, withComputed, withMethods, patchState, rxMethod, withEntities, withHooks, where to provide a store, and how to test one. Use when writing, converting or reviewing a store in an Angular app that uses @ngrx/signals.
+description: NgRx SignalStore (@ngrx/signals) - building a store, rxMethod for streams, withEntities for collections, providing and testing a store. Use when writing, converting or reviewing a store in an Angular app that depends on @ngrx/signals.
 ---
 
 # NgRx SignalStore
@@ -9,9 +9,9 @@ Written for `@ngrx/signals` 22.0.1. When the app's `package.json` names
 another major version, check each function used here against
 `node_modules/@ngrx/signals` before copying an example.
 
-In `apps/redesign-web`, `frontend-rules-angular` says where stores live
-and which rules lint enforces; read it first. Angular's signals,
-`computed()` and `inject()` are in `angular-developer`.
+Angular's own signals, `computed()` and `inject()` are in
+`angular-developer`. In `apps/redesign-web`, `frontend-rules-angular`
+also applies.
 
 ## A store
 
@@ -52,9 +52,9 @@ export const InvoiceListStore = signalStore(
         ? invoices()
         : invoices().filter((i) => i.status === status()),
     ),
-    overdueTotal: computed(() =>
+    openTotal: computed(() =>
       invoices()
-        .filter((i) => i.status === 'Overdue')
+        .filter((i) => i.status === 'Open')
         .reduce((sum, i) => sum + i.total, 0),
     ),
   })),
@@ -84,15 +84,14 @@ export const InvoiceListStore = signalStore(
 
 - `withState` holds plain, serialisable data; every key becomes a
   read-only signal (`store.invoices()`).
-- `withComputed` derives values; derive rather than store anything
-  computable.
-- `withMethods` is the only place state changes. `patchState(store, ...)`
-  takes partial objects and updater functions, applied in order. State is
+- `withComputed` derives values; derive anything computable rather than
+  storing it.
+- Change state only in `withMethods`. `patchState(store, ...)` takes
+  partial objects and updater functions, applied in order. State is
   protected: outside the store's own features, `patchState` does not
   compile.
-- The API client is injected in `withMethods` (or `withProps`) and called
-  there; its methods return Promises of the app's types. A store imports
-  from `../api`, never a transport.
+- Inject what the store calls as a default parameter of `withMethods` (or
+  in `withProps`): `(store, api = inject(InvoicesApi))`.
 - `withHooks({ onInit })` loads data when the store is created.
 - Members whose names start with `_` are private to the store.
 
@@ -104,7 +103,16 @@ or an observable, and runs the pipe for each value:
 
 ```ts
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { catchError, debounceTime, distinctUntilChanged, EMPTY, from, pipe, switchMap, tap } from 'rxjs';
+import {
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  EMPTY,
+  from,
+  pipe,
+  switchMap,
+  tap,
+} from 'rxjs';
 
 withMethods((store, api = inject(InvoicesApi)) => ({
   search: rxMethod<string>(
@@ -127,9 +135,11 @@ withMethods((store, api = inject(InvoicesApi)) => ({
 ```
 
 `switchMap` drops the answer to an older query; `catchError` inside it
-keeps the stream alive after a failure. Called with a signal
-(`store.search(this.query)`), it runs again whenever the signal changes
-and stops when the store is destroyed. For one call per event, an
+keeps the stream alive after a failure. Pass a signal in an injection
+context (a constructor or a field initializer:
+`constructor() { this.store.search(this.query); }`) and it runs again
+whenever the signal changes, until the caller is destroyed; elsewhere,
+pass `{ injector }` as the second argument. For one call per event, an
 `async` method is simpler.
 
 ## Collections: withEntities
@@ -139,11 +149,10 @@ For a list the screen edits item by item, keep it as entities:
 ```ts
 import {
   addEntity,
-  removeEntity,
   setAllEntities,
-  updateEntity,
   withEntities,
 } from '@ngrx/signals/entities';
+import { InvoicesApi, type CreditNote, type CreditNoteDraft } from '../api';
 
 export const CreditNotesStore = signalStore(
   withEntities<CreditNote>(),
@@ -158,40 +167,41 @@ export const CreditNotesStore = signalStore(
 );
 ```
 
-It adds `entities()` (an array), `entityMap()` and `ids()`. The entity
-needs an `id`; otherwise give `entityConfig({ entity: type<T>(),
-selectId: (t) => t.number })` to `withEntities` and to each updater.
-Beside other state, combine updaters in one call:
-`patchState(store, setAllEntities(list), { loading: false })`.
+It adds `entities()` (an array), `entityMap()` and `ids()`; `updateEntity`
+and `removeEntity` change one item. The entity needs an `id`; otherwise
+give `entityConfig({ entity: type<T>(), selectId: (t) => t.number })` to
+`withEntities` and to each updater. Beside other state, combine updaters
+in one call: `patchState(store, setAllEntities(list), { loading: false })`.
 
 ## Where a store is provided
 
-- A screen's store: no `providedIn`. The screen's routed component lists
-  it in `providers: [InvoiceListStore]` and injects it, so each visit
-  starts fresh and its children share one instance.
+- A screen's store: `signalStore(...)` with no config object. The screen's
+  routed component lists it in `providers: [InvoiceListStore]` and
+  injects it, so each visit starts fresh and its children share one
+  instance.
 - State several screens share (the signed-in user, currencies):
   `signalStore({ providedIn: 'root' }, ...)`.
 
 ## Testing a store
 
-Provide the store with a stand-in for the API client and drive it through
-its methods:
+Provide the store with a stand-in for what it injects and drive it
+through its methods:
 
 ```ts
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 
-it('loads invoices and totals the overdue ones', async () => {
+it('loads invoices and totals the open ones', async () => {
   const api = {
-    listInvoices: vi.fn().mockResolvedValue([overdue(120), paid(80)]),
+    listInvoices: vi.fn().mockResolvedValue([open(120), paid(80)]),
   };
   TestBed.configureTestingModule({
     providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
   });
   const store = TestBed.inject(InvoiceListStore);
   await store.load();
-  expect(store.overdueTotal()).toBe(120);
+  expect(store.openTotal()).toBe(120);
 
   patchState(unprotected(store), { status: 'Paid' });
   expect(store.shown()).toHaveLength(1);
@@ -206,7 +216,6 @@ it('loads invoices and totals the overdue ones', async () => {
 
 ## Done when
 
-- Each store holds its screen's data, changes it only in `withMethods`,
-  and reaches the backend only through the API client.
-- Each store has a spec covering its methods, its computed values, and
-  an API failure.
+- Each store changes state only in `withMethods`.
+- Each store has a spec covering every method, every computed value and
+  one failed call.

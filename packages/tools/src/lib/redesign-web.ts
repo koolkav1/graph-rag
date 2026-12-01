@@ -19,6 +19,11 @@ interface WiringModule {
     read(rel: string): string | null;
   }): string[];
   envModule(env: NodeJS.ProcessEnv): string;
+  effectiveLintProblems(o: {
+    framework: string;
+    state: string;
+    root: string;
+  }): Promise<string[]>;
 }
 
 export async function wiringModule(
@@ -69,7 +74,7 @@ export async function redesignWebDrift(
       `${REDESIGN_APP} exists but kit-install.json does not record its framework; a person runs npx nx g @graph-rag-kit/nx:redesign-web`,
     ];
   const w = await wiringModule(env);
-  return w.wiringProblems({
+  const problems = w.wiringProblems({
     framework: record.framework,
     state: record.state,
     read: (rel) =>
@@ -77,4 +82,14 @@ export async function redesignWebDrift(
         ? readFileSync(join(root, rel), 'utf8')
         : null,
   });
+  // The lint settings in effect, once the config reads as the kit wrote it.
+  if (!problems.some((p) => p.includes('eslint.config')))
+    problems.push(
+      ...(await w.effectiveLintProblems({
+        framework: record.framework,
+        state: record.state,
+        root,
+      })),
+    );
+  return problems;
 }

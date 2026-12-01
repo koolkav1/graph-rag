@@ -1,11 +1,18 @@
 // The redesign app's wiring (D30, D31, D33): Tailwind v4, the redesign theme,
-// the token-only lint rules, the pinned versions and the build-time settings
+// the lint block (token-only Tailwind; for Angular also D31's code rules and
+// the API client seam), the pinned versions and the build-time settings
 // target. One source for the plugin's redesign-web generator, which writes
 // it, and for kit-tools ci, which fails when it drifts. Everything else in
 // apps/redesign-web is the team's (and, later, the conversion role's).
 //
 // Plain Node, no dependencies: the generator loads it from the installed
 // kit, and kit-tools imports it at run time.
+
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const APP = 'apps/redesign-web';
 export const E2E = 'apps/redesign-web-e2e';
@@ -222,149 +229,291 @@ export const LINT_END = '// end of the graph-rag kit block';
 export const API_CLIENT = 'src/app/api';
 /** The app config that provides a transport (provideHttpClient, a gRPC transport); relative to the app. */
 export const APP_CONFIG = 'src/app/app.config.ts';
-/** D31's size limit per component: a component's class file and its template, each. */
+/** D31's size limit: every .ts file and every template, each. */
 export const MAX_LINES = 200;
 
 /**
  * Imports that reach the backend, as no-restricted-imports regexes over the
- * import path: HTTP clients, gRPC runtimes, and generated gRPC stubs by the
- * file names their generators write (protoc-gen-es 2.17.0 and grpc-web
- * 2.1.1 `_pb`, which covers `_grpc_web_pb`; connect-es 1.7.0 `_connect`;
- * connect-query 2.3.1 `_connectquery`; grpc-web `ServiceClientPb`;
- * protobuf-ts 2.11.1 `.client`), plus whatever the API client generates
- * into its `generated` folder (protobuf-ts messages have no suffix).
+ * import path. Packages are a person's change (agents add none), so the list
+ * holds what a new workspace has installed (Angular's HTTP client, rxjs's
+ * ajax, fetch and webSocket) and the common HTTP, GraphQL, realtime and gRPC
+ * clients. Generated gRPC stubs by the file names their generators write:
+ * protoc-gen-es 2.17.0 and grpc-web 2.1.1 `_pb` (which covers
+ * `_grpc_web_pb`), connect-es 1.7.0 `_connect`, connect-query 2.3.1
+ * `_connectquery`, grpc-web `ServiceClientPb`, protobuf-ts 2.11.1 `.client`,
+ * ts-protoc-gen `_pb_service`, ngx-grpc `.pb` and `.pbsc`.
  */
 const TRANSPORT_IMPORTS = [
   {
     regex:
-      '^(@angular/common/http|rxjs/ajax|rxjs/fetch|axios|ky|ofetch)(/.*)?$',
-    message: 'An HTTP client',
+      '^(.*/node_modules/)?(@angular/common/http|rxjs/(ajax|fetch|webSocket|internal)|axios|ky|ofetch|wretch|superagent|openapi-fetch|graphql-request|apollo-angular|@apollo/client|@microsoft/signalr|socket\\.io-client)(/.*)?$',
+    message: 'An HTTP or realtime client',
   },
   {
     regex:
-      '^(@connectrpc/[^/]+|@bufbuild/[^/]+|@protobuf-ts/[^/]+|grpc-web|google-protobuf)(/.*)?$',
+      '^(.*/node_modules/)?(@connectrpc/[^/]+|@bufbuild/[^/]+|@protobuf-ts/[^/]+|grpc-web|google-protobuf|@improbable-eng/grpc-web|nice-grpc-web|@ngx-grpc/[^/]+|protobufjs|@grpc/[^/]+)(/.*)?$',
     message: 'A gRPC transport',
   },
   {
     regex:
-      '(_pb|_connect|_connectquery|ServiceClientPb|\\.client)(\\.d)?(\\.[cm]?[jt]s)?$|(^|/)api/generated(/|$)',
+      '(_pb|_pb_service|_connect|_connectquery|ServiceClientPb|\\.client|\\.pbs?c?)(\\.d)?(\\.[cm]?[jt]s)?$',
     message: 'Generated gRPC code',
   },
 ];
+const TRANSPORT_REGEX = TRANSPORT_IMPORTS.map((t) => `(${t.regex})`).join('|');
 
 /** State libraries other than the chosen one (D32), as a no-restricted-imports regex. */
 function stateImports(state) {
+  const others =
+    '@ngxs/[^/]+|@datorama/akita|@ngneat/elf|@rx-angular/state|@tanstack/angular-(query|store)[^/]*|@reduxjs/[^/]+|redux|mobx|zustand|xstate|@state-adapt/[^/]+';
   return state === 'none'
     ? {
-        regex: '^(@ngrx/(?!operators(/|$))|@ngxs/|@datorama/akita|@ngneat/elf)',
+        regex: `^(@ngrx/(?!operators(/|$))[^/]+|${others})(/.*)?$`,
         message:
           'REDESIGN_STATE is none (D32): state lives in Angular signals and services.',
       }
     : {
-        regex:
-          '^(@ngrx/(?!signals(/|$)|operators(/|$))|@ngxs/|@datorama/akita|@ngneat/elf)',
+        regex: `^(@ngrx/(?!signals(/|$)|operators(/|$))[^/]+|${others})(/.*)?$`,
         message: 'State is NgRx SignalStore, @ngrx/signals (D32).',
       };
 }
 
 /** Globals that reach the network without an import. */
-const NETWORK_GLOBALS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'];
+const NETWORK_GLOBALS = [
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+  'WebTransport',
+];
+/** Their names as members (window.fetch, top.fetch, navigator.sendBeacon). */
+const NETWORK_MEMBERS = [...NETWORK_GLOBALS, 'sendBeacon'];
+
+/**
+ * A class holding an arbitrary Tailwind value (`p-[13px]`, `bg-(--x)`,
+ * `[color:red]`), in a string in code: lint's class rules read templates
+ * and class attributes, and an arbitrary value is the one kind of class that
+ * still makes CSS once the default palette is gone.
+ */
+const ARBITRARY_CLASS =
+  '(^|\\s)[!\\w:.-]*(-\\[[^\\]\\s]+\\]|-\\(--[^)\\s]+\\)|\\[[a-z-]+:[^\\]\\s]+\\])';
 
 const q = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+/** A regex for an esquery attribute selector, which ends a regex at the first slash. */
+const esq = (regex) => regex.replace(/\//g, '\\x2F');
+
+/** Code text for config data: single quotes, a trailing comma per entry. `{ raw }` is written as is. */
+function js(value, depth) {
+  const pad = '  '.repeat(depth);
+  const inner = '  '.repeat(depth + 1);
+  if (typeof value === 'string') return q(value);
+  if (typeof value !== 'object') return String(value);
+  if ('raw' in value) return value.raw;
+  if (Array.isArray(value)) {
+    if (!value.length) return '[]';
+    if (value.every((v) => typeof v !== 'object'))
+      return `[${value.map((v) => js(v, depth)).join(', ')}]`;
+    return `[\n${value.map((v) => `${inner}${js(v, depth + 1)},`).join('\n')}\n${pad}]`;
+  }
+  const keys = Object.keys(value);
+  if (!keys.length) return '{}';
+  const key = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : q(k));
+  return `{\n${keys.map((k) => `${inner}${key(k)}: ${js(value[k], depth + 1)},`).join('\n')}\n${pad}}`;
+}
 
 /** D31's Angular rules and the API client seam (D36), as config entries after the Tailwind one. */
 function angularLintEntries(state) {
   const seam = `use the API client in ${API_CLIENT} (D36)`;
+  const network = `Network access: ${seam}.`;
+  const names = (list) => `^(${list.join('|')})$`;
   const stateRule = stateImports(state);
-  const restricted = (patterns) => [
-    "      '@typescript-eslint/no-restricted-imports': [",
-    "        'error',",
-    '        {',
-    '          patterns: [',
-    ...patterns.map(
-      (p) => `            { regex: ${q(p.regex)}, message: ${q(p.message)} },`,
-    ),
-    '          ],',
-    '        },',
-    '      ],',
+  const size = [
+    'error',
+    { max: MAX_LINES, skipBlankLines: true, skipComments: true },
   ];
-  const sizeRule = `      'max-lines': ['error', { max: ${MAX_LINES}, skipBlankLines: true, skipComments: true }],`;
+  const arbitrary =
+    'Arbitrary values ([...] or (...)) are not allowed: use a theme token (D31).';
+  const ts = {
+    files: ['**/*.ts'],
+    rules: {
+      // No options before angular-eslint 22.8; its later option is stricter only.
+      '@angular-eslint/prefer-standalone': 'error',
+      '@angular-eslint/prefer-on-push-component-change-detection': [
+        'error',
+        { allowExplicitOnPush: true },
+      ],
+      '@angular-eslint/prefer-signals': [
+        'error',
+        {
+          preferReadonlySignalProperties: true,
+          preferInputSignals: true,
+          preferQuerySignals: true,
+          useTypeChecking: false,
+          additionalSignalCreationFunctions: [],
+        },
+      ],
+      '@angular-eslint/no-inputs-metadata-property': 'error',
+      '@angular-eslint/no-queries-metadata-property': 'error',
+      '@typescript-eslint/no-explicit-any': [
+        'error',
+        { fixToUnknown: false, ignoreRestArgs: false },
+      ],
+      '@typescript-eslint/ban-ts-comment': [
+        'error',
+        {
+          'ts-check': false,
+          'ts-expect-error': true,
+          'ts-ignore': true,
+          'ts-nocheck': true,
+        },
+      ],
+      'max-lines': size,
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@angular/common',
+              importNames: ['XhrFactory'],
+              message: `An HTTP client: ${seam}.`,
+            },
+          ],
+          patterns: [
+            ...TRANSPORT_IMPORTS.map((t) => ({
+              regex: t.regex,
+              message: `${t.message}: ${seam}.`,
+            })),
+            {
+              regex: '^\\.{1,2}/(.*/)?api/.+',
+              message: `Import the API client from its entry, ${API_CLIENT}/index.ts (D36).`,
+            },
+            stateRule,
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...NETWORK_GLOBALS.map((name) => ({ name, message: network })),
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression:not([source.value=/^\\./])',
+          message:
+            'import() takes a relative path, so lint reads every package import (D31).',
+        },
+        {
+          selector: `ImportExpression[source.value=/${esq(TRANSPORT_IMPORTS[2].regex)}/]`,
+          message: `Generated gRPC code: ${seam}.`,
+        },
+        {
+          selector: 'TSImportType',
+          message: 'Import a type with import type, so lint reads it (D31).',
+        },
+        {
+          selector: "CallExpression[callee.name='require']",
+          message: 'The app imports with import, so lint reads it (D31).',
+        },
+        {
+          selector: `:matches(VariableDeclarator, FunctionDeclaration, TSDeclareFunction, ClassDeclaration)[id.name=/${names([...NETWORK_GLOBALS, 'require'])}/]`,
+          message: `A declaration named after a network global hides it from lint. ${network}`,
+        },
+        {
+          selector: `MemberExpression[property.name=/${names(NETWORK_MEMBERS)}/]`,
+          message: network,
+        },
+        {
+          selector: `MemberExpression[computed=true][property.value=/${names(NETWORK_MEMBERS)}/]`,
+          message: network,
+        },
+        {
+          selector: `ObjectPattern > Property[key.name=/${names(NETWORK_MEMBERS)}/]`,
+          message: network,
+        },
+        {
+          selector:
+            "Decorator Property[key.name='templateUrl']:not([value.value=/\\.html$/])",
+          message: 'A template is an .html file, so lint reads it (D31).',
+        },
+        {
+          selector:
+            "Decorator Property[key.name='template']:not([value.type='Literal']):not([value.type='TemplateLiteral'][value.expressions.length=0])",
+          message:
+            'An inline template is one string literal, so lint reads it (D31).',
+        },
+        {
+          selector:
+            'Decorator Property[key.name=/^(styles|styleUrl|styleUrls)$/]',
+          message:
+            'Style with the theme tokens as Tailwind classes in the template (D31).',
+        },
+        {
+          selector: `Literal[value=/${esq(ARBITRARY_CLASS)}/]`,
+          message: arbitrary,
+        },
+        {
+          selector: `TemplateElement[value.raw=/${esq(ARBITRARY_CLASS)}/]`,
+          message: arbitrary,
+        },
+      ],
+    },
+  };
+  const html = {
+    files: ['**/*.html'],
+    rules: {
+      '@angular-eslint/template/prefer-control-flow': 'error',
+      '@angular-eslint/template/no-any': 'error',
+      '@angular-eslint/template/no-inline-styles': [
+        'error',
+        { allowNgStyle: false, allowBindToStyle: false },
+      ],
+      'max-lines': size,
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `LiteralPrimitive[value=/${esq(ARBITRARY_CLASS)}/]`,
+          message: arbitrary,
+        },
+      ],
+    },
+  };
+  const seamEntry = {
+    files: [`${API_CLIENT}/**/*.ts`, APP_CONFIG],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { patterns: [stateRule] },
+      ],
+      'no-restricted-globals': 'off',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `:matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/${esq(TRANSPORT_REGEX)}/]`,
+          message:
+            'The API client hands out the app types, never a transport (D36).',
+        },
+        {
+          selector:
+            'Decorator[expression.callee.name=/^(Component|Directive|Pipe)$/]',
+          message: `Screens live in src/app/<screen>/; ${API_CLIENT} holds the API client only (D36).`,
+        },
+      ],
+    },
+  };
   return [
     '  // D31: the Angular rules lint can check, and the API client seam (D36).',
+    '  // Code the API client generates for a transport is not linted.',
+    `  ${js({ ignores: [`${API_CLIENT}/generated/**`] }, 1)},`,
     '  // A comment in the code cannot turn a rule off.',
-    '  {',
-    "    files: ['**/*.ts', '**/*.html'],",
-    '    linterOptions: { noInlineConfig: true },',
-    '  },',
-    '  {',
-    "    files: ['**/*.ts'],",
-    '    rules: {',
-    "      '@angular-eslint/prefer-standalone': 'error',",
-    "      '@angular-eslint/prefer-on-push-component-change-detection': 'error',",
-    "      '@angular-eslint/prefer-signals': 'error',",
-    "      '@angular-eslint/no-inputs-metadata-property': 'error',",
-    "      '@typescript-eslint/no-explicit-any': 'error',",
-    sizeRule,
-    ...restricted([
-      ...TRANSPORT_IMPORTS.map((t) => ({
-        regex: t.regex,
-        message: `${t.message}: ${seam}.`,
-      })),
-      stateRule,
-    ]),
-    "      'no-restricted-syntax': [",
-    "        'error',",
-    '        {',
-    "          selector: 'ImportExpression:not([source.value=/^\\\\./])',",
-    `          message: ${q('import() takes a relative path, so lint reads every package import (D31).')},`,
-    '        },',
-    '        {',
-    `          selector: ${q(`ImportExpression[source.value=/(_pb|_connect|_connectquery|ServiceClientPb|\\.client)(\\.d)?(\\.[cm]?[jt]s)?$|api\\x2Fgenerated/]`)},`,
-    `          message: ${q(`Generated gRPC code: ${seam}.`)},`,
-    '        },',
-    '      ],',
-    "      'no-restricted-globals': [",
-    "        'error',",
-    ...NETWORK_GLOBALS.map(
-      (name) =>
-        `        { name: '${name}', message: ${q(`Network access: ${seam}.`)} },`,
-    ),
-    '      ],',
-    "      'no-restricted-properties': [",
-    "        'error',",
-    ...['window', 'globalThis', 'self'].flatMap((object) =>
-      NETWORK_GLOBALS.map(
-        (property) =>
-          `        { object: '${object}', property: '${property}', message: ${q(`Network access: ${seam}.`)} },`,
-      ),
-    ),
-    `        { object: 'navigator', property: 'sendBeacon', message: ${q(`Network access: ${seam}.`)} },`,
-    '      ],',
-    '    },',
-    '  },',
-    '  {',
-    "    files: ['**/*.html'],",
-    '    rules: {',
-    "      '@angular-eslint/template/prefer-control-flow': 'error',",
-    "      '@angular-eslint/template/no-any': 'error',",
-    sizeRule,
-    '    },',
-    '  },',
+    `  ${js({ files: ['**/*.ts', '**/*.html', 'src/**/*.{mts,cts,js,mjs,cjs,jsx,tsx}'], linterOptions: { noInlineConfig: true } }, 1)},`,
+    '  // The app is written in .ts and .html only, which the rules below read.',
+    `  ${js({ files: ['src/**/*.{mts,cts,js,mjs,cjs,jsx,tsx}'], rules: { 'no-restricted-syntax': ['error', { selector: 'Program', message: 'The app is written in .ts and .html files, which lint reads (D31).' }] } }, 1)},`,
+    `  ${js(ts, 1)},`,
+    `  ${js(html, 1)},`,
     '  // The API client and the app config that provides its transport.',
-    '  {',
-    `    files: ['${API_CLIENT}/**/*.ts', '${APP_CONFIG}'],`,
-    '    rules: {',
-    ...restricted([stateRule]),
-    "      'no-restricted-syntax': 'off',",
-    "      'no-restricted-globals': 'off',",
-    "      'no-restricted-properties': 'off',",
-    '    },',
-    '  },',
-    '  // Tests, and the API client that 5g generates from the inventory types.',
-    '  {',
-    `    files: ['**/*.spec.ts', '${API_CLIENT}/**/*.ts'],`,
-    "    rules: { 'max-lines': 'off' },",
-    '  },',
+    `  ${js(seamEntry, 1)},`,
+    '  // Tests, and the API client, which is generated from the inventory types.',
+    `  ${js({ files: ['**/*.spec.ts', `${API_CLIENT}/**/*.ts`], rules: { 'max-lines': 'off' } }, 1)},`,
   ];
 }
 
@@ -391,10 +540,10 @@ export function lintBlock(framework, state = STATES[framework]?.default) {
     '      },',
     '    },',
     '    rules: {',
-    "      'better-tailwindcss/no-unknown-classes': 'error',",
-    "      'better-tailwindcss/no-conflicting-classes': 'error',",
-    "      'better-tailwindcss/no-duplicate-classes': 'error',",
-    "      'better-tailwindcss/no-deprecated-classes': 'error',",
+    "      'better-tailwindcss/no-unknown-classes': ['error', {}],",
+    "      'better-tailwindcss/no-conflicting-classes': ['error', {}],",
+    "      'better-tailwindcss/no-duplicate-classes': ['error', {}],",
+    "      'better-tailwindcss/no-deprecated-classes': ['error', {}],",
     "      'better-tailwindcss/no-restricted-classes': [",
     "        'error',",
     '        {',
@@ -411,6 +560,137 @@ export function lintBlock(framework, state = STATES[framework]?.default) {
     ...(framework === 'angular' ? angularLintEntries(state) : []),
     `  ${LINT_END}`,
   ].join('\n');
+}
+
+/**
+ * Files of the app (some need not exist) whose lint settings ci compares
+ * with the kit's, relative to the app: the kinds of file the block covers.
+ */
+export const LINT_SAMPLES = {
+  angular: [
+    'src/app/screen/screen.ts',
+    'src/app/screen/screen.html',
+    'src/app/screen/screen.store.ts',
+    'src/app/screen/screen.spec.ts',
+    'src/app/screen/screen.mts',
+    `${API_CLIENT}/index.ts`,
+    APP_CONFIG,
+    'src/main.ts',
+  ],
+  react: ['src/app/app.tsx', 'src/main.tsx'],
+  next: ['src/app/page.tsx', 'src/app/layout.tsx'],
+  vue: ['src/app/App.vue', 'src/main.ts'],
+};
+
+/**
+ * A module exporting the app's own ESLint config with the kit's block
+ * appended once more (default), and the kit's entries alone (`kit`). Where
+ * the app's config is intact, the two give every file the same settings
+ * for the kit's rules.
+ */
+export function expectedLintModule({ framework, state, configPath }) {
+  const appDir = join(configPath, '..');
+  const resolve = createRequire(configPath).resolve;
+  const lines = lintBlock(framework, state).split('\n');
+  const entries = lines
+    .slice(1, -1)
+    .join('\n')
+    .replaceAll('import.meta.dirname', JSON.stringify(appDir));
+  const imports = LINT_IMPORTS.map((line) =>
+    line.replace(
+      /from '([^']+)'/,
+      (_, spec) => `from '${pathToFileURL(resolve(spec)).href}'`,
+    ),
+  );
+  return [
+    // A fresh copy of the app's config, as ESLint loads it, not one an
+    // earlier import in this process cached.
+    `import realConfig from '${pathToFileURL(configPath).href}?kit=${Date.now()}';`,
+    ...imports,
+    `export const kit = [\n${entries}\n];`,
+    'export default [...(await realConfig), ...kit];',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Problems with the lint settings in effect, read through the workspace's
+ * own ESLint: what the text check cannot see (an `ignores` entry, a config
+ * changed after it is built, another eslint.config file, a space inside a
+ * string). None when ESLint is not installed, since lint cannot run then.
+ */
+export async function effectiveLintProblems({ framework, state, root }) {
+  const appDir = join(root, APP);
+  const configPath = join(appDir, 'eslint.config.mjs');
+  const where = `${APP}/eslint.config.mjs`;
+  if (!existsSync(configPath)) return [];
+  let ESLint;
+  try {
+    ({ ESLint } = createRequire(join(root, 'package.json'))('eslint'));
+  } catch {
+    return [];
+  }
+  const fix =
+    "the kit's lint block is not in effect as written (D31); a person puts it back with npx nx g @graph-rag-kit/nx:redesign-web";
+  const temp = mkdtempSync(join(tmpdir(), 'kit-lint-'));
+  try {
+    const real = new ESLint({ cwd: appDir });
+    const samples = LINT_SAMPLES[framework] ?? [];
+    const used = await real.findConfigFile(join(appDir, samples[0]));
+    if (used !== configPath)
+      return [
+        `ESLint reads ${used ? relative(root, used) : 'no config'} for ${APP}, not ${where}; ${fix}`,
+      ];
+    const expectedPath = join(temp, 'expected.mjs');
+    writeFileSync(
+      expectedPath,
+      expectedLintModule({ framework, state, configPath }),
+    );
+    const expected = new ESLint({
+      cwd: appDir,
+      overrideConfigFile: expectedPath,
+    });
+    const { kit } = await import(pathToFileURL(expectedPath).href);
+    const ids = [...new Set(kit.flatMap((e) => Object.keys(e.rules ?? {})))];
+    const kitSettings = kit.find((e) => e.settings)?.settings[
+      'better-tailwindcss'
+    ];
+    const problems = [];
+    for (const rel of samples) {
+      const file = join(appDir, rel);
+      if (await real.isPathIgnored(file)) {
+        problems.push(`${where}: lint ignores ${APP}/${rel}; ${fix}`);
+        continue;
+      }
+      const have = (await real.calculateConfigForFile(file)) ?? {};
+      const want = (await expected.calculateConfigForFile(file)) ?? {};
+      const differ = ids.filter(
+        (id) =>
+          JSON.stringify(have.rules?.[id]) !== JSON.stringify(want.rules?.[id]),
+      );
+      if (
+        have.linterOptions?.noInlineConfig !==
+        want.linterOptions?.noInlineConfig
+      )
+        differ.push('linterOptions.noInlineConfig');
+      const tailwind = want.settings?.['better-tailwindcss'];
+      if (
+        tailwind &&
+        JSON.stringify(have.settings?.['better-tailwindcss']) !==
+          JSON.stringify(kitSettings)
+      )
+        differ.push("settings['better-tailwindcss']");
+      if (differ.length)
+        problems.push(
+          `${where}: for ${APP}/${rel}, ${differ.join(', ')} differ from the kit's block; ${fix}`,
+        );
+    }
+    return problems;
+  } catch (err) {
+    return [`${where} does not load in ESLint: ${err?.message ?? err}; ${fix}`];
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 }
 
 /** Code without comments, so a commented-out line never counts. Strings are kept. */
@@ -575,6 +855,42 @@ export function canonical(text) {
 }
 
 /**
+ * Code as a formatter cannot change it, like canonical(), but strings kept
+ * as they are (only their quotes made single), so a space added inside a
+ * glob, a regex or a name is a difference.
+ */
+export function canonicalCode(text) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      let body = '';
+      while (j < text.length && text[j] !== c) {
+        if (text[j] === '\\' && (text[j + 1] === "'" || text[j + 1] === '"')) {
+          body += text[j + 1];
+          j += 2;
+        } else if (text[j] === '\\') {
+          body += text.slice(j, j + 2);
+          j += 2;
+        } else body += text[j++];
+      }
+      out += c === '`' ? `\`${body}\`` : `'${body.replace(/'/g, "\\'")}'`;
+      i = j + 1;
+    } else {
+      if (!/\s/.test(c)) {
+        if ((c === '}' || c === ']') && out.endsWith(','))
+          out = out.slice(0, -1);
+        out += c;
+      }
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/**
  * Problems with the wiring of an installed app, as kit-tools ci reports them.
  * `read(rel)` gives a repo file's text or null.
  */
@@ -620,10 +936,10 @@ export function wiringProblems({ framework, state, read }) {
   else {
     // Read without comments, and the kit's block must be the last entry,
     // so a later entry cannot turn its rules off.
-    const code = canonical(stripComments(lint));
-    const block = `${canonical(stripComments(lintBlock(framework, state))).replace(/,$/, '')}]`;
+    const code = canonicalCode(stripComments(lint));
+    const block = `${canonicalCode(stripComments(lintBlock(framework, state))).replace(/,$/, '')}]`;
     if (
-      LINT_IMPORTS.some((line) => !code.includes(canonical(line))) ||
+      LINT_IMPORTS.some((line) => !code.includes(canonicalCode(line))) ||
       !code.includes(block)
     )
       problems.push(
@@ -652,6 +968,12 @@ export function wiringProblems({ framework, state, read }) {
     } catch {
       problems.push(`${at('project.json')} is not JSON`);
     }
+    // Nx infers lint as `eslint .`; a target written here could lint less.
+    const lintTarget = targets.lint ?? {};
+    if (['command', 'executor', 'options'].some((k) => k in lintTarget))
+      problems.push(
+        `${at('project.json')}: the lint target is set by hand; Nx infers it from eslint.config.mjs, so lint reads the whole app (D31)`,
+      );
     if (targets['redesign-env']?.command !== ENV_TARGET.command)
       problems.push(
         `${at('project.json')}: the redesign-env target is missing or changed; ${fix}`,

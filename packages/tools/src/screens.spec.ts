@@ -129,6 +129,21 @@ describe('the screen ranking (D36)', () => {
     expect(inputsOf(inputs.jobs).evidence_hash).toBe(inputs.evidence_hash);
   });
 
+  it('refuses the screen key api, the API client folder of the redesign app (review of 5f)', () => {
+    const withApi = inputsOf([job('api', [6, 2, 2]), job('small', [1, 1, 1])]);
+    expect(
+      decisionProblems(withApi, {
+        screens: ['api', 'small'],
+        by: 'pat-doe',
+        date: '2026-04-06',
+        note: null,
+        evidence_hash: withApi.evidence_hash,
+      }),
+    ).toEqual([
+      expect.stringContaining('the decision names "api", which is reserved'),
+    ]);
+  });
+
   it('takes a decision of exactly as many screens as the inputs ask, all of them jobs', () => {
     const d: ScreenDecision = {
       screens: ['big', 'ghost', 'tie'],

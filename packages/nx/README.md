@@ -71,7 +71,13 @@ kit's wiring: Tailwind v4 (`@tailwindcss/postcss` for Angular and Next.js,
 default colours removed so that the only colours are the theme's, and
 `eslint-plugin-better-tailwindcss` in the app's flat config, rejecting
 unknown classes and arbitrary values (`[...]` and `(...)`). Spacing, type
-sizes and radii keep Tailwind's own scale. Versions are pinned. Build-time
+sizes and radii keep Tailwind's own scale. For Angular the same block also
+sets D31's rules as errors (standalone, signal inputs, control flow,
+OnPush, no `any`, 200 lines per file, the chosen state library only) and
+lets only `src/app/api/` and `src/app/app.config.ts` reach the network. It
+sets `noInlineConfig`, so `eslint-disable` comments in the app are
+ignored, and its settings for the rules it sets replace the team's.
+Versions are pinned. Build-time
 settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`) reach the app through a
 `redesign-env` target that runs before every build, serve and test. The
 shell has the navigation, a light/dark toggle that follows the system
