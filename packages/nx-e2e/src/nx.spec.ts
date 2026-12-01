@@ -223,143 +223,89 @@ function lintErrors(out: string, root: string): Record<string, string[]> {
   return found;
 }
 
-/**
- * D31's Angular rules and the API client seam (D36): each probe breaks one
- * rule and fails lint with exactly that rule's id; the same transport
- * imports pass in the API client and the app config.
- */
-function angularRulesProbe(repo: string) {
-  const app = join(repo, 'apps', 'redesign-web');
-  const component = (name: string, metadata: string, body = '') =>
+type Probes = Record<string, [string, string[]]>;
+
+/** An Angular component with its template in an .html file of its own. */
+function ngComponent(
+  probes: Probes,
+  rel: string,
+  metadata: string,
+  rules: string[],
+  { body = '', html = '<p>probe</p>\n', htmlRules = [] as string[] } = {},
+) {
+  const name = rel.replace(/^.*\//, '').replace(/\.ts$/, '');
+  const used = ['ChangeDetectionStrategy', 'Input'].filter((n) =>
+    `${metadata}${body}`.includes(n),
+  );
+  probes[rel] = [
     [
-      `import { ${['ChangeDetectionStrategy', 'Component', 'Input']
-        .filter((n) => n === 'Component' || `${metadata}${body}`.includes(n))
-        .join(', ')} } from '@angular/core';`,
+      `import { ${['Component', ...used].join(', ')} } from '@angular/core';`,
       '',
       '@Component({',
       `  selector: 'app-${name}',`,
-      `  ${metadata},`,
+      `  templateUrl: './${name}.html',`,
+      ...(metadata ? [`  ${metadata},`] : []),
       '})',
       `export class Probe${name.replace(/-/g, '')} {${body}}`,
       '',
-    ].join('\n');
-  const probes: Record<string, [string, string[]]> = {
+    ].join('\n'),
+    rules,
+  ];
+  probes[rel.replace(/\.ts$/, '.html')] = [html, htmlRules];
+}
+
+/**
+ * D31's rules for each framework, as probe files: each breaks one rule and
+ * must fail lint with exactly that rule's id; the files mapped to [] must
+ * pass. Every probe with behaviour gets a spec beside it that satisfies the
+ * spec and marble rules, unless the probe is about those.
+ */
+function probesFor(framework: string): Probes {
+  const tsx = framework === 'react' || framework === 'next';
+  const probes: Probes = {
     // A screen and a store that reach a transport themselves. The store's
     // comment cannot switch the rule off.
-    'src/app/invoices/invoices.ts': [
-      [
-        "import { Component, inject } from '@angular/core';",
-        "import { HttpClient } from '@angular/common/http';",
-        '',
-        "@Component({ selector: 'app-invoices', template: '<p>Invoices</p>' })",
-        'export class Invoices {',
-        '  protected readonly http = inject(HttpClient);',
-        '}',
-        '',
-      ].join('\n'),
-      ['@typescript-eslint/no-restricted-imports'],
+    'src/app/invoices/invoices-screen.ts': [
+      framework === 'angular'
+        ? "import { HttpClient } from '@angular/common/http';\n\nexport const client = HttpClient;\n"
+        : "import axios from 'axios';\n\nexport const load = () => axios.get('/api/invoices');\n",
+      ['no-restricted-imports'],
     ],
     'src/app/invoices/invoices.store.ts': [
-      [
-        "import { signalStore, withState } from '@ngrx/signals';",
-        '// eslint-disable-next-line @typescript-eslint/no-restricted-imports',
-        "import { createClient } from '@connectrpc/connect';",
-        '',
-        'export const InvoicesStore = signalStore(withState({ ids: [] as string[] }));',
-        'export const client = createClient;',
-        '',
-      ].join('\n'),
-      ['@typescript-eslint/no-restricted-imports'],
+      "// eslint-disable-next-line no-restricted-imports\nimport { createClient } from '@connectrpc/connect';\n\nexport const client = createClient;\n",
+      ['no-restricted-imports'],
     ],
     // The API client may.
     'src/app/api/invoices-api.ts': [
       [
-        "import { HttpClient } from '@angular/common/http';",
         "import { createClient } from '@connectrpc/connect';",
+        ...(framework === 'angular'
+          ? ["import { HttpClient } from '@angular/common/http';"]
+          : ["import axios from 'axios';"]),
         '',
-        'export const transports = [HttpClient, createClient];',
+        `export const transports = [createClient, ${framework === 'angular' ? 'HttpClient' : 'axios'}];`,
         "export const listInvoices = () => fetch('/api/invoices');",
         '',
       ].join('\n'),
       [],
     ],
-    'src/app/probe/standalone.ts': [
-      component('not-standalone', "template: '<p>a</p>', standalone: false"),
-      ['@angular-eslint/prefer-standalone'],
+    // It hands out no transport and holds no screen.
+    'src/app/api/index.ts': [
+      "export { createClient } from '@connectrpc/connect';\n",
+      ['no-restricted-syntax'],
     ],
-    'src/app/probe/eager.ts': [
-      component(
-        'eager',
-        "template: '<p>b</p>', changeDetection: ChangeDetectionStrategy.Eager",
-      ),
-      ['@angular-eslint/prefer-on-push-component-change-detection'],
-    ],
-    'src/app/probe/decorator-input.ts': [
-      component(
-        'decorator-input',
-        "template: '<p>c</p>'",
-        ' @Input() total = 0; ',
-      ),
-      ['@angular-eslint/prefer-signals'],
-    ],
-    'src/app/probe/inputs-metadata.ts': [
-      component(
-        'inputs-metadata',
-        "template: '<p>d</p>', inputs: ['total']",
-        ' total = 0; ',
-      ),
-      ['@angular-eslint/no-inputs-metadata-property'],
-    ],
-    'src/app/probe/structural.ts': [
-      component(
-        'structural',
-        'template: \'<p *ngIf="open">e</p>\'',
-        ' protected readonly open = true; ',
-      ),
-      ['@angular-eslint/template/prefer-control-flow'],
-    ],
-    'src/app/probe/explicit-any.ts': [
-      'export const parse = (value: any) => value;\n',
-      ['@typescript-eslint/no-explicit-any'],
-    ],
-    'src/app/probe/template-any.html': [
-      '<p>{{ $any(total).amount }}</p>\n',
-      ['@angular-eslint/template/no-any'],
-    ],
-    'src/app/probe/long.html': [
-      Array.from({ length: 201 }, (_, i) => `<p>Line ${i}</p>`).join('\n'),
-      ['max-lines'],
-    ],
-    'src/app/probe/other-state.ts': [
-      "import { createAction } from '@ngrx/store';\n\nexport const load = createAction('load');\n",
-      ['@typescript-eslint/no-restricted-imports'],
+    // Code generated for a transport is not linted.
+    'src/app/api/generated/invoice_pb.ts': [
+      '/* eslint-disable */\nexport const raw: any = (value: any) => value;\n',
+      [],
     ],
     'src/app/probe/network-global.ts': [
       "export const load = () => fetch('/api/invoices');\n",
       ['no-restricted-globals'],
     ],
-    'src/app/probe/network-property.ts': [
+    'src/app/probe/network-member.ts': [
       "export const load = () => (window as Window).fetch('/api/invoices');\n",
       ['no-restricted-syntax'],
-    ],
-    // Found by the review of 5f: each passed lint before.
-    'src/app/probe/long.ts': [
-      Array.from({ length: 201 }, (_, i) => `export const v${i} = ${i};`).join(
-        '\n',
-      ),
-      ['max-lines'],
-    ],
-    'src/app/probe/stub.ts': [
-      "import { InvoiceService } from './invoice_pb';\n\nexport const service = InvoiceService;\n",
-      ['@typescript-eslint/no-restricted-imports'],
-    ],
-    'src/app/probe/deep-api.ts': [
-      "import { listInvoices } from '../api/invoices-api';\n\nexport const load = listInvoices;\n",
-      ['@typescript-eslint/no-restricted-imports'],
-    ],
-    'src/app/probe/web-socket.ts': [
-      "import { webSocket } from 'rxjs/webSocket';\n\nexport const socket = webSocket;\n",
-      ['@typescript-eslint/no-restricted-imports'],
     ],
     'src/app/probe/shadowed.ts': [
       "declare const fetch: (url: string) => Promise<unknown>;\n\nexport const load = () => fetch('/api/invoices');\n",
@@ -369,88 +315,291 @@ function angularRulesProbe(repo: string) {
       "declare function require(id: string): unknown;\n\nexport const ajax = () => require('rxjs/ajax');\n",
       ['no-restricted-syntax', 'no-restricted-syntax'],
     ],
-    'src/app/probe/ts-comment.ts': [
-      '// @ts-expect-error: untyped\nexport const parse = (value) => value;\n',
-      ['@typescript-eslint/ban-ts-comment'],
-    ],
-    'src/app/probe/queries.ts': [
-      component('queries', "template: '<p>f</p>', queries: {}"),
-      ['@angular-eslint/no-queries-metadata-property'],
-    ],
-    'src/app/probe/host-class.ts': [
-      component(
-        'host-class',
-        "template: '<p>g</p>', host: { class: 'p-[13px]' }",
-      ),
-      ['no-restricted-syntax'],
-    ],
-    'src/app/probe/component-styles.ts': [
-      component(
-        'component-styles',
-        "template: '<p>h</p>', styles: 'p { color: red; }'",
-      ),
-      ['no-restricted-syntax'],
-    ],
-    'src/app/probe/svg-template.ts': [
-      component('svg-template', "templateUrl: './svg-template.svg'"),
-      ['no-restricted-syntax'],
-    ],
-    'src/app/probe/inline-style.html': [
-      '<p style="color: red">i</p>\n',
-      ['@angular-eslint/template/no-inline-styles'],
-    ],
-    // A comment in a template cannot switch a rule off either.
-    'src/app/probe/disabled.html': [
-      '<!-- eslint-disable -->\n<p *ngIf="open">j</p>\n',
-      ['@angular-eslint/template/prefer-control-flow'],
-    ],
-    'src/app/probe/module.mts': [
-      'export const value = 1;\n',
-      ['no-restricted-syntax'],
-    ],
-    // The API client hands out no transport and holds no screen.
-    'src/app/api/index.ts': [
-      "export { HttpClient } from '@angular/common/http';\n",
-      ['no-restricted-syntax'],
-    ],
-    'src/app/api/screen.ts': [
-      component('api-screen', "template: '<p>k</p>'"),
-      ['no-restricted-syntax'],
-    ],
-    // Code generated for a transport is not linted.
-    'src/app/api/generated/invoice_pb.ts': [
-      '/* eslint-disable */\nexport const raw: any = 1;\n',
-      [],
-    ],
     'src/app/probe/dynamic-import.ts': [
       "export const load = () => import('axios');\n",
       ['no-restricted-syntax'],
     ],
+    'src/app/probe/deep-api.ts': [
+      "import { listInvoices } from '../api/invoices-api';\n\nexport const load = listInvoices;\n",
+      ['no-restricted-imports'],
+    ],
+    'src/app/probe/web-socket.ts': [
+      "import { webSocket } from 'rxjs/webSocket';\n\nexport const socket = () => webSocket('/live');\n",
+      ['no-restricted-imports'],
+    ],
+    'src/app/probe/stub.ts': [
+      "import { InvoiceService } from './invoice_pb';\n\nexport const service = InvoiceService;\n",
+      ['no-restricted-imports'],
+    ],
+    'src/app/probe/other-state.ts': [
+      `import * as other from '${{ angular: '@ngrx/store', react: 'zustand', next: '@tanstack/react-query', vue: 'vuex' }[framework]}';\n\nexport const state = other;\n`,
+      ['no-restricted-imports'],
+    ],
+    'src/app/probe/explicit-any.ts': [
+      'export const parse = (value: any) => value;\n',
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/ts-comment.ts': [
+      '// @ts-expect-error: untyped\nexport const parse = (value) => value;\n',
+      ['no-warning-comments'],
+    ],
+    'src/app/probe/arbitrary.ts': [
+      "export const tone = () => 'block p-[13px]';\n",
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/long.ts': [
+      `export const size = () => 0;\n${Array.from({ length: 201 }, (_, i) => `export const v${i} = ${i};`).join('\n')}\n`,
+      ['max-lines'],
+    ],
+    'src/app/probe/module.mjs': [
+      'export const value = 1;\n',
+      ['no-restricted-syntax'],
+    ],
+    // A spec per unit, and marble tests for code with RxJS streams.
+    'src/app/probe/no-spec.ts': [
+      'export const total = (a: number, b: number) => a + b;\n',
+      ['graph-rag-kit/spec-file'],
+    ],
+    'src/app/probe/stream.ts': [
+      "import { map, type Observable } from 'rxjs';\n\nexport const double = (source: Observable<number>) => source.pipe(map((n) => n * 2));\n",
+      [],
+    ],
+    'src/app/probe/stream.spec.ts': [
+      "import { describe, expect, it } from 'vitest';\nimport { double } from './stream';\n\ndescribe('double', () => {\n  it('exists', () => expect(double).toBeTruthy());\n});\n",
+      ['graph-rag-kit/marble-tests'],
+    ],
   };
-  // The app config may provide the HTTP client.
+  if (framework === 'angular') {
+    // The app config may provide the HTTP client (written by the caller).
+    probes['src/app/probe/xhr.ts'] = [
+      "import { XhrFactory } from '@angular/common';\n\nexport const factory = XhrFactory;\n",
+      ['no-restricted-imports'],
+    ];
+    probes['src/app/probe/http-mutation.ts'] = [
+      "import { httpMutation } from '@angular-architects/ngrx-toolkit';\n\nexport const mutation = httpMutation;\n",
+      ['no-restricted-imports'],
+    ];
+    probes['src/app/api/screen.ts'] = [
+      "import { Component } from '@angular/core';\n\n@Component({ selector: 'app-api-screen', templateUrl: './screen.html' })\nexport class ApiScreen {}\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/api/screen.html'] = ['<p>k</p>\n', []];
+    ngComponent(
+      probes,
+      'src/app/probe/not-standalone.ts',
+      'standalone: false',
+      ['@angular-eslint/prefer-standalone'],
+    );
+    ngComponent(
+      probes,
+      'src/app/probe/eager.ts',
+      'changeDetection: ChangeDetectionStrategy.Eager',
+      ['@angular-eslint/prefer-on-push-component-change-detection'],
+    );
+    ngComponent(
+      probes,
+      'src/app/probe/decorator-input.ts',
+      '',
+      ['@angular-eslint/prefer-signals'],
+      { body: ' @Input() total = 0; ' },
+    );
+    ngComponent(
+      probes,
+      'src/app/probe/inputs-metadata.ts',
+      "inputs: ['total']",
+      ['@angular-eslint/no-inputs-metadata-property'],
+      { body: ' total = 0; ' },
+    );
+    ngComponent(probes, 'src/app/probe/queries-metadata.ts', 'queries: {}', [
+      '@angular-eslint/no-queries-metadata-property',
+    ]);
+    ngComponent(
+      probes,
+      'src/app/probe/component-styles.ts',
+      "styles: 'p { color: red; }'",
+      ['no-restricted-syntax'],
+    );
+    ngComponent(probes, 'src/app/probe/structural.ts', '', [], {
+      body: ' protected readonly open = true; ',
+      html: '<!-- eslint-disable -->\n<p *ngIf="open">e</p>\n',
+      htmlRules: ['@angular-eslint/template/prefer-control-flow'],
+    });
+    ngComponent(probes, 'src/app/probe/template-any.ts', '', [], {
+      body: ' protected readonly total = 1; ',
+      html: '<p>{{ $any(total).amount }}</p>\n',
+      htmlRules: ['@angular-eslint/template/no-any'],
+    });
+    ngComponent(probes, 'src/app/probe/inline-style.ts', '', [], {
+      html: '<p style="color: red">i</p>\n',
+      htmlRules: ['@angular-eslint/template/no-inline-styles'],
+    });
+    ngComponent(probes, 'src/app/probe/async-pipe.ts', '', [], {
+      body: ' protected readonly total = null; ',
+      html: '<p>{{ total | async }}</p>\n',
+      htmlRules: ['no-restricted-syntax'],
+    });
+    ngComponent(probes, 'src/app/probe/long-template.ts', '', [], {
+      html: `${Array.from({ length: 201 }, (_, i) => `<p>Line ${i}</p>`).join('\n')}\n`,
+      htmlRules: ['max-lines'],
+    });
+    probes['src/app/probe/inline-template.ts'] = [
+      "import { Component } from '@angular/core';\n\n@Component({ selector: 'app-inline', template: '<p>x</p>' })\nexport class Inline {}\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/component-rxjs.ts'] = [
+      "import { Component } from '@angular/core';\nimport { of } from 'rxjs';\n\n@Component({ selector: 'app-component-rxjs', templateUrl: './component-rxjs.html' })\nexport class ComponentRxjs {\n  protected readonly values = of(1);\n}\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/component-rxjs.html'] = ['<p>r</p>\n', []];
+    // Stores connect the DevTools through the kit's file (D32).
+    probes['src/app/probe/no-devtools.store.ts'] = [
+      "import { signalStore, withState } from '@ngrx/signals';\n\nexport const InvoicesStore = signalStore(withState({ ids: [] as string[] }));\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/devtools-direct.store.ts'] = [
+      "import { signalStore, withState } from '@ngrx/signals';\nimport { withDevtools } from '@angular-architects/ngrx-toolkit';\n\nexport const InvoicesStore = signalStore(withDevtools('invoices'), withState({ ids: [] as string[] }));\n",
+      ['no-restricted-imports'],
+    ];
+    probes['src/app/probe/devtools.store.ts'] = [
+      "import { signalStore, withState } from '@ngrx/signals';\nimport { withDevtools } from '../devtools';\n\nexport const InvoicesStore = signalStore(withDevtools('invoices'), withState({ ids: [] as string[] }));\n",
+      [],
+    ];
+    probes['src/app/ui/card.ts'] = [
+      "import { Component } from '@angular/core';\n\n@Component({ selector: 'app-card', templateUrl: './card.html' })\nexport class Card {}\n",
+      [],
+    ];
+    probes['src/app/ui/card.html'] = [
+      '<div class="rounded-sm border p-4">A fixed text</div>\n',
+      ['graph-rag-kit/ui-projection'],
+    ];
+  }
+  if (tsx) {
+    probes['src/app/api/screen.tsx'] = [
+      'export const ApiScreen = () => <p>k</p>;\n',
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/class-component.tsx'] = [
+      "import { Component } from 'react';\n\nexport class Old extends Component {\n  override render() {\n    return <p>old</p>;\n  }\n}\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/style-prop.tsx'] = [
+      "export function Styled() {\n  return <p style={{ display: 'block' }}>s</p>;\n}\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/conditional-hook.tsx'] = [
+      "import { useState } from 'react';\n\nexport function Conditional({ on }: { on: boolean }) {\n  if (on) {\n    useState(0);\n  }\n  return <p>c</p>;\n}\n",
+      ['react-hooks/rules-of-hooks'],
+    ];
+    probes['src/app/probe/css-module.tsx'] = [
+      "import styles from './card.module.css';\n\nexport function Styled() {\n  return <p className={styles['card']}>s</p>;\n}\n",
+      ['no-restricted-imports'],
+    ];
+    probes['src/app/probe/module.jsx'] = [
+      'export const value = 1;\n',
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/ui/card.tsx'] = [
+      'export function Card() {\n  return <div className="rounded-sm border p-4">A fixed text</div>;\n}\n',
+      ['graph-rag-kit/ui-projection'],
+    ];
+  }
+  if (framework === 'vue') {
+    probes['src/app/api/Screen.vue'] = [
+      '<script setup lang="ts"></script>\n\n<template>\n  <p>k</p>\n</template>\n',
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/PlainScript.vue'] = [
+      '<script setup>\nconst label = 1;\n</script>\n\n<template>\n  <p>{{ label }}</p>\n</template>\n',
+      ['vue/block-lang'],
+    ];
+    probes['src/app/probe/OptionsApi.vue'] = [
+      '<script lang="ts">\nexport default {\n  data: () => ({ label: 1 }),\n};\n</script>\n\n<template>\n  <p>{{ label }}</p>\n</template>\n',
+      ['vue/component-api-style'],
+    ];
+    probes['src/app/probe/RuntimeProps.vue'] = [
+      '<script setup lang="ts">\nconst props = defineProps({ total: Number });\n</script>\n\n<template>\n  <p>{{ props.total }}</p>\n</template>\n',
+      ['vue/define-props-declaration'],
+    ];
+    probes['src/app/probe/InlineStyle.vue'] = [
+      '<script setup lang="ts"></script>\n\n<template>\n  <p style="color: red">\n    i\n  </p>\n</template>\n',
+      ['vue/no-static-inline-styles'],
+    ];
+    probes['src/app/probe/StyleBinding.vue'] = [
+      '<script setup lang="ts">\nconst tone = { display: \'block\' };\n</script>\n\n<template>\n  <p :style="tone">\n    b\n  </p>\n</template>\n',
+      ['vue/no-restricted-v-bind'],
+    ];
+    probes['src/app/probe/StyleBlock.vue'] = [
+      '<script setup lang="ts"></script>\n\n<template>\n  <p>s</p>\n</template>\n\n<style>\np {\n  display: block;\n}\n</style>\n',
+      ['vue/no-restricted-block'],
+    ];
+    probes['src/app/probe/BoundArbitrary.vue'] = [
+      '<script setup lang="ts"></script>\n\n<template>\n  <p :data-tone="\'p-[13px]\'">\n    a\n  </p>\n</template>\n',
+      ['vue/no-restricted-syntax'],
+    ];
+    probes['src/app/probe/module.tsx'] = [
+      'export const value = 1;\n',
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/ui/Card.vue'] = [
+      '<script setup lang="ts"></script>\n\n<template>\n  <div class="rounded-sm border p-4">\n    A fixed text\n  </div>\n</template>\n',
+      ['graph-rag-kit/ui-projection'],
+    ];
+  }
+  return probes;
+}
+
+/** The spec every probe with behaviour gets, unless it is itself a probe: marble tests included. */
+const PROBE_SPEC =
+  "import { TestScheduler } from 'rxjs/testing';\n\nexport const scheduler = new TestScheduler((a, b) => a === b);\n";
+
+/**
+ * D31's rules and the API client seam (D36) in the real app: with a team
+ * entry before the kit's block that turns every probed rule off, each probe
+ * still fails lint with exactly its rule's id, and nothing else fails. Then
+ * ci reads the lint settings in effect.
+ */
+function rulesProbe(repo: string, framework: string) {
+  const app = join(repo, 'apps', 'redesign-web');
+  const probes = probesFor(framework);
   const configPath = join(app, 'src', 'app', 'app.config.ts');
-  const config = readFileSync(configPath, 'utf8');
-  expect(config).toContain('providers: [');
-  writeFileSync(
-    configPath,
-    `import { provideHttpClient } from '@angular/common/http';\n${config.replace('providers: [', 'providers: [provideHttpClient(), ')}`,
-  );
-  for (const [rel, [text]] of Object.entries(probes)) {
+  const config =
+    framework === 'angular' ? readFileSync(configPath, 'utf8') : null;
+  if (config !== null) {
+    expect(config).toContain('providers: [');
+    writeFileSync(
+      configPath,
+      `import { provideHttpClient } from '@angular/common/http';\n${config.replace('providers: [', 'providers: [provideHttpClient(), ')}`,
+    );
+  }
+  const written = new Set<string>();
+  const write = (rel: string, text: string) => {
     mkdirSync(join(app, rel, '..'), { recursive: true });
     writeFileSync(join(app, rel), text);
+    written.add(rel);
+  };
+  for (const [rel, [text]] of Object.entries(probes)) write(rel, text);
+  for (const rel of Object.keys(probes)) {
+    if (!/\.(ts|tsx|vue)$/.test(rel) || /\.spec\.tsx?$/.test(rel)) continue;
+    if (rel.includes('/generated/') || rel.endsWith('no-spec.ts')) continue;
+    const spec = rel.replace(/\.(ts|tsx|vue)$/, '.spec.ts');
+    if (!(spec in probes)) write(spec, PROBE_SPEC);
   }
-  // A team entry before the kit's block that turns every probed rule off,
-  // or loosens its options: the kit's block still decides.
+  // A team entry before the kit's block that turns every probed rule off:
+  // the kit's block still decides.
   const lintConfigPath = join(app, 'eslint.config.mjs');
   const lintConfig = readFileSync(lintConfigPath, 'utf8');
   const probed = [
     ...new Set(Object.values(probes).flatMap(([, rules]) => rules)),
   ];
-  const team = `  { files: ['**/*.ts', '**/*.html'], rules: { ${probed.map((id) => `'${id}': 'off'`).join(', ')} } },
-  { files: ['**/*.ts'], rules: { '@typescript-eslint/no-explicit-any': ['error', { ignoreRestArgs: true }], '@angular-eslint/prefer-signals': ['error', { preferInputSignals: false }] } },
-`;
   const marker = '  // graph-rag kit: token-only Tailwind';
   expect(lintConfig).toContain(marker);
+  const globs = {
+    angular: "'src/**/*.ts', 'src/**/*.html'",
+    react: "'src/**/*.ts', 'src/**/*.tsx'",
+    next: "'src/**/*.ts', 'src/**/*.tsx'",
+    vue: "'src/**/*.ts', 'src/**/*.vue'",
+  }[framework];
+  const team = `  { files: [${globs}], rules: { ${probed.map((id) => `'${id}': 'off'`).join(', ')} } },\n`;
   writeFileSync(lintConfigPath, lintConfig.replace(marker, team + marker));
   expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
   const lint = run(repo, 'npx nx run redesign-web:lint --skip-nx-cache');
@@ -458,10 +607,18 @@ function angularRulesProbe(repo: string) {
   const found = lintErrors(lint.out, app);
   for (const [rel, [, rules]] of Object.entries(probes))
     expect(found[rel] ?? [], `${rel}\n${lint.out}`).toEqual(rules);
-  expect(found['src/app/app.config.ts'], lint.out).toBeUndefined();
-  for (const rel of ['src/app/invoices', 'src/app/api', 'src/app/probe'])
-    rmSync(join(app, rel), { recursive: true, force: true });
-  writeFileSync(configPath, config);
+  // Nothing else fails: not the shell, not a probe's spec.
+  for (const rel of Object.keys(found))
+    expect(rel in probes, `${rel}\n${lint.out}`).toBe(true);
+  for (const rel of written) rmSync(join(app, rel), { force: true });
+  for (const dir of [
+    'src/app/invoices',
+    'src/app/api',
+    'src/app/probe',
+    'src/app/ui',
+  ])
+    rmSync(join(app, dir), { recursive: true, force: true });
+  if (config !== null) writeFileSync(configPath, config);
 
   // ci reads the lint settings in effect, not only the text (review of 5f).
   const drifts: [string, () => void, string][] = [
@@ -475,7 +632,7 @@ function angularRulesProbe(repo: string) {
             `  { ignores: ['src/app/**'] },\n${marker}`,
           ),
         ),
-      'lint ignores apps/redesign-web/src/app/screen/screen.ts',
+      'lint ignores apps/redesign-web/src/app/',
     ],
     [
       'an entry pushed after the array',
@@ -505,6 +662,251 @@ function angularRulesProbe(repo: string) {
     rmSync(join(app, 'eslint.config.js'), { force: true });
   }
   expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+}
+
+/**
+ * A screen written as frontend-rules-angular and ngrx-signalstore say, with
+ * the skill's store and its tests (the marble test of rxMethod included):
+ * it passes lint and its specs, and the DevTools are in a development build
+ * and out of a production one (D32).
+ */
+function angularScreenProbe(repo: string) {
+  const app = join(repo, 'apps', 'redesign-web');
+  const files: Record<string, string> = {
+    'src/app/api/index.ts': `import { Injectable } from '@angular/core';
+
+export type InvoiceStatus = 'Open' | 'Paid';
+export interface Invoice {
+  id: string;
+  status: InvoiceStatus;
+  total: number;
+}
+
+/** A stand-in for the generated client. */
+@Injectable({ providedIn: 'root' })
+export class InvoicesApi {
+  listInvoices(): Promise<Invoice[]> {
+    return Promise.resolve([]);
+  }
+
+  searchInvoices(query: { query: string }): Promise<Invoice[]> {
+    return Promise.resolve(query.query ? [] : []);
+  }
+}
+`,
+    'src/app/api/index.spec.ts': `import { describe, expect, it } from 'vitest';
+import { InvoicesApi } from './index';
+
+describe('InvoicesApi', () => {
+  it('lists no invoices yet', async () => {
+    expect(await new InvoicesApi().listInvoices()).toEqual([]);
+  });
+});
+`,
+    'src/app/invoices/invoices.store.ts': `import { computed, inject } from '@angular/core';
+import {
+  patchState,
+  signalStore,
+  withComputed,
+  withHooks,
+  withMethods,
+  withState,
+} from '@ngrx/signals';
+import { rxMethod } from '@ngrx/signals/rxjs-interop';
+import {
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  EMPTY,
+  from,
+  pipe,
+  switchMap,
+  tap,
+} from 'rxjs';
+import { InvoicesApi, type Invoice, type InvoiceStatus } from '../api';
+import { withDevtools } from '../devtools';
+
+interface InvoiceListState {
+  invoices: Invoice[];
+  status: InvoiceStatus | 'all';
+  loading: boolean;
+  error: string | null;
+}
+
+const initialState: InvoiceListState = {
+  invoices: [],
+  status: 'all',
+  loading: false,
+  error: null,
+};
+
+export const InvoiceListStore = signalStore(
+  withDevtools('invoices'),
+  withState(initialState),
+  withComputed(({ invoices, status }) => ({
+    shown: computed(() =>
+      status() === 'all'
+        ? invoices()
+        : invoices().filter((i) => i.status === status()),
+    ),
+    openTotal: computed(() =>
+      invoices()
+        .filter((i) => i.status === 'Open')
+        .reduce((sum, i) => sum + i.total, 0),
+    ),
+  })),
+  withMethods((store, api = inject(InvoicesApi)) => ({
+    async load(): Promise<void> {
+      patchState(store, { loading: true, error: null });
+      try {
+        patchState(store, {
+          invoices: await api.listInvoices(),
+          loading: false,
+        });
+      } catch (error) {
+        patchState(store, { loading: false, error: String(error) });
+      }
+    },
+    search: rxMethod<string>(
+      pipe(
+        debounceTime(300),
+        distinctUntilChanged(),
+        tap(() => patchState(store, { loading: true })),
+        switchMap((query) =>
+          from(api.searchInvoices({ query })).pipe(
+            tap((invoices) => patchState(store, { invoices, loading: false })),
+            catchError((error: unknown) => {
+              patchState(store, { loading: false, error: String(error) });
+              return EMPTY;
+            }),
+          ),
+        ),
+      ),
+    ),
+  })),
+  withHooks({
+    onInit(store) {
+      void store.load();
+    },
+  }),
+);
+`,
+    'src/app/invoices/invoices.store.spec.ts': `import { TestBed } from '@angular/core/testing';
+import { patchState } from '@ngrx/signals';
+import { unprotected } from '@ngrx/signals/testing';
+import { TestScheduler } from 'rxjs/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { InvoicesApi, type Invoice } from '../api';
+import { InvoiceListStore } from './invoices.store';
+
+const open = (total: number): Invoice => ({ id: 'a', status: 'Open', total });
+const paid = (total: number): Invoice => ({ id: 'b', status: 'Paid', total });
+
+describe('InvoiceListStore', () => {
+  it('loads invoices and totals the open ones', async () => {
+    const api = {
+      listInvoices: vi.fn().mockResolvedValue([open(120), paid(80)]),
+    };
+    TestBed.configureTestingModule({
+      providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
+    });
+    const store = TestBed.inject(InvoiceListStore);
+    await store.load();
+    expect(store.openTotal()).toBe(120);
+
+    patchState(unprotected(store), { status: 'Paid' });
+    expect(store.shown()).toHaveLength(1);
+  });
+
+  it('searches once the user stops typing', async () => {
+    const api = {
+      listInvoices: vi.fn().mockResolvedValue([]),
+      searchInvoices: vi.fn().mockResolvedValue([]),
+    };
+    TestBed.configureTestingModule({
+      providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
+    });
+    const store = TestBed.inject(InvoiceListStore);
+    new TestScheduler((actual, expected) =>
+      expect(actual).toEqual(expected),
+    ).run(({ cold, flush }) => {
+      store.search(cold('a 100ms b 400ms |', { a: 'inv', b: 'invo' }));
+      flush();
+    });
+    await Promise.resolve();
+    expect(api.searchInvoices).toHaveBeenCalledExactlyOnceWith({
+      query: 'invo',
+    });
+  });
+});
+`,
+    'src/app/invoices/invoices.ts': `import { Component, inject } from '@angular/core';
+import { InvoiceListStore } from './invoices.store';
+
+@Component({
+  selector: 'app-invoices',
+  templateUrl: './invoices.html',
+  providers: [InvoiceListStore],
+})
+export class Invoices {
+  protected readonly store = inject(InvoiceListStore);
+}
+`,
+    'src/app/invoices/invoices.html': `@if (store.loading()) {
+  <p>Loading</p>
+} @else {
+  <p>{{ store.shown().length }} invoices</p>
+}
+`,
+    'src/app/invoices/invoices.spec.ts': `import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { Invoices } from './invoices';
+
+describe('Invoices', () => {
+  it('counts the invoices', async () => {
+    const fixture = TestBed.createComponent(Invoices);
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'invoices',
+    );
+  });
+});
+`,
+  };
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(join(app, rel, '..'), { recursive: true });
+    writeFileSync(join(app, rel), text);
+  }
+  const routesPath = join(app, 'src', 'app', 'app.routes.ts');
+  const routes = readFileSync(routesPath, 'utf8');
+  expect(routes).toContain("[{ path: '', component: Start }]");
+  writeFileSync(
+    routesPath,
+    routes.replace(
+      "[{ path: '', component: Start }]",
+      "[\n  { path: '', component: Start },\n  {\n    path: 'invoices',\n    title: 'Invoices',\n    loadComponent: () => import('./invoices/invoices').then((m) => m.Invoices),\n  },\n]",
+    ),
+  );
+  const checks = run(
+    repo,
+    'npx nx run-many -t lint test build -p redesign-web --skip-nx-cache',
+  );
+  expect(checks.code, checks.out).toBe(0);
+  const bundle = () =>
+    execSync(
+      `grep -rl __REDUX_DEVTOOLS_EXTENSION__ ${join(repo, 'dist', 'apps', 'redesign-web')} || true`,
+      { encoding: 'utf8' },
+    ).trim();
+  expect(bundle(), 'production build').toBe('');
+  const dev = run(
+    repo,
+    'npx nx run redesign-web:build:development --skip-nx-cache',
+  );
+  expect(dev.code, dev.out).toBe(0);
+  expect(bundle(), 'development build').not.toBe('');
+  writeFileSync(routesPath, routes);
+  for (const dir of ['src/app/api', 'src/app/invoices'])
+    rmSync(join(app, dir), { recursive: true, force: true });
 }
 
 describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
@@ -613,7 +1015,8 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     expect(lint.out.match(/Arbitrary values/g)?.length).toBe(2);
     writeFileSync(probePath, original);
 
-    if (framework === 'angular') angularRulesProbe(repo);
+    rulesProbe(repo, framework);
+    if (framework === 'angular') angularScreenProbe(repo);
 
     // The banner setting reaches the app: off, the unit tests see it off.
     const off = run(
@@ -650,7 +1053,7 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     const drifted = run(repo, 'npx --no kit-tools ci');
     expect(drifted.code).toBe(1);
     expect(drifted.out).toContain(
-      `check-redesign-web: apps/redesign-web/eslint.config.mjs lacks the kit's ${framework === 'angular' ? 'lint block (token-only Tailwind, the Angular rules and the API client seam)' : 'token-only Tailwind block'}`,
+      `check-redesign-web: apps/redesign-web/eslint.config.mjs lacks the kit's lint block (token-only Tailwind, the code rules and the API client seam)`,
     );
     // So does an entry after the kit's block that turns its rules off.
     sh(

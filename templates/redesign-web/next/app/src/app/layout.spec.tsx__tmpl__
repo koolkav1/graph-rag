@@ -1,0 +1,20 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { redesignEnv } from '../redesign-env';
+import RootLayout, { metadata } from './layout';
+
+vi.mock('./global.css', () => ({}));
+
+describe('RootLayout', () => {
+  it('frames a page with the title, the navigation and the banner setting', () => {
+    const html = renderToStaticMarkup(
+      <RootLayout>
+        <p>page</p>
+      </RootLayout>,
+    );
+    expect(html).toContain(String(metadata.title));
+    expect(html).toContain('aria-label="Screens"');
+    expect(html).toContain('<p>page</p>');
+    expect(html.includes('role="note"')).toBe(redesignEnv.showDisclaimerBanner);
+  });
+});

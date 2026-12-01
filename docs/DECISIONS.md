@@ -219,8 +219,11 @@ capabilities repo.
 | framework-angular | `angular-developer`, `angular-new-app`                                                                                                             | upstream |
 | framework-angular | `ngrx-signalstore`, `frontend-rules-angular` (written by this kit)                                                                                 | local    |
 | framework-react   | `vercel-react-best-practices`, `vercel-composition-patterns`, `web-design-guidelines`                                                              | upstream |
+| framework-react   | `frontend-rules-react` (written by this kit)                                                                                                       | local    |
 | framework-next    | `next-dev-loop`, `next-cache-components-adoption`, `next-bundle-optimizer`                                                                         | upstream |
+| framework-next    | `frontend-rules-next` (written by this kit)                                                                                                        | local    |
 | framework-vue     | `vue-best-practices`, `vue-pinia-best-practices`, `vue-router-best-practices`, `vue-testing-best-practices` (experimental, not yet in the Vue org) | upstream |
+| framework-vue     | `frontend-rules-vue` (written by this kit)                                                                                                         | local    |
 | framework-svelte  | `svelte-code-writer`, `svelte-core-bestpractices`                                                                                                  | upstream |
 | kit-maintenance   | `skill-creator` (Anthropic), for people working on the kit only                                                                                    | upstream |
 
@@ -228,10 +231,11 @@ Written by this kit: `preflight`, `build-extractor`, `git-history-mine`,
 `jira-fetch`, `capability-taxonomy`, the role skills (D17, including
 `screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`,
 `design-brief`, `chat-panel-builder`, `job-analyst` and
-`tailwind-v4-tokens`, and in the `framework-angular` set
-`ngrx-signalstore` and `frontend-rules-angular` (build step 5f). The
-React, Next.js and Vue rules skills follow in 5f's last pull request, each
-in its framework's set. The kit writes a skill only where no official one
+`tailwind-v4-tokens`, and, each in its framework's set, `ngrx-signalstore`
+and one `frontend-rules-<framework>` per redesign framework (Angular,
+React, Next.js, Vue; build step 5f). Each rules skill stands alone, since
+only its framework's set is installed, and a test holds its "lint:" claims
+to that framework's block. The kit writes a skill only where no official one
 exists. A rules skill describes the kit's rules for `apps/redesign-web`
 (D31, D32) and adds to the framework's official skills without repeating
 them; every rule a lint rule can enforce is in the generator's wiring and
@@ -373,9 +377,11 @@ skill set. Nx 23 removed its own Tailwind generators, so
 the kit's generator writes the Tailwind v4 setup, the token import and the
 lint rules itself (D31, D33). A person runs the generator, never an agent;
 it loads the framework's plugin with `ensurePackage` at the workspace's own
-Nx version and pins it there, writes the kit's wiring and an app shell
-(navigation, the light/dark toggle, the banner, a Playwright smoke test in
-both themes), and records the framework and state in `kit-install.json`.
+Nx version and pins it there, generates every framework with Vitest as
+its unit test runner, writes the kit's wiring and an app shell
+(navigation, the light/dark toggle, the banner, a spec beside each of its
+units, a Playwright smoke test in both themes), and records the framework
+and state in `kit-install.json`.
 `kit-tools ci` fails when the wiring differs from the installed kit's
 (`check-redesign-web`); the generator run again, or the release migration,
 puts the wiring back and leaves the rest of the app alone. Backend demos
@@ -383,35 +389,64 @@ puts the wiring back and leaves the rest of the app alone. Backend demos
 work.
 
 **D31. Code rules enforced by lint.**
-One `frontend-rules-<framework>` skill per redesign framework (D30). For
-Angular: NgRx SignalStore, standalone components, signal inputs,
-`@if`/`@for`, OnPush, no `any`, a size limit per component, token-only
-Tailwind classes, and screens and stores that reach the backend only
-through the API client (D36). Wherever a
-lint rule can enforce a rule, it does (`eslint-plugin-better-tailwindcss`
-banning arbitrary values, plus each framework's own ESLint plugin); a rule only
-in prose is advice. For colours, token-only is enforced, not described: the
-app's stylesheet removes Tailwind's default colours before it imports the
-theme, so the plugin's `no-unknown-classes` rejects any colour that is not a
-token, and `no-restricted-classes` rejects every arbitrary value (`[...]`
-and `(...)`). Spacing, type sizes and radii keep Tailwind's own scale.
+One `frontend-rules-<framework>` skill per redesign framework (D30). The
+app is written the same way in all four: TypeScript only; screens, stores
+and hooks reach the backend only through the API client (D36); the state
+of D32 and no other library; no `any`; at most 200 lines per file;
+token-only Tailwind classes; reusable components in `src/app/ui/` that
+are generic and take their content from the caller (content projection,
+slots, `children`); a spec beside every component, service, store, hook
+or other file with behaviour, run on Vitest; marble tests (`TestScheduler`)
+for code that uses RxJS streams. Angular adds NgRx SignalStore, standalone
+components, signal inputs, `@if`/`@for`, OnPush, every template in its own
+`.html` file, and signals first: RxJS only in stores and services. React
+and Next.js add function components and the rules of hooks; React may use
+RxJS for streams. Vue adds `<script setup lang="ts">` with type-based props
+and emits. Wherever a lint rule can enforce a rule, it does
+(`eslint-plugin-better-tailwindcss` banning arbitrary values, each
+framework's own ESLint plugin, core rules, and the kit's own plugin); a
+rule only in prose is advice. For colours, token-only is enforced, not
+described: the app's stylesheet removes Tailwind's default colours before
+it imports the theme, so the plugin's `no-unknown-classes` rejects any
+colour that is not a token, and `no-restricted-classes` rejects every
+arbitrary value (`[...]` and `(...)`). Spacing, type sizes and radii keep
+Tailwind's own scale.
 
-For Angular the kit's block in the app's ESLint config sets, as errors:
+The kit's block in the app's ESLint config sets, as errors, for every
+framework:
 
-| Rule                                        | Lint rule ids                                                                                                                                               |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Only the API client reaches the backend     | `@typescript-eslint/no-restricted-imports`, `no-restricted-globals`, `no-restricted-syntax` (outside `src/app/api/` and `src/app/app.config.ts`)            |
-| The state of D32, not the common other ones | `@typescript-eslint/no-restricted-imports`                                                                                                                  |
-| Standalone                                  | `@angular-eslint/prefer-standalone`                                                                                                                         |
-| Signal inputs and queries, `readonly`       | `@angular-eslint/prefer-signals`, `@angular-eslint/no-inputs-metadata-property`, `@angular-eslint/no-queries-metadata-property`                             |
-| `@if`/`@for`                                | `@angular-eslint/template/prefer-control-flow`                                                                                                              |
-| OnPush (Angular 22's default)               | `@angular-eslint/prefer-on-push-component-change-detection`                                                                                                 |
-| No `any`                                    | `@typescript-eslint/no-explicit-any`, `@angular-eslint/template/no-any`, `@typescript-eslint/ban-ts-comment`                                                |
-| 200 lines per `.ts` file and per template   | `max-lines` (blank lines and comments not counted; specs and `src/app/api/` exempt)                                                                         |
-| Token-only styling                          | `better-tailwindcss/*` above, `@angular-eslint/template/no-inline-styles`, `no-restricted-syntax` (arbitrary values in strings in code, component `styles`) |
-| Code lint can read                          | `no-restricted-syntax` (`.ts` and `.html` only, a `templateUrl` ending in `.html`, an inline `template` that is one string)                                 |
+| Rule                                        | Lint rule ids                                                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Only the API client reaches the backend     | `no-restricted-imports`, `no-restricted-globals`, `no-restricted-syntax` (outside `src/app/api/`, and for Angular `src/app/app.config.ts`) |
+| The state of D32, not the common other ones | `no-restricted-imports`                                                                                                                    |
+| TypeScript only                             | `no-restricted-syntax` (any other script extension under `src/`)                                                                           |
+| No `any`                                    | `no-restricted-syntax` (`TSAnyKeyword`), `no-warning-comments` (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`)                           |
+| 200 lines per file                          | `max-lines` (blank lines and comments not counted; specs and `src/app/api/` exempt)                                                        |
+| Token-only styling                          | `better-tailwindcss/*`, `no-restricted-syntax` (arbitrary values in strings in code), `no-restricted-imports` (CSS modules)                |
+| Generic reusable components                 | `graph-rag-kit/ui-projection` (a component in `src/app/ui/` takes content through `<ng-content>`, `<slot>` or `children`)                  |
+| A spec beside every unit                    | `graph-rag-kit/spec-file`                                                                                                                  |
+| Marble tests for RxJS streams               | `graph-rag-kit/marble-tests`                                                                                                               |
 
-The import rule covers Angular's HTTP client and `XhrFactory`, `rxjs`'s
+and per framework:
+
+| Framework      | Rule                                       | Lint rule ids                                                                                                                                              |
+| -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Angular        | Standalone                                 | `@angular-eslint/prefer-standalone`                                                                                                                        |
+| Angular        | Signal inputs and queries, `readonly`      | `@angular-eslint/prefer-signals`, `@angular-eslint/no-inputs-metadata-property`, `@angular-eslint/no-queries-metadata-property`                            |
+| Angular        | `@if`/`@for`                               | `@angular-eslint/template/prefer-control-flow`                                                                                                             |
+| Angular        | OnPush (Angular 22's default)              | `@angular-eslint/prefer-on-push-component-change-detection`                                                                                                |
+| Angular        | No `$any()`, no inline or component styles | `@angular-eslint/template/no-any`, `@angular-eslint/template/no-inline-styles`, `no-restricted-syntax` (`styles`, `styleUrl`)                              |
+| Angular        | Templates in `.html` files                 | `no-restricted-syntax` (`template`, a `templateUrl` not ending in `.html`)                                                                                 |
+| Angular        | Signals first                              | `no-restricted-syntax` (an RxJS import in a component file, the `async` pipe)                                                                              |
+| Angular        | DevTools in development only (D32)         | `no-restricted-syntax` (a `signalStore` without `withDevtools`), `no-restricted-imports` (`withDevtools` from the toolkit directly)                        |
+| React, Next.js | Function components, rules of hooks        | `no-restricted-syntax` (class components, a `style` prop), `react-hooks/rules-of-hooks`                                                                    |
+| Vue            | `<script setup lang="ts">`, typed props    | `vue/block-lang`, `vue/component-api-style`, `vue/define-props-declaration`, `vue/define-emits-declaration`                                                |
+| Vue            | No inline or block styles                  | `vue/no-static-inline-styles`, `vue/no-restricted-v-bind` (`:style`), `vue/no-restricted-block` (`<style>`), `vue/no-restricted-syntax` (arbitrary values) |
+
+The import and syntax rules are ESLint's own, not typescript-eslint's:
+Vue's config does not register typescript-eslint for `.vue` files, and one
+set of rules then serves every framework. The import rule covers Angular's
+HTTP client, `XhrFactory` and the NgRx toolkit's `httpMutation`, `rxjs`'s
 `ajax`, `fetch`, `webSocket` and internal paths, the common HTTP,
 GraphQL, realtime and gRPC client packages, generated gRPC stubs by
 their generators' file names (`_pb`, `_pb_service`, `_connect`,
@@ -419,26 +454,37 @@ their generators' file names (`_pb`, `_pb_service`, `_connect`,
 file inside `src/app/api/` other than its entry. `fetch`,
 `XMLHttpRequest`, `WebSocket`, `EventSource` and `WebTransport` are banned
 as globals; a member with one of those names or `sendBeacon`, on any
-object, a declaration with one of those names, `require()`, an
-`import('…')` type and `import()` of anything but a relative path are
-banned too. Inside `src/app/api/`, a component or a re-export of a
-transport fails lint. Under `REDESIGN_STATE=none` the import rule also
-bans `@ngrx/signals`. Code generated into `src/app/api/generated/` is
-not linted.
+object, a declaration with one of those names, `require()`, `import x =
+require()`, an `import('…')` type and `import()` of anything but a
+relative path are banned too. Inside `src/app/api/`, a component (an
+Angular decorator, JSX, a `.vue` file) or a re-export of a transport
+fails lint. Under `REDESIGN_STATE=none` the import rule also bans the
+framework's default library. Code generated into `src/app/api/generated/`
+is not linted.
+
+The kit's own rules (`graph-rag-kit/*`) ship in the plugin package as
+`@graph-rag-kit/nx/eslint-plugin`, for what no published rule checks: a
+spec file beside a file that declares a function or a class (entry
+points, routes, the app config and `src/testing/` helpers exempt), a
+`TestScheduler` in the spec of a file that imports RxJS operators or
+`rxMethod`, and projected content in `src/app/ui/`.
 
 The block sets `noInlineConfig`, so no comment in the app turns a rule
-off, and gives every rule that takes options at the lowest supported version its options, so an earlier
-team entry can neither turn one off nor loosen it. Where the workspace
-has ESLint installed, `check-redesign-web` also reads the settings in
-effect: for sample files of each kind it compares the app's config with
-the same config plus the kit's block appended again, and fails on a
-difference, an ignored file, or another `eslint.config.*` that ESLint
-reads first. It fails a `lint` target written by hand too.
+off, and gives every rule that takes options at the lowest supported
+version its options, so an earlier team entry can neither turn one off
+nor loosen it. Where the workspace has ESLint installed,
+`check-redesign-web` also reads the settings in effect: for sample files
+of each kind it compares the app's config with the same config plus the
+kit's block appended again, and fails on a difference, an ignored file,
+or another `eslint.config.*` that ESLint reads first. It fails a `lint`
+target written by hand too.
 
-Rule ids and options checked at angular-eslint 22.5.0 and 22.8.0,
-typescript-eslint 8.58.0 and 8.74.0, and ESLint 10.0.0 and 10.16.0 (the
-ranges `@nx/angular` 24.1.0 writes, at their floors and as they resolved
-on 2026-12-01). What lint cannot see stays advice and code review:
+Rule ids and options checked at the floors of the ranges Nx 24.1.0's
+generators write and at what they resolved to on 2026-12-01: ESLint
+10.0.0 and 10.16.0, typescript-eslint 8.58.0 and 8.74.0, angular-eslint
+22.5.0 and 22.8.0, `eslint-config-next` 16.4.0 and 16.4.6,
+`eslint-plugin-vue` 10.8.0 and 10.13.0, `eslint-plugin-react-hooks` 7.1.1.
+What lint cannot see stays advice and code review:
 
 - a transport the API client hands out through a variable;
 - a network global reached through another variable or `eval`;
@@ -446,7 +492,8 @@ on 2026-12-01). What lint cannot see stays advice and code review:
 - a package outside the lists (packages are a person's change, and agents add none);
 - a workspace library (also a person's change);
 - a default-palette class in a string in code (the palette is removed, so it makes no CSS);
-- implicit `any`, which is the compiler's job (the app is generated in strict mode).
+- whether a spec tests what it should, or a reusable component is generic;
+- implicit `any`, which is the compiler's job (the apps are generated in strict mode).
 
 **D32. Default state management.**
 Angular: NgRx SignalStore. React: built-ins plus TanStack Query. Next.js: Server
@@ -456,6 +503,15 @@ islands plus Nano Stores.
 `REDESIGN_STATE` overrides: `none` for Angular, React and Vue (the
 framework's own state only). This is the state of the app's data; the shell's
 light/dark choice is view state, held with each framework's built-ins.
+Angular's SignalStore stores connect to the Redux DevTools through
+`@angular-architects/ngrx-toolkit` (pinned with the state library) in
+development only: every store imports `withDevtools` from the app's
+`src/app/devtools.ts`, and the production build's file replacement swaps
+in `devtools.prod.ts`, which exports the toolkit's stub, so the DevTools
+code is not in the production bundle. Both files and the replacement are
+kit-owned and checked by `check-redesign-web`. Angular is signals first:
+components read signals, and RxJS stays in stores and services for
+streams. React may use RxJS for streams too.
 
 **D33. Theme tokens.**
 Optional input in W3C Design Tokens (DTCG) JSON at `inputs/design/tokens.json`
@@ -1636,3 +1692,73 @@ a model use recorded outputs, so the gates are tested without model calls.
     Nx's own Angular config, and add the new rules, generated code and
     the three drifts above. Each unit test added here fails on the first
     commit of this pull request.
+- 2026-12-01, skills pass (build step 5f), fourth pull request: the
+  React, Next.js and Vue rules skills, and the same rules for every
+  framework (asked for by the person running the kit, in one pull
+  request):
+  - **The asks.** Angular templates in `.html` files; reusable Tailwind
+    components that are generic and use content projection; a spec per
+    component, service and store; the Redux DevTools through
+    `@angular-architects/ngrx-toolkit` in development only, removed from
+    production; signals first, with RxJS marble tests wherever RxJS is
+    used; 200 lines per file and the Angular pattern for React, Next.js
+    and Vue, all in TypeScript; React may use RxJS for streams; Vitest as
+    every framework's unit test runner. Each is a lint rule where a rule
+    can check it (D31), with the spec and marble rules in a plugin the kit
+    ships (the person chose kit rules over a ci check).
+  - **The kit's ESLint plugin.** `scripts/lib/eslint-plugin.mjs`, plain
+    Node, published as `@graph-rag-kit/nx/eslint-plugin` and loaded by
+    every app's lint block: `spec-file`, `marble-tests`, `ui-projection`.
+    A file has behaviour when it declares a function or a class (or is a
+    `.vue` component); constants and route tables need no spec. A spec
+    needs marble tests when its source imports RxJS operators or
+    `rxMethod`; `firstValueFrom`, `lastValueFrom` and type imports alone
+    do not count. The kit repository now lists `eslint` (10.16.0, already
+    installed through Nx) as a dev dependency for the plugin's tests.
+  - **Core rules in place of typescript-eslint's** (departs from the third
+    pull request). Vue's config does not register typescript-eslint for
+    `.vue` files, and registering it from the kit's block could clash with
+    a team's own registration ("Cannot redefine plugin"). So
+    `no-restricted-imports` is ESLint's (with a selector for
+    `import x = require()`), `any` is a `TSAnyKeyword` selector and
+    `@ts-` comments are `no-warning-comments`, the same for every
+    framework.
+  - **React and Next.js** take their React-shaped rules from core
+    selectors (class components, a `style` prop): with ESLint 10, Nx's
+    React config registers only `react-hooks`, since `eslint-plugin-react`
+    and `jsx-a11y` have no ESLint 10 release. `eslint-config-next` brings
+    them for Next.js, but one set of rules serves both. Next.js keeps no
+    client data library: TanStack Query fails lint there (D32).
+  - **Vue**: `<script setup lang="ts">` with type-based props and emits,
+    and no `<style>` block, `style` attribute or `:style` binding.
+  - **The DevTools** (D32): pinned at 22.0.0 (released 2026-08-31; its
+    `@ngrx/store` peer is optional), connected through the kit-owned
+    `src/app/devtools.ts` and replaced in the production build by
+    `devtools.prod.ts`, which exports the toolkit's stub. nx-e2e builds a
+    store into a screen and finds the DevTools code in the development
+    bundle and not in the production one. `httpMutation`, which calls
+    `HttpClient` itself, fails lint outside the API client.
+  - **Next.js on Vitest** (D30). `@nx/next` 24.1.0 supports
+    `unitTestRunner: vitest`; the fixture was recorded again from it, and
+    the shell's specs moved from `specs/` to beside what they test.
+  - **The shells** gained a spec per unit and `src/testing/memory-storage.ts`
+    for the specs; Angular's three inline templates moved to `.html`
+    files. A CSS module import fails lint in every framework.
+  - **gRPC and signals** (D36): browser gRPC clients (Connect, grpc-web,
+    protobuf-ts) use their own `fetch` or XHR transports, never Angular's
+    `HttpClient`, so `httpResource` cannot serve them, and Angular's
+    interceptors do not see them. A signals-first read uses Angular's
+    `resource()` with a loader that calls the Promise-returning client;
+    interceptors for auth and retries belong to the transport inside
+    `src/app/api/`.
+  - **Upstream skills read** at their pins (a summary of each is in the
+    rules skills' "this skill wins" lists): their examples call `fetch`,
+    SWR or database clients from components, style with CSS and `style`,
+    install packages and tools, and (vuejs-ai) use JavaScript and the
+    Options API. The rules skills name each difference.
+  - **Versions checked** for the new rule ids, at the floors and the
+    newest of Nx 24.1.0's ranges: `eslint-config-next` 16.4.0 and 16.4.6
+    (with `next` 16.4.0 and 16.4.6), `eslint-plugin-vue` 10.8.0 and
+    10.13.0, `vue-eslint-parser` 10.4.1 and 10.5.1, `eslint-plugin-react-hooks`
+    7.1.1; and Next.js 16.4's `updateTag`, `cacheLife` and `cacheTag`,
+    which `frontend-rules-next` names.

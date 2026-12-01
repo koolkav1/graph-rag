@@ -13,7 +13,8 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./eslint-plugin": "./dist/kit/scripts/lib/eslint-plugin.mjs"
   },
   "bin": {
     "kit-tools": "./dist/kit/bin/kit-tools.mjs",

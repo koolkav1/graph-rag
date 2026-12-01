@@ -1,0 +1,25 @@
+import { act, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useMemoryStorage } from '../testing/memory-storage';
+import { applyTheme } from '../theme';
+import { ThemeToggle } from './theme-toggle';
+
+describe('ThemeToggle', () => {
+  beforeEach(() => {
+    useMemoryStorage();
+    applyTheme(null);
+  });
+
+  it('follows the system until it is used, then remembers the choice', () => {
+    render(<ThemeToggle />);
+    const root = document.documentElement;
+    expect(root.getAttribute('data-theme')).toBeNull();
+    const button = screen.getByRole('button', { name: /switch to the/i });
+    act(() => button.click());
+    const chosen = root.getAttribute('data-theme');
+    expect(['light', 'dark']).toContain(chosen);
+    expect(globalThis.localStorage.getItem('redesign-theme')).toBe(chosen);
+    act(() => button.click());
+    expect(root.getAttribute('data-theme')).not.toBe(chosen);
+  });
+});

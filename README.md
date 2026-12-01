@@ -242,7 +242,7 @@ installs the sample app, `apps/redesign-web`, with the plugin's
 `redesign-web` generator (`REDESIGN_FRAMEWORK`: Angular, React, Next.js or
 Vue, made by the framework's official Nx plugin). It writes Tailwind v4 on
 your theme, lint rules that allow only the theme's colours and no arbitrary
-values (for Angular also the app's code rules, and a ban on reaching the
+values (also the app's code rules, a spec per unit, and a ban on reaching the
 network outside its API client), a light/dark toggle that follows the system setting,
 the disclaimer banner and a Playwright smoke test in both themes, and
 `kit-tools ci` holds that wiring to the installed kit. The extractors add

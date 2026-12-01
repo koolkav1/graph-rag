@@ -17,16 +17,7 @@ import {
 /** Switches between light and dark; until it is used, the system setting decides. */
 @Component({
   selector: 'app-theme-toggle',
-  template: `
-    <button
-      type="button"
-      class="rounded-sm border px-3 py-1 text-sm"
-      [attr.aria-label]="label()"
-      (click)="toggle()"
-    >
-      {{ theme() === 'dark' ? 'Light theme' : 'Dark theme' }}
-    </button>
-  `,
+  templateUrl: './theme-toggle.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ThemeToggle {

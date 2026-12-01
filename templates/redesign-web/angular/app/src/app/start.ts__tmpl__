@@ -2,13 +2,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 @Component({
   selector: 'app-start',
-  template: `
-    <h1 class="text-2xl font-semibold">Start</h1>
-    <p class="mt-2">
-      The approved screens appear in the navigation once they are converted
-      from their designs.
-    </p>
-  `,
+  templateUrl: './start.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Start {}

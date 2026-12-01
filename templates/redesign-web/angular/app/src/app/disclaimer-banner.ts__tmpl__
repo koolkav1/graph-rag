@@ -3,11 +3,7 @@ import { DISCLAIMER } from '../disclaimer';
 
 @Component({
   selector: 'app-disclaimer-banner',
-  template: `
-    <p role="note" aria-label="Disclaimer" class="border-b px-6 py-2 text-sm">
-      {{ text }}
-    </p>
-  `,
+  templateUrl: './disclaimer-banner.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DisclaimerBanner {

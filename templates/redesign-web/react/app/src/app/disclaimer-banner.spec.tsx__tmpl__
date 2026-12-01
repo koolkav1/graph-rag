@@ -1,0 +1,11 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { DISCLAIMER } from '../disclaimer';
+import { DisclaimerBanner } from './disclaimer-banner';
+
+describe('DisclaimerBanner', () => {
+  it('shows the disclaimer as a note', () => {
+    render(<DisclaimerBanner />);
+    expect(screen.getByRole('note').textContent).toBe(DISCLAIMER);
+  });
+});

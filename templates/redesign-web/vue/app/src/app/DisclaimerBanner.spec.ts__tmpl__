@@ -1,0 +1,11 @@
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { DISCLAIMER } from '../disclaimer';
+import DisclaimerBanner from './DisclaimerBanner.vue';
+
+describe('DisclaimerBanner', () => {
+  it('shows the disclaimer as a note', () => {
+    const wrapper = mount(DisclaimerBanner);
+    expect(wrapper.find('[role="note"]').text()).toBe(DISCLAIMER);
+  });
+});

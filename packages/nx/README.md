@@ -71,12 +71,19 @@ kit's wiring: Tailwind v4 (`@tailwindcss/postcss` for Angular and Next.js,
 default colours removed so that the only colours are the theme's, and
 `eslint-plugin-better-tailwindcss` in the app's flat config, rejecting
 unknown classes and arbitrary values (`[...]` and `(...)`). Spacing, type
-sizes and radii keep Tailwind's own scale. For Angular the same block also
-sets D31's rules as errors (standalone, signal inputs, control flow,
-OnPush, no `any`, 200 lines per file, the chosen state library only) and
-lets only `src/app/api/` and `src/app/app.config.ts` reach the network. It
-sets `noInlineConfig`, so `eslint-disable` comments in the app are
-ignored, and its settings for the rules it sets replace the team's.
+sizes and radii keep Tailwind's own scale. The same block sets D31's code
+rules as errors, in every framework: TypeScript only, no `any`, 200 lines
+per file, the chosen state library only, a spec beside every unit, marble
+tests for RxJS streams, generic reusable components in `src/app/ui/`, and
+only `src/app/api/` (and Angular's `app.config.ts`) reaching the network;
+plus each framework's own (Angular: standalone, signal inputs, control
+flow, OnPush, templates in `.html` files, signals first, the Redux
+DevTools in development builds only; React and Next.js: function
+components; Vue: `<script setup lang="ts">`, no styles). The kit's own
+rules come from `@graph-rag-kit/nx/eslint-plugin`. The block sets
+`noInlineConfig`, so `eslint-disable` comments in the app are ignored,
+and its settings for the rules it sets replace the team's. Every
+framework's unit tests run on Vitest.
 Versions are pinned. Build-time
 settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`) reach the app through a
 `redesign-env` target that runs before every build, serve and test. The

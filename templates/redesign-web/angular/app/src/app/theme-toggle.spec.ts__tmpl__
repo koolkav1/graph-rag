@@ -1,0 +1,25 @@
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useMemoryStorage } from '../testing/memory-storage';
+import { applyTheme } from '../theme';
+import { ThemeToggle } from './theme-toggle';
+
+describe('ThemeToggle', () => {
+  beforeEach(() => {
+    useMemoryStorage();
+    applyTheme(null);
+  });
+
+  it('switches to the other theme and names the next one', async () => {
+    const fixture = TestBed.createComponent(ThemeToggle);
+    await fixture.whenStable();
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      'button',
+    ) as HTMLButtonElement;
+    const before = button.getAttribute('aria-label');
+    button.click();
+    await fixture.whenStable();
+    expect(document.documentElement.getAttribute('data-theme')).not.toBeNull();
+    expect(button.getAttribute('aria-label')).not.toBe(before);
+  });
+});
