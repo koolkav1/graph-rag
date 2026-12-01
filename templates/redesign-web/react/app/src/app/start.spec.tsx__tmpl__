@@ -1,0 +1,10 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { Start } from './start';
+
+describe('Start', () => {
+  it('says where the screens will appear', () => {
+    render(<Start />);
+    expect(screen.getByRole('heading', { name: 'Start' })).toBeTruthy();
+  });
+});

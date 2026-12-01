@@ -45,6 +45,7 @@ for (const file of [
   join('lib', 'skills.mjs'),
   join('lib', 'kit-files.mjs'),
   join('lib', 'redesign-web.mjs'),
+  join('lib', 'eslint-plugin.mjs'),
 ])
   copy(join(repo, 'scripts', file), join(kit, 'scripts', file));
 

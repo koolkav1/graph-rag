@@ -1,0 +1,9 @@
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import StartView from './StartView.vue';
+
+describe('StartView', () => {
+  it('says where the screens will appear', () => {
+    expect(mount(StartView).find('h1').text()).toBe('Start');
+  });
+});

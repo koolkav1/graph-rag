@@ -1,0 +1,46 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useMemoryStorage } from './testing/memory-storage';
+import {
+  applyTheme,
+  currentTheme,
+  otherTheme,
+  storedTheme,
+  subscribeTheme,
+} from './theme';
+
+describe('theme', () => {
+  beforeEach(() => {
+    useMemoryStorage();
+    applyTheme(null);
+  });
+
+  it('follows the system until a theme is chosen', () => {
+    expect(storedTheme()).toBeNull();
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
+    expect(['light', 'dark']).toContain(currentTheme());
+  });
+
+  it('shows and remembers a choice, and forgets it on null', () => {
+    applyTheme('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(storedTheme()).toBe('dark');
+    expect(currentTheme()).toBe('dark');
+    applyTheme(null);
+    expect(storedTheme()).toBeNull();
+  });
+
+  it('names the other theme', () => {
+    expect(otherTheme('dark')).toBe('light');
+    expect(otherTheme('light')).toBe('dark');
+  });
+
+  it('tells subscribers about a change until they unsubscribe', () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeTheme(listener);
+    applyTheme('light');
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    applyTheme('dark');
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});

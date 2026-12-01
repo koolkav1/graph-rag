@@ -3,7 +3,7 @@
 // It creates apps/redesign-web with the framework's official Nx plugin (D30),
 // so Nx manages its dependencies and migrations, then writes what the kit
 // owns: the Tailwind v4 setup with the redesign theme, the lint block
-// (token-only Tailwind; for Angular also D31's code rules and the API
+// (token-only Tailwind; D31's code rules and the API
 // client seam), the pinned versions and the target that writes the build-time
 // settings. Then the app shell: navigation, the light/dark toggle (D36), the
 // disclaimer banner (D37), a start page and a Playwright smoke test in both
@@ -48,7 +48,11 @@ export interface WiringModule {
   };
   styleEntry(framework: string): string;
   styleHeader(framework: string): string;
-  ownedFiles(framework: string): { path: string; content: string }[];
+  ownedFiles(
+    framework: string,
+    state: string,
+  ): { path: string; content: string }[];
+  withDevtoolsReplacement<T>(project: T, framework: string, state: string): T;
   withLintBlock(text: string, framework: string, state: string): string;
   withVitePlugin(text: string): string;
   withStyleHeader(text: string, framework: string): string;
@@ -115,7 +119,7 @@ function appOptions(
     case 'vue':
       return { ...common, unitTestRunner: 'vitest', routing: true };
     case 'next':
-      return { ...common, unitTestRunner: 'jest' };
+      return { ...common, unitTestRunner: 'vitest' };
   }
 }
 
@@ -128,7 +132,12 @@ const REPLACED: Record<Framework, string[]> = {
     'src/views/HomeView.vue',
     'src/views/AboutView.vue',
   ],
-  next: ['src/app/page.module.css', 'src/app/api/hello/route.ts'],
+  next: [
+    'src/app/page.module.css',
+    'src/app/api/hello/route.ts',
+    // Specs sit beside what they test (D31).
+    'specs/index.spec.tsx',
+  ],
 };
 
 interface KitInstallRecord {
@@ -272,7 +281,8 @@ export function writeWiring(
   env: NodeJS.ProcessEnv,
 ): void {
   const at = (rel: string) => `${w.APP}/${rel}`;
-  for (const f of w.ownedFiles(framework)) tree.write(at(f.path), f.content);
+  for (const f of w.ownedFiles(framework, state))
+    tree.write(at(f.path), f.content);
   const style = at(w.styleEntry(framework));
   tree.write(
     style,
@@ -337,7 +347,8 @@ export function writeWiring(
           ]),
         ];
       }
-      return project;
+      // D32: the production build leaves the DevTools out.
+      return w.withDevtoolsReplacement(project, framework, state);
     },
   );
   updateJson(tree, 'nx.json', (nxJson) => w.withEnvInputs(nxJson));

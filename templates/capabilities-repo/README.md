@@ -65,8 +65,9 @@ tickets closed with no code, and where a ticket and the code disagree.
     with the kit's `redesign-web` generator: Angular, React, Next.js or Vue
     through the framework's own Nx plugin, Tailwind on the company theme,
     lint rules that allow only the theme's colours and no arbitrary
-    values (for Angular also the app's code rules, and a ban on reaching
-    the network outside its API client), a light/dark toggle and a disclaimer banner. The extractors add
+    values, plus the app's code rules (a spec per unit among them) and a
+    ban on reaching the network outside its API client, a light/dark toggle
+    and a disclaimer banner. The extractors add
     the request and response shapes of the endpoints, for the app's mock
     API.
 

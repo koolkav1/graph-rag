@@ -1,0 +1,21 @@
+import { mount } from '@vue/test-utils';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useMemoryStorage } from '../testing/memory-storage';
+import { applyTheme } from '../theme';
+import ThemeToggle from './ThemeToggle.vue';
+
+describe('ThemeToggle', () => {
+  beforeEach(() => {
+    useMemoryStorage();
+    applyTheme(null);
+  });
+
+  it('switches to the other theme and names the next one', async () => {
+    const wrapper = mount(ThemeToggle);
+    const button = wrapper.find('button');
+    const before = button.attributes('aria-label');
+    await button.trigger('click');
+    expect(document.documentElement.getAttribute('data-theme')).not.toBeNull();
+    expect(button.attributes('aria-label')).not.toBe(before);
+  });
+});

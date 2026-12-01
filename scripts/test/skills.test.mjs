@@ -364,5 +364,12 @@ describe('the kit manifest', () => {
       .map((s) => s.name)
       .sort();
     assert.deepEqual(angular, ['frontend-rules-angular', 'ngrx-signalstore']);
+    for (const fw of ['react', 'next', 'vue'])
+      assert.deepEqual(
+        manifest.skills
+          .filter((s) => s.set === `framework-${fw}` && s.mode === 'local')
+          .map((s) => s.name),
+        [`frontend-rules-${fw}`],
+      );
   });
 });

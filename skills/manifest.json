@@ -26,15 +26,15 @@
       "default": false
     },
     "framework-react": {
-      "description": "Vercel React skills.",
+      "description": "Vercel React skills, and the kit's frontend-rules-react for the redesign app.",
       "default": false
     },
     "framework-next": {
-      "description": "Official Next.js skills.",
+      "description": "Official Next.js skills, and the kit's frontend-rules-next for the redesign app.",
       "default": false
     },
     "framework-vue": {
-      "description": "vuejs-ai skills (experimental, not yet in the Vue org).",
+      "description": "vuejs-ai skills (experimental, not yet in the Vue org), and the kit's frontend-rules-vue for the redesign app.",
       "default": false
     },
     "framework-svelte": {
@@ -426,6 +426,11 @@
       }
     },
     {
+      "name": "frontend-rules-react",
+      "set": "framework-react",
+      "mode": "local"
+    },
+    {
       "name": "next-dev-loop",
       "set": "framework-next",
       "mode": "upstream",
@@ -457,6 +462,11 @@
         "path": "skills/next-bundle-optimizer",
         "license": "MIT"
       }
+    },
+    {
+      "name": "frontend-rules-next",
+      "set": "framework-next",
+      "mode": "local"
     },
     {
       "name": "vue-best-practices",
@@ -501,6 +511,11 @@
         "path": "skills/vue-testing-best-practices",
         "license": "MIT"
       }
+    },
+    {
+      "name": "frontend-rules-vue",
+      "set": "framework-vue",
+      "mode": "local"
     },
     {
       "name": "svelte-code-writer",

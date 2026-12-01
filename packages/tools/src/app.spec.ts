@@ -389,6 +389,7 @@ interface Wiring {
   styleEntry(f: string): string;
   withStyleHeader(t: string, f: string): string;
   withLintBlock(t: string, f: string, s?: string): string;
+  styleHeader(f: string): string;
   lintBlock(f: string, s?: string): string;
   withVitePlugin(t: string): string;
   withEnvInputs<T>(nx: T): T;
@@ -477,9 +478,11 @@ describe('the redesign app', () => {
 
   it('passes as the generator wrote it, and after a formatter rewrote it', async () => {
     expect(await redesignWebDrift(root)).toEqual([]);
-    const lint = read(`${w.APP}/eslint.config.mjs`)
-      .replaceAll("'", '"')
-      .replace(/\n {2}/g, '\n    ');
+    const lint = await format(read(`${w.APP}/eslint.config.mjs`), {
+      parser: 'babel',
+      singleQuote: false,
+      printWidth: 60,
+    });
     write(`${w.APP}/eslint.config.mjs`, lint);
     write(
       `${w.APP}/src/redesign-base.css`,
@@ -514,7 +517,7 @@ describe('the redesign app', () => {
     for (const p of [
       "apps/redesign-web/src/redesign-base.css differs from the kit's",
       "apps/redesign-web/src/styles.css does not start with the kit's Tailwind and theme imports",
-      "apps/redesign-web/eslint.config.mjs lacks the kit's token-only Tailwind block as the last entry of its config, or it was edited",
+      "apps/redesign-web/eslint.config.mjs lacks the kit's lint block (token-only Tailwind, the code rules and the API client seam) as the last entry of its config, or it was edited",
       'apps/redesign-web/project.json: the redesign-env target is missing or changed',
       'apps/redesign-web/project.json: target build does not depend on redesign-env',
       'nx.json: namedInputs.sharedGlobals lacks { "env": "REDESIGN_SHOW_DISCLAIMER_BANNER" }',
@@ -536,7 +539,7 @@ describe('the redesign app', () => {
           /(\/\/ graph-rag kit: token-only[\s\S]*?\/\/ end of the graph-rag kit block)/,
           '/*\n$1\n*/',
         ),
-        "lacks the kit's token-only Tailwind block",
+        "lacks the kit's lint block (token-only Tailwind, the code rules and the API client seam)",
       ],
       [
         lintPath,
@@ -544,7 +547,7 @@ describe('the redesign app', () => {
           /\n\];\s*\n\s*export default/,
           "\n  { rules: { 'better-tailwindcss/no-unknown-classes': 'off' } },\n];\n\nexport default",
         ),
-        "lacks the kit's token-only Tailwind block as the last entry",
+        "lacks the kit's lint block (token-only Tailwind, the code rules and the API client seam) as the last entry",
       ],
       [
         `${w.APP}/src/styles.css`,
@@ -664,22 +667,15 @@ describe('the redesign app', () => {
         ),
       ).toEqual([]);
 
-    // Every rule the skill marks "lint:" is configured as an error.
-    const skill = readFileSync(
-      join(kitRoot()!, 'skills', 'frontend-rules-angular', 'SKILL.md'),
-      'utf8',
-    );
-    const claimed = [...skill.matchAll(/lint:\s+`([^`]+)`/g)].map((m) => m[1]!);
-    expect(claimed.length).toBeGreaterThanOrEqual(10);
-    const block = w.lintBlock('angular', 'ngrx-signalstore').replace(/\s/g, '');
-    for (const id of new Set(claimed))
-      expect(
-        block.includes(`'${id}':'error'`) || block.includes(`'${id}':['error'`),
-        id,
-      ).toBe(true);
-    // Only the API client and the app config may reach a transport.
-    expect(block).toContain(
-      "files:['src/app/api/**/*.ts','src/app/app.config.ts']",
+    // Only the API client, the app config and the DevTools switch may
+    // reach a transport.
+    const angularBlock = w
+      .lintBlock('angular', 'ngrx-signalstore')
+      .replace(/\s/g, '');
+    expect(angularBlock).toContain("files:['src/app/api/**/*.{ts,tsx,vue}']");
+    expect(angularBlock).toContain("files:['src/app/app.config.ts']");
+    expect(angularBlock).toContain(
+      "files:['src/app/devtools.ts','src/app/devtools.prod.ts']",
     );
 
     const edits: [string, string][] = [
@@ -689,10 +685,18 @@ describe('the redesign app', () => {
       ],
       ['allowExplicitOnPush: true', 'allowExplicitOnPush: false'],
       // A space inside a string: the glob then matches nothing (review of 5f).
-      ["files: ['**/*.ts'],\n    rules", "files: ['**/*.ts '],\n    rules"],
+      [
+        "files: ['src/**/*.ts'],\n    rules",
+        "files: ['src/**/*.ts '],\n    rules",
+      ],
       ["'@angular-eslint/no-queries-metadata-property': 'error',", ''],
       ['max: 200', 'max: 400'],
-      ["files: ['src/app/api/**/*.ts'", "files: ['src/app/**/*.ts'"],
+      [
+        "files: ['src/app/api/**/*.{ts,tsx,vue}']",
+        "files: ['src/app/**/*.{ts,tsx,vue}']",
+      ],
+      // Anchored to the app's folder wherever ESLint runs (review of 5f).
+      ['basePath: import.meta.dirname,\n    files', 'files'],
       ['|axios|ky|ofetch', ''],
       ["'no-restricted-globals': [", "'no-restricted-globals': ['off',"],
       ["'@angular-eslint/template/prefer-control-flow': 'error',", ''],
@@ -701,7 +705,7 @@ describe('the redesign app', () => {
       expect(config, from).toContain(from);
       expect(lintProblems(config.replace(from, to)), from).toEqual([
         expect.stringContaining(
-          "lacks the kit's lint block (token-only Tailwind, the Angular rules and the API client seam)",
+          "lacks the kit's lint block (token-only Tailwind, the code rules and the API client seam)",
         ),
       ]);
     }
@@ -710,7 +714,7 @@ describe('the redesign app', () => {
       lintProblems(
         config.replace(
           /\n\];\s*\n\s*export default/,
-          "\n  { rules: { '@typescript-eslint/no-restricted-imports': 'off' } },\n];\n\nexport default",
+          "\n  { rules: { 'no-restricted-imports': 'off' } },\n];\n\nexport default",
         ),
       ),
     ).toHaveLength(1);
@@ -737,9 +741,106 @@ describe('the redesign app', () => {
         })
         .join('\n'),
     ).toContain('the lint target is set by hand');
-    // Other frameworks keep the Tailwind block only.
-    expect(w.lintBlock('react')).not.toContain('no-restricted-imports');
+    // The production build must take the DevTools out (D32).
+    expect(
+      w
+        .wiringProblems({
+          framework: 'angular',
+          state: 'ngrx-signalstore',
+          read: (rel) =>
+            rel.endsWith('project.json')
+              ? JSON.stringify({ targets: { build: {} } })
+              : null,
+        })
+        .join('\n'),
+    ).toContain('so the DevTools would ship');
+    // Found by the review of the fourth pull request.
+    const projectWith = (targets: unknown) => (rel: string) =>
+      rel.endsWith('project.json') ? JSON.stringify({ targets }) : null;
+    const angularProblems = (read: (rel: string) => string | null) =>
+      w
+        .wiringProblems({
+          framework: 'angular',
+          state: 'ngrx-signalstore',
+          read,
+        })
+        .join('\n');
+    const replace = {
+      replace: 'apps/redesign-web/src/app/devtools.ts',
+      with: 'apps/redesign-web/src/app/devtools.prod.ts',
+    };
+    expect(
+      angularProblems(
+        projectWith({
+          build: {
+            configurations: {
+              production: {
+                fileReplacements: [
+                  replace,
+                  { ...replace, with: replace.replace },
+                ],
+              },
+            },
+          },
+        }),
+      ),
+    ).toContain('so the DevTools would ship');
+    expect(
+      angularProblems(
+        projectWith({
+          lint: { configurations: { ci: { args: ['--quiet'] } } },
+        }),
+      ),
+    ).toContain('the lint target is set by hand');
+    expect(
+      angularProblems((rel) =>
+        rel === 'nx.json'
+          ? JSON.stringify({
+              targetDefaults: { lint: { options: { args: ['--quiet'] } } },
+            })
+          : null,
+      ),
+    ).toContain('targetDefaults.lint changes how lint runs');
+    expect(
+      angularProblems((rel) =>
+        rel === 'nx.json' ? JSON.stringify({ namedInputs: {} }) : null,
+      ),
+    ).toContain('so lint would replay results from before a kit upgrade');
+    for (const css of [
+      '@utility brand-card { padding: 1rem; }',
+      '.brand { background-color: #ff0000; }',
+      '.brand { color: oklch(0.6 0.2 30); }',
+    ])
+      expect(
+        angularProblems((rel) =>
+          rel.endsWith('src/styles.css')
+            ? `${w.styleHeader('angular')}\n${css}\n`
+            : null,
+        ),
+        css,
+      ).toContain('adds theme values, utilities, plugins or colours');
   });
+
+  it.each(['angular', 'react', 'next', 'vue'])(
+    'holds every rule frontend-rules-%s marks "lint:" as an error in that framework\'s block (5f)',
+    (framework) => {
+      const skill = readFileSync(
+        join(kitRoot()!, 'skills', `frontend-rules-${framework}`, 'SKILL.md'),
+        'utf8',
+      );
+      const claimed = [...skill.matchAll(/lint:\s+`([^`]+)`/g)].map(
+        (m) => m[1]!,
+      );
+      expect(claimed.length).toBeGreaterThanOrEqual(10);
+      const block = w.lintBlock(framework).replace(/\s/g, '');
+      for (const id of new Set(claimed))
+        expect(
+          block.includes(`'${id}':'error'`) ||
+            block.includes(`'${id}':['error'`),
+          id,
+        ).toBe(true);
+    },
+  );
 
   it('runs in ci next to the kit-owned files, and not without them', async () => {
     write(`${w.APP}/src/styles.css`, '');

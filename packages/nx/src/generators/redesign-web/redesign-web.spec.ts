@@ -128,9 +128,30 @@ describe('redesign-web', () => {
     // D31's Angular rules, and only the API client and the app config reach
     // a transport (D36).
     expect(lint).toContain("'@angular-eslint/prefer-standalone': 'error',");
+    expect(lint).toContain("files: ['src/app/api/**/*.{ts,tsx,vue}'],");
+    expect(lint).toContain("files: ['src/app/app.config.ts'],");
     expect(lint).toContain(
-      "files: ['src/app/api/**/*.ts', 'src/app/app.config.ts'],",
+      "import graphRagKit from '@graph-rag-kit/nx/eslint-plugin';",
     );
+    // D32: the DevTools in development builds, out of production ones.
+    expect(text(tree, `${APP}/src/app/devtools.ts`)).toContain(
+      "export { withDevtools } from '@angular-architects/ngrx-toolkit';",
+    );
+    expect(text(tree, `${APP}/src/app/devtools.prod.ts`)).toContain(
+      'withDevToolsStub as withDevtools',
+    );
+    expect(
+      json(tree, `${APP}/project.json`).targets.build.configurations.production
+        .fileReplacements,
+    ).toContainEqual({
+      replace: `${APP}/src/app/devtools.ts`,
+      with: `${APP}/src/app/devtools.prod.ts`,
+    });
+    // Every template is a file of its own (D31).
+    expect(text(tree, `${APP}/src/app/start.ts`)).toContain(
+      "templateUrl: './start.html'",
+    );
+    expect(tree.exists(`${APP}/src/app/start.spec.ts`)).toBe(true);
     // Exact versions, the state library of D32.
     const pkg = json(tree, 'package.json');
     expect(pkg.devDependencies).toMatchObject({
@@ -140,6 +161,7 @@ describe('redesign-web', () => {
       'eslint-plugin-better-tailwindcss': '4.11.0',
     });
     expect(pkg.dependencies['@ngrx/signals']).toBe('22.0.1');
+    expect(pkg.dependencies['@angular-architects/ngrx-toolkit']).toBe('22.0.0');
     // The settings module before every target that reads it, never committed,
     // and an input of every task.
     const targets = json(tree, `${APP}/project.json`).targets;
@@ -194,12 +216,17 @@ describe('redesign-web', () => {
   ] as const)(
     'creates a %s app (state %s) that passes the ci check',
     async (framework, state, tailwind, stateLib) => {
+      const plugin = fakePlugin();
       await redesignWebGenerator(
         tree,
         { framework, skills: false },
-        fakePlugin().load,
+        plugin.load,
       );
       expect(ciProblems(tree)).toEqual([]);
+      // Every framework's unit tests run on Vitest (D30).
+      expect(plugin.calls[0]?.options).toMatchObject({
+        unitTestRunner: 'vitest',
+      });
       const pkg = json(tree, 'package.json');
       expect(pkg.devDependencies[tailwind]).toBe('4.3.5');
       if (stateLib) expect(pkg.dependencies[stateLib]).toBeTruthy();
@@ -218,11 +245,19 @@ describe('redesign-web', () => {
           "@import '../../../../redesign/theme.css';",
         );
         expect(tree.exists(`${APP}/src/app/api/hello/route.ts`)).toBe(false);
+        // Vitest, with specs beside what they test (D31).
+        expect(json(tree, 'package.json').devDependencies.vitest).toBeTruthy();
+        expect(tree.exists(`${APP}/specs/index.spec.tsx`)).toBe(false);
+        expect(tree.exists(`${APP}/src/app/page.spec.tsx`)).toBe(true);
       } else {
         expect(text(tree, `${APP}/vite.config.mts`)).toContain(
           'plugins: [tailwindcss(), ',
         );
       }
+      // React may use RxJS for streams (D32); the others install none.
+      expect(pkg.dependencies.rxjs).toBe(
+        framework === 'react' ? '7.8.2' : undefined,
+      );
       if (framework === 'react')
         expect(text(tree, `${APP}/src/main.tsx`)).toContain(
           '<QueryClientProvider client={queryClient}>',
@@ -325,6 +360,11 @@ describe('redesign-web', () => {
     const lint = text(tree, `${APP}/eslint.config.mjs`);
     expect(lint).toContain('REDESIGN_STATE is none (D32)');
     expect(lint).not.toContain('State is NgRx SignalStore');
+    expect(tree.exists(`${APP}/src/app/devtools.ts`)).toBe(false);
+    expect(
+      json(tree, `${APP}/project.json`).targets.build.configurations?.production
+        ?.fileReplacements ?? [],
+    ).toEqual([]);
     expect(json(tree, 'package.json').dependencies?.['@ngrx/signals']).toBe(
       undefined,
     );

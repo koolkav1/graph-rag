@@ -1,0 +1,15 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { DISCLAIMER } from '../disclaimer';
+import { DisclaimerBanner } from './disclaimer-banner';
+
+describe('DisclaimerBanner', () => {
+  it('shows the disclaimer as a note', async () => {
+    const fixture = TestBed.createComponent(DisclaimerBanner);
+    await fixture.whenStable();
+    const note = (fixture.nativeElement as HTMLElement).querySelector(
+      '[role="note"]',
+    );
+    expect(note?.textContent?.trim()).toBe(DISCLAIMER);
+  });
+});
