@@ -1009,7 +1009,13 @@ function typesPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
         .map((g) => g.repo),
     ),
   ].sort();
-  if (!repos.length)
+  for (const g of shapes.gaps.filter((x) => x.repo === '?'))
+    findings.push({
+      level: 'fail',
+      check: `shape ${g.endpoint}`,
+      detail: `${g.reason}: the screens brief names an endpoint the inventory of ${shapes.snapshot} does not have; follow prompts/phase7-design.md to fix the brief`,
+    });
+  if (!shapes.gaps.length)
     findings.push({
       level: 'ok',
       check: 'shapes',

@@ -355,10 +355,11 @@ SignalStore, standalone components, signal inputs, `@if`/`@for`, OnPush, no
 `any`, a size limit per component, and token-only Tailwind classes. Wherever a
 lint rule can enforce a rule, it does (`eslint-plugin-better-tailwindcss`
 banning arbitrary values, plus each framework's own ESLint plugin); a rule only
-in prose is advice. Token-only is enforced, not described: the app's
-stylesheet removes Tailwind's default colours before it imports the theme, so
-the plugin's `no-unknown-classes` rejects any colour that is not a token, and
-`no-restricted-classes` rejects every arbitrary value.
+in prose is advice. For colours, token-only is enforced, not described: the
+app's stylesheet removes Tailwind's default colours before it imports the
+theme, so the plugin's `no-unknown-classes` rejects any colour that is not a
+token, and `no-restricted-classes` rejects every arbitrary value (`[...]`
+and `(...)`). Spacing, type sizes and radii keep Tailwind's own scale.
 
 **D32. Default state management.**
 Angular: NgRx SignalStore. React: built-ins plus TanStack Query. Next.js: Server
@@ -403,9 +404,10 @@ both themes. Data comes from a mock API generated from the inventory's request
 and response types, behind an API client that one environment flag can point
 at the real backend later. The capabilities' Gherkin scenarios become
 Playwright acceptance tests. The request and response shapes come from the
-inventory's `types` and `params` (D14) of the brief's snapshot; an endpoint
-the brief names without them makes the mock generator fail, and `status`
-names `prompts/phase7-types.md`, which extends the extractor.
+inventory's `types` and `params` (D14) of the brief's snapshot; while an
+endpoint the brief names lacks them, `status` names
+`prompts/phase7-types.md`, which extends the extractor, and the mock
+generator refuses that endpoint.
 
 **D37. Disclaimers.**
 Stitch can hallucinate, and these designs will not be perfect: the first 5
@@ -1107,7 +1109,8 @@ a model use recorded outputs, so the gates are tested without model calls.
     recorded only type names, and nothing in the evidence carries shapes.
     It gains optional `types` (`name`, `file`, `lines`, `hash`, `schema`)
     and per-endpoint `params`, in the JSON Schema 2020-12 subset OpenAPI
-    3.1 uses, so a later API contract can take them over as they are. Named
+    3.1 uses, so a later API contract can take them over with refs and
+    names rewritten. Named
     types are `{"$ref": "#/types/<name>"}`; what the compiler cannot resolve
     is `{"unresolved": "<reason>"}`. `validate` checks refs, missing
     entries and path params against the route. The extractor skill and the
@@ -1132,8 +1135,9 @@ a model use recorded outputs, so the gates are tested without model calls.
     `REDESIGN_FRAMEWORK` (the environment, then `.env`). The framework
     plugin is pinned to the workspace's exact Nx version. With `--skills`
     (the default) it installs the framework's skill set through `init`.
-  - **The wiring is one module**, `scripts/lib/redesign-web.mjs`, which the
-    generator writes and `kit-tools ci` checks (`check-redesign-web`,
+  - **The wiring is described in one module**,
+    `scripts/lib/redesign-web.mjs`: the generator writes what it describes
+    and `kit-tools ci` checks it (`check-redesign-web`,
     wherever the kit-owned files are checked). The stylesheet starts with
     `@import 'tailwindcss' source(...)`, `redesign-base.css` (which removes
     Tailwind's default colours and lets the browser's own colours follow the
@@ -1170,3 +1174,79 @@ a model use recorded outputs, so the gates are tested without model calls.
     the graph end-to-end test installs the app, refuses the old extractor's
     run, adds the shapes, and shows that changing any other fact in the
     frozen inventory fails `check-pr`.
+- 2026-12-01, review of build step 5e (fixes before merge; three Fable 5.2
+  reviewers):
+  - **The wiring check reads what is in effect.** `check-redesign-web`
+    passed while token-only lint was off: the kit's block commented out, a
+    later config entry turning its rules off, `@theme` colours or a second
+    Tailwind import after the kit's in the stylesheet, a commented-out Vite
+    plugin. It now reads code without comments, requires the kit's block to
+    be the last entry of the exported config, and fails a stylesheet that
+    adds theme values or imports Tailwind again after the header. Limit: it
+    reads the entry stylesheet and the app's ESLint config only, so code
+    review still matters.
+  - **Arbitrary values in both forms**: `(...)` (Tailwind v4's
+    `bg-(--x)`) is banned like `[...]`. Lint also reads `routerLinkActive`,
+    Vue's `active-class` and the values of an object named `classes`; the
+    React shell keeps its active-link classes there, since a class string
+    returned from a function is not checked.
+  - **Inferred `dependsOn` kept.** Setting `dependsOn` replaced what Nx
+    infers, so `preview` and `serve-static` (React, Vue) and `start`
+    (Next.js) lost their dependency on `build`, and the smoke test failed
+    on a clean checkout in CI. The generator now merges the inferred list
+    (repairing older apps too), and ci fails a target that reads the
+    settings without depending on `redesign-env`. Limit: the per-file test
+    targets Nx Cloud's task splitting adds (`test-ci--<file>`) are not
+    covered; the kit's workspaces do not use Nx Cloud.
+  - **Repairs are safe after a formatter**: the stylesheet header is
+    matched as ci matches it, so it is never written twice; a second
+    `tailwindcss()` is not added; `export default [...]` and
+    `defineConfig([...])` configs are accepted.
+  - **Shapes are checked, not trusted.** Since shapes may change after the
+    freeze, ci runs `check-types <snapshot>` on every snapshot a pull
+    request touches: each type's declaration is re-read at the manifest
+    commit and must hash as recorded (as `symbols` hash). Limit: a field of
+    a real declaration can still be edited by hand; that is no different
+    from the rest of the inventory, which ci does not re-extract either.
+  - **Params are part of the shapes.** Once an inventory has `types`, every
+    endpoint needs `params` (`[]` for none), and a missing list is a gap
+    `status` names; an unresolved param is pending; an empty shape (`{}`)
+    fails `validate`. `extract-types` reports unresolved parts at any depth,
+    not only whole types, and refuses an extractor command without `{out}`,
+    which would write over the committed inventory.
+  - **Status and preflight agree** on a brief endpoint the inventory lacks:
+    it is the brief's problem (`phase7-design`), not the extractor's;
+    preflight fails it and no longer says "ok" while gaps remain.
+  - **Robustness.** The graph hash no longer throws on an inventory that
+    parses but is not one (status must never stop, as in 5d). An unknown
+    recorded state is reported by ci, not thrown. The state library
+    (`@ngrx/signals`, `@tanstack/react-query`, `pinia`) is pinned at
+    install but no longer held by ci, so a framework upgrade can move it.
+  - **Settings are read at first install.** `--framework`, `--state`,
+    `REDESIGN_FRAMEWORK` and `REDESIGN_STATE` choose the app once;
+    `kit-install.json` keeps them, the generator refuses a different
+    `--state` on an existing app (its code depends on it) and warns when
+    `.env` disagrees.
+  - **The shells.** Angular's toggle follows a system change while no
+    theme is chosen, and its active link has `aria-current`. Next.js
+    applies the stored theme in a script before the first paint, so a page
+    no longer flashes the system theme.
+  - **The extractor command stays as it is** in `prompts/phase7-types.md`:
+    the graph hashes `capabilities.config.yaml`, so changing the command
+    would send the pipeline back to Phase 3; an extractor option goes in
+    `tools/extract-<repo>/`. The prompt runs `clone-sources` before
+    preflight, takes unresolved endpoints from preflight's `shape` lines,
+    and says "never add or upgrade packages".
+  - **Docs.** "Token-only" is said of colours and arbitrary values; the
+    full-stack profiles (Next.js, Nuxt, SvelteKit) gained type notes;
+    `AGENTS.md` lists all the wiring ci checks and says a person reruns the
+    generator; `phase7-design` no longer says nothing follows; the
+    example's README explains the recorded shapes.
+  - **Tests.** Each fix has a test that fails on the 5e commit (run against
+    it in a separate worktree): shape gaps, declaration re-reading, the
+    malformed-inventory hash, the wiring bypasses, an unknown state, the
+    repairs, the inferred dependencies, the state refusal and the shells.
+    nx-e2e now probes lint with both arbitrary forms and an active-link
+    class, builds with the banner off, and adds an overriding entry after
+    the kit's block; the graph end-to-end test forges a declaration hash,
+    drops `{out}` and names an endpoint the inventory lacks.

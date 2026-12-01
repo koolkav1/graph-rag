@@ -10,9 +10,16 @@ const TITLE = <%- titleLiteral %>;
 
 export const metadata = { title: TITLE };
 
+// The stored light/dark choice, applied before the first paint so a page
+// never flashes the system theme (src/theme.ts keeps it in localStorage).
+const APPLY_STORED_THEME = `try{var t=localStorage.getItem('redesign-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APPLY_STORED_THEME }} />
+      </head>
       <body>
         <div className="flex min-h-screen flex-col">
           {redesignEnv.showDisclaimerBanner && <DisclaimerBanner />}

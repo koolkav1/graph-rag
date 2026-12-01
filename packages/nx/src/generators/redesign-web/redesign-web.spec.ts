@@ -124,7 +124,7 @@ describe('redesign-web', () => {
       "import betterTailwindcss from 'eslint-plugin-better-tailwindcss';",
     );
     expect(lint).toContain("files: ['**/*.ts', '**/*.html'],");
-    expect(lint).toContain('Arbitrary values are not allowed');
+    expect(lint).toContain('Arbitrary values ([...] or (...)) are not allowed');
     // Exact versions, the state library of D32.
     const pkg = json(tree, 'package.json');
     expect(pkg.devDependencies).toMatchObject({
@@ -227,6 +227,87 @@ describe('redesign-web', () => {
         );
     },
   );
+
+  it('keeps what Nx infers when it adds redesign-env, so preview, start and serve-static still build first (review of 5e)', async () => {
+    // Before: preview and serve-static (React, Vue) and start (Next) lost
+    // their inferred dependency on build, and the CI smoke test found no build.
+    for (const framework of ['react', 'next'] as const) {
+      const t = createTreeWithEmptyWorkspace();
+      t.write('kit-install.json', text(tree, 'kit-install.json'));
+      t.write('redesign/theme.css', '@theme {}\n');
+      await redesignWebGenerator(
+        t,
+        { framework, skills: false },
+        fakePlugin().load,
+      );
+      const targets = json(t, `${APP}/project.json`).targets;
+      const served =
+        framework === 'next'
+          ? ['start', 'serve-static']
+          : ['preview', 'serve-static'];
+      for (const name of served)
+        expect(targets[name].dependsOn, name).toEqual([
+          'build',
+          'redesign-env',
+        ]);
+      expect(targets.build.dependsOn).toEqual(['^build', 'redesign-env']);
+      expect(targets.dev.dependsOn).toEqual(['redesign-env']);
+    }
+  });
+
+  it('repairs an app made before that fix, and refuses to change its state (review of 5e)', async () => {
+    const plugin = fakePlugin();
+    await redesignWebGenerator(
+      tree,
+      { framework: 'react', skills: false },
+      plugin.load,
+    );
+    tree.write(
+      `${APP}/project.json`,
+      JSON.stringify({
+        ...json(tree, `${APP}/project.json`),
+        targets: {
+          ...json(tree, `${APP}/project.json`).targets,
+          preview: { dependsOn: ['redesign-env'] },
+        },
+      }),
+    );
+    await redesignWebGenerator(tree, { skills: false }, plugin.load);
+    expect(json(tree, `${APP}/project.json`).targets.preview.dependsOn).toEqual(
+      ['redesign-env', 'build'],
+    );
+    await expect(
+      redesignWebGenerator(tree, { state: 'none', skills: false }, plugin.load),
+    ).rejects.toThrow('was made with state tanstack-query');
+  });
+
+  it('writes a shell that follows the system, marks the active link and does not flash the stored theme (review of 5e)', async () => {
+    await redesignWebGenerator(
+      tree,
+      { framework: 'angular', skills: false },
+      fakePlugin().load,
+    );
+    expect(text(tree, `${APP}/src/app/app.html`)).toContain(
+      'ariaCurrentWhenActive="page"',
+    );
+    expect(text(tree, `${APP}/src/app/theme-toggle.ts`)).toContain(
+      'subscribeTheme(',
+    );
+    const next = createTreeWithEmptyWorkspace();
+    const { redesignWeb: _made, ...record } = json(tree, 'kit-install.json');
+    next.write('kit-install.json', JSON.stringify(record));
+    next.write('redesign/theme.css', '@theme {}\n');
+    await redesignWebGenerator(
+      next,
+      { framework: 'next', skills: false },
+      fakePlugin().load,
+    );
+    const layout = text(next, `${APP}/src/app/layout.tsx`);
+    expect(layout).toContain('<html lang="en" suppressHydrationWarning>');
+    expect(layout).toContain(
+      'dangerouslySetInnerHTML={{ __html: APPLY_STORED_THEME }}',
+    );
+  });
 
   it('takes the framework and state from .env, and installs no state library for none', async () => {
     tree.write('.env', 'REDESIGN_FRAMEWORK=react\nREDESIGN_STATE=none\n');

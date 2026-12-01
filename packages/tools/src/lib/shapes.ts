@@ -4,6 +4,7 @@
 // is frozen once its snapshot has work recorded, so shapes are added later by
 // `extract-types`, which proves that nothing else in the inventory changed.
 
+import { createHash } from 'node:crypto';
 import { loadConfig } from './config.js';
 import { loadBrief } from './design.js';
 import { exists } from './io.js';
@@ -18,6 +19,45 @@ export function refsOf(shape: Shape): string[] {
   const out: string[] = [];
   const walk = (s: Shape) => {
     if (s.$ref) out.push(s.$ref);
+    for (const p of Object.values(s.properties ?? {})) walk(p);
+    if (s.items) walk(s.items);
+    if (typeof s.additionalProperties === 'object')
+      walk(s.additionalProperties);
+    for (const o of s.oneOf ?? []) walk(o);
+  };
+  walk(shape);
+  return out;
+}
+
+/** Paths of shapes that say nothing: no type, ref, enum, const, oneOf or unresolved reason. */
+export function emptyShapes(shape: Shape, at: string): string[] {
+  const out: string[] = [];
+  const walk = (s: Shape, path: string) => {
+    if (
+      s.type === undefined &&
+      s.$ref === undefined &&
+      s.enum === undefined &&
+      s.const === undefined &&
+      s.oneOf === undefined &&
+      s.unresolved === undefined
+    )
+      out.push(path);
+    for (const [k, p] of Object.entries(s.properties ?? {}))
+      walk(p, `${path}.${k}`);
+    if (s.items) walk(s.items, `${path}[]`);
+    if (typeof s.additionalProperties === 'object')
+      walk(s.additionalProperties, `${path}{}`);
+    (s.oneOf ?? []).forEach((o, i) => walk(o, `${path}|${i}`));
+  };
+  walk(shape, at);
+  return out;
+}
+
+/** Every `unresolved` reason inside a shape, without following refs. */
+export function unresolvedReasons(shape: Shape): string[] {
+  const out: string[] = [];
+  const walk = (s: Shape) => {
+    if (s.unresolved) out.push(s.unresolved);
     for (const p of Object.values(s.properties ?? {})) walk(p);
     if (s.items) walk(s.items);
     if (typeof s.additionalProperties === 'object')
@@ -58,12 +98,24 @@ export function shapeProblems(inv: Inventory): string[] {
           problems.push(
             `types: ${t.name} refers to ${ref}, which is not in types`,
           );
-    for (const e of inv.endpoints ?? [])
+    for (const e of inv.endpoints ?? []) {
       for (const name of typeNamesOf(e))
         if (!names.has(name))
           problems.push(
             `${e.id ?? e.action_symbol}: ${name} has no entry in types`,
           );
+      // An extractor that writes shapes writes params too: [] means none,
+      // a missing list means they were never extracted.
+      if (!e.params)
+        problems.push(
+          `${e.id ?? e.action_symbol}: no params, though the inventory has types (an endpoint without parameters has params: [])`,
+        );
+    }
+    for (const t of types)
+      for (const at of emptyShapes(t.schema, t.name))
+        problems.push(
+          `types: ${at} is an empty shape; write { "unresolved": "<reason>" } when the compiler cannot tell`,
+        );
   }
   const known = new Set((types ?? []).map((t) => t.name));
   for (const e of inv.endpoints ?? []) {
@@ -71,6 +123,10 @@ export function shapeProblems(inv: Inventory): string[] {
     const who = e.id ?? e.action_symbol;
     const seen = new Set<string>();
     for (const p of e.params) {
+      for (const at of emptyShapes(p.schema, `param ${p.name}`))
+        problems.push(
+          `${who}: ${at} is an empty shape; write { "unresolved": "<reason>" } when the compiler cannot tell`,
+        );
       const key = `${p.in} ${p.name}`;
       if (seen.has(key)) problems.push(`${who}: param ${key} appears twice`);
       seen.add(key);
@@ -239,6 +295,23 @@ export function shapeGaps(
     const byName = new Map<string, TypeShape>(
       inv.types.map((t) => [t.name, t]),
     );
+    if (!e.params)
+      gaps.push({
+        endpoint: id,
+        repo: inv.repo,
+        reason: 'it has no params',
+        extractor: true,
+      });
+    for (const p of e.params ?? []) {
+      const unresolved = unresolvedIn(p.schema, byName);
+      if (unresolved)
+        gaps.push({
+          endpoint: id,
+          repo: inv.repo,
+          reason: `param ${p.name} is unresolved: ${unresolved}`,
+          extractor: false,
+        });
+    }
     for (const name of typeNamesOf(e)) {
       const t = byName.get(name);
       if (!t)
@@ -306,4 +379,50 @@ export function screenShapeGaps(paths: Paths): {
   const ids = [...new Set(brief.screens.flatMap((s) => s.endpoints))].sort();
   const inventories = loadInventories(paths, loadConfig(paths), brief.snapshot);
   return { snapshot: brief.snapshot, gaps: shapeGaps(inventories, ids) };
+}
+
+/** sha256 of a declaration's lines, as for symbols: line endings normalised to \n. */
+export function linesHash(text: string, lines: [number, number]): string {
+  const all = text.replace(/\r\n?/g, '\n').split('\n');
+  return `sha256:${createHash('sha256')
+    .update(all.slice(lines[0] - 1, lines[1]).join('\n'))
+    .digest('hex')}`;
+}
+
+/**
+ * Each type's declaration, re-read from the source at the inventory's
+ * commit: the file exists, the lines are in it and hash as recorded. Shapes
+ * may change after a snapshot's inventory is frozen, so ci re-reads them.
+ */
+export function typeSourceProblems(
+  inv: Inventory,
+  read: (path: string) => string | null,
+): string[] {
+  const problems: string[] = [];
+  for (const t of inv.types ?? []) {
+    if (t.file === null && t.lines === null && t.hash === null) continue;
+    if (t.file === null || t.lines === null || t.hash === null) {
+      problems.push(
+        `${inv.repo} type ${t.name}: file, lines and hash are all set or all null`,
+      );
+      continue;
+    }
+    const text = read(t.file);
+    if (text === null) {
+      problems.push(
+        `${inv.repo} type ${t.name}: ${t.file} is not in ${inv.repo} at ${inv.commit.slice(0, 12)}`,
+      );
+      continue;
+    }
+    const count = text.replace(/\r\n?/g, '\n').split('\n').length;
+    if (t.lines[0] > t.lines[1] || t.lines[1] > count)
+      problems.push(
+        `${inv.repo} type ${t.name}: lines ${t.lines.join('-')} are not in ${t.file} (${count} lines)`,
+      );
+    else if (linesHash(text, t.lines) !== t.hash)
+      problems.push(
+        `${inv.repo} type ${t.name}: ${t.file}:${t.lines.join('-')} does not hash to ${t.hash}; the shape is not from this source`,
+      );
+  }
+  return problems;
 }

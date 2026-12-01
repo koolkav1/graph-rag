@@ -70,3 +70,13 @@ end-to-end test says so and the hash must be copied again. The test shows
 that nothing is designed before the approval, that only the person's own
 pull request can approve, and that the approval lapses when the jobs
 change.
+
+For the sample app, `repos/backend/<snapshot>/src/invoices/invoice.ts`
+declares the invoice an endpoint returns (the same in both snapshots, so
+the diff is unchanged), and `recorded/1.1/types/invoicing-backend.json`
+holds the shapes an extractor extended for types would add. The stand-in
+extractor adds them once `tools/extract-invoicing-backend/writes-types`
+exists in the capabilities repo (or with `--types`). The end-to-end test
+installs the app, shows that the old extractor's run is refused, adds the
+shapes with `extract-types`, and shows that ci re-reads each declaration
+and that no other fact of the frozen 1.1 inventory may change.

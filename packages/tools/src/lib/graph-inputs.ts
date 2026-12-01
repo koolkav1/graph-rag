@@ -80,16 +80,23 @@ const INVENTORY = /^snapshots\/[^/]+\/inventory\/(?!join\.json$)[^/]+\.json$/;
 function graphBytes(root: string, f: string): Buffer | string {
   const bytes = readFileSync(join(root, f));
   if (!INVENTORY.test(f)) return bytes;
-  let inv: Inventory;
+  // Anything that is not a well-formed inventory is hashed as it is: an
+  // unreadable file must never stop status (validate reports it).
   try {
-    inv = JSON.parse(bytes.toString('utf8')) as Inventory;
+    const inv = JSON.parse(bytes.toString('utf8')) as Inventory;
+    const endpoints = Array.isArray(inv?.endpoints) ? inv.endpoints : [];
+    if (
+      !inv ||
+      typeof inv !== 'object' ||
+      (!inv.types && !endpoints.some((e) => e && e.params))
+    )
+      return bytes;
+    delete inv.types;
+    for (const e of endpoints) if (e) delete e.params;
+    return toJson(inv);
   } catch {
     return bytes;
   }
-  if (!inv.types && !(inv.endpoints ?? []).some((e) => e.params)) return bytes;
-  delete inv.types;
-  for (const e of inv.endpoints ?? []) delete e.params;
-  return toJson(inv);
 }
 
 /** sha256 over each file's path and bytes, in order (inventories without their type shapes). */

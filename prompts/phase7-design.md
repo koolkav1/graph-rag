@@ -17,9 +17,9 @@ Phase 5.5 chat panel (D34, D35): the `design-brief` role writes what to
 draw, one screen per approved job; Google Stitch draws it through the kit's
 runner, or a person exports a screen from Claude Design by hand;
 `kit-tools normalize-design` maps every design onto the theme tokens and
-fails any value it cannot map. You never edit what the tools write. The
-sample app that turns these designs into code arrives in a later kit
-release.
+fails any value it cannot map. You never edit what the tools write. Once
+the designs are merged, a person installs the sample app
+(`apps/redesign-web`) that the screens are converted into.
 
 Roles are subagents of the same name. If one is missing, start a general
 subagent and tell it to load the skill of that name; say so in the pull

@@ -250,24 +250,83 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     expect(checks.out, checks.out).toContain('Successfully ran targets');
     expect(checks.code).toBe(0);
 
-    // A class outside the theme, or an arbitrary value, fails lint.
-    const start = {
-      angular: 'src/app/start.ts',
-      react: 'src/app/start.tsx',
-      vue: 'src/views/StartView.vue',
-      next: 'src/app/page.tsx',
-    }[framework]!;
-    const startPath = join(repo, 'apps', 'redesign-web', start);
-    const original = readFileSync(startPath, 'utf8');
-    writeFileSync(
-      startPath,
-      original.replace('text-2xl font-semibold', 'bg-blue-500 p-[13px]'),
-    );
+    // A class outside the theme, an arbitrary value in either form, and the
+    // same in an active link's classes, fail lint.
+    const probes: Record<string, [string, [string, string][]]> = {
+      angular: [
+        'src/app/app.html',
+        [
+          [
+            'routerLinkActive="font-semibold"',
+            'routerLinkActive="bg-purple-500"',
+          ],
+          [
+            'class="w-56 border-r p-4"',
+            'class="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+      react: [
+        'src/app/app.tsx',
+        [
+          [
+            "active: 'block px-2 py-1 font-semibold'",
+            "active: 'block px-2 py-1 bg-purple-500'",
+          ],
+          [
+            'className="w-56 border-r p-4"',
+            'className="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+      vue: [
+        'src/app/App.vue',
+        [
+          ['active-class="font-semibold"', 'active-class="bg-purple-500"'],
+          [
+            'class="w-56 border-r p-4"',
+            'class="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+      next: [
+        'src/app/layout.tsx',
+        [
+          ['className="font-semibold"', 'className="bg-purple-500"'],
+          [
+            'className="w-56 border-r p-4"',
+            'className="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+    };
+    const [probeFile, edits] = probes[framework]!;
+    const probePath = join(repo, 'apps', 'redesign-web', probeFile);
+    const original = readFileSync(probePath, 'utf8');
+    let probed = original;
+    for (const [from, to] of edits) {
+      expect(probed, from).toContain(from);
+      probed = probed.replace(from, to);
+    }
+    writeFileSync(probePath, probed);
     const lint = run(repo, 'npx nx run redesign-web:lint --skip-nx-cache');
     expect(lint.code).toBe(1);
-    expect(lint.out).toContain('Unknown class detected: bg-blue-500');
-    expect(lint.out).toContain('Arbitrary values are not allowed');
-    writeFileSync(startPath, original);
+    expect(lint.out).toContain('Unknown class detected: bg-purple-500');
+    expect(lint.out.match(/Arbitrary values/g)?.length).toBe(2);
+    writeFileSync(probePath, original);
+
+    // The banner setting reaches the app: off, the unit tests see it off.
+    const off = run(
+      repo,
+      'REDESIGN_SHOW_DISCLAIMER_BANNER=false npx nx run redesign-web:test --skip-nx-cache',
+    );
+    expect(off.code, off.out).toBe(0);
+    expect(
+      readFileSync(
+        join(repo, 'apps', 'redesign-web', 'src', 'redesign-env.ts'),
+        'utf8',
+      ),
+    ).toContain('showDisclaimerBanner: false,');
 
     // The smoke test, with the browser set to light and then to dark.
     // On CI, with the system libraries the browser needs.
@@ -292,6 +351,23 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     expect(drifted.code).toBe(1);
     expect(drifted.out).toContain(
       "check-redesign-web: apps/redesign-web/eslint.config.mjs lacks the kit's token-only Tailwind block",
+    );
+    // So does an entry after the kit's block that turns its rules off.
+    sh(
+      repo,
+      'npx nx g @graph-rag-kit/nx:redesign-web --skills=false --no-interactive',
+    );
+    const kitBlock = readFileSync(lintConfig, 'utf8');
+    writeFileSync(
+      lintConfig,
+      kitBlock.replace(
+        /\n(\]\)?;\s*(export default [\w$]+;\s*)?)$/,
+        "\n  { rules: { 'better-tailwindcss/no-unknown-classes': 'off' } },\n$1",
+      ),
+    );
+    expect(readFileSync(lintConfig, 'utf8')).not.toBe(kitBlock);
+    expect(run(repo, 'npx --no kit-tools ci').out).toContain(
+      'as the last entry of its config',
     );
     sh(
       repo,

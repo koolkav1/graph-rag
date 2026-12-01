@@ -241,12 +241,13 @@ Claude Design, and `normalize-design` onto your theme. Then a person
 installs the sample app, `apps/redesign-web`, with the plugin's
 `redesign-web` generator (`REDESIGN_FRAMEWORK`: Angular, React, Next.js or
 Vue, made by the framework's official Nx plugin). It writes Tailwind v4 on
-your theme, lint rules that allow only theme tokens (no arbitrary values,
-no default palette), a light/dark toggle that follows the system setting,
+your theme, lint rules that allow only the theme's colours and no arbitrary
+values, a light/dark toggle that follows the system setting,
 the disclaimer banner and a Playwright smoke test in both themes, and
 `kit-tools ci` holds that wiring to the installed kit. The extractors add
-the request and response shapes of the screens' endpoints to the inventory
-(`kit-tools extract-types`), for the app's mock API. Converting the screens
+the request and response shapes of every endpoint to the inventory
+(`kit-tools extract-types`), which the app's mock API needs for the
+screens' endpoints. Converting the screens
 into the app, with the mock API and the acceptance tests, comes in the
 next kit release.
 

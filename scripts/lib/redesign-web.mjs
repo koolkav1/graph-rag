@@ -67,7 +67,11 @@ export function stateFor(framework, asked) {
 
 const usesVite = (framework) => framework === 'react' || framework === 'vue';
 
-/** devDependencies the wiring needs, and dependencies the state option needs. */
+/**
+ * devDependencies the wiring needs (pinned; ci checks them), and
+ * dependencies the state option needs (pinned at install only: the
+ * framework's own upgrades move them, so ci leaves them alone).
+ */
 export function packages(framework, state) {
   const dev = ['tailwindcss', 'eslint-plugin-better-tailwindcss'];
   if (usesVite(framework)) dev.push('@tailwindcss/vite');
@@ -76,7 +80,7 @@ export function packages(framework, state) {
     Object.fromEntries(names.sort().map((n) => [n, VERSIONS[n]]));
   return {
     devDependencies: pick(dev),
-    dependencies: pick([...STATES[framework].options[state]]),
+    dependencies: pick([...(STATES[framework]?.options[state] ?? [])]),
   };
 }
 
@@ -202,8 +206,10 @@ const LINT_FILES = {
   vue: ['**/*.ts', '**/*.vue'],
 };
 
-export const LINT_IMPORT =
-  "import betterTailwindcss from 'eslint-plugin-better-tailwindcss';";
+export const LINT_IMPORTS = [
+  "import betterTailwindcss from 'eslint-plugin-better-tailwindcss';",
+  "import { getDefaultSelectors } from 'eslint-plugin-better-tailwindcss/defaults';",
+];
 export const LINT_START =
   '// graph-rag kit: token-only Tailwind (D31). kit-tools ci checks this block; do not edit it.';
 export const LINT_END = '// end of the graph-rag kit block';
@@ -216,9 +222,20 @@ export function lintBlock(framework) {
     '  {',
     `    files: [${LINT_FILES[framework].map((f) => `'${f}'`).join(', ')}],`,
     "    plugins: { 'better-tailwindcss': betterTailwindcss },",
-    "    settings: { 'better-tailwindcss': { cwd: import.meta.dirname, entryPoint: '" +
-      entry +
-      "' } },",
+    '    settings: {',
+    "      'better-tailwindcss': {",
+    '        cwd: import.meta.dirname,',
+    `        entryPoint: '${entry}',`,
+    '        // Also the classes an active link gets (Angular, Vue), and the',
+    '        // values of an object named classes (React).',
+    '        selectors: [',
+    '          ...getDefaultSelectors(),',
+    "          { kind: 'attribute', name: '^routerLinkActive$', match: [{ type: 'strings' }] },",
+    "          { kind: 'attribute', name: '^active-class$', match: [{ type: 'strings' }] },",
+    "          { kind: 'variable', name: '^classes$', match: [{ type: 'objectValues' }] },",
+    '        ],',
+    '      },',
+    '    },',
     '    rules: {',
     "      'better-tailwindcss/no-unknown-classes': 'error',",
     "      'better-tailwindcss/no-conflicting-classes': 'error',",
@@ -229,8 +246,8 @@ export function lintBlock(framework) {
     '        {',
     '          restrict: [',
     '            {',
-    "              pattern: '^.*\\\\[.*\\\\].*$',",
-    "              message: 'Arbitrary values are not allowed: use a theme token (D31).',",
+    "              pattern: '^.*(\\\\[.*\\\\]|\\\\(.*\\\\)).*$',",
+    "              message: 'Arbitrary values ([...] or (...)) are not allowed: use a theme token (D31).',",
     '            },',
     '          ],',
     '        },',
@@ -241,7 +258,62 @@ export function lintBlock(framework) {
   ].join('\n');
 }
 
-/** The ESLint config with the kit's block added (or put back) at the end of the exported array. */
+/** Code without comments, so a commented-out line never counts. Strings are kept. */
+export function stripComments(text) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === '/' && next === '*') {
+      const j = text.indexOf('*/', i + 2);
+      i = j === -1 ? text.length : j + 2;
+    } else if (c === '/' && next === '/') {
+      const j = text.indexOf('\n', i);
+      i = j === -1 ? text.length : j;
+    } else {
+      out += c;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/** Where the exported config array closes: its last `]`, followed only by `)`, `;` and an `export default` of it. */
+function arrayClose(text) {
+  for (
+    let at = text.lastIndexOf(']');
+    at !== -1;
+    at = text.lastIndexOf(']', at - 1)
+  )
+    if (
+      /^\s*\)?\s*;?\s*(export\s+default\s+[\w$]+\s*;?\s*)?$/.test(
+        text.slice(at + 1),
+      )
+    )
+      return at;
+  return -1;
+}
+
+const addImports = (text, imports) => {
+  let out = text;
+  for (const line of imports) {
+    if (canonical(stripComments(out)).includes(canonical(line))) continue;
+    const found = [...out.matchAll(/^import [^\n]*;$/gm)];
+    const at = found.length
+      ? found.at(-1).index + found.at(-1)[0].length + 1
+      : 0;
+    out = `${out.slice(0, at)}${line}\n${out.slice(at)}`;
+  }
+  return out;
+};
+
+/** The ESLint config with the kit's block as the last entry of the exported array (put back when present). */
 export function withLintBlock(text, framework) {
   let out = text;
   const start = out.indexOf(LINT_START);
@@ -252,66 +324,84 @@ export function withLintBlock(text, framework) {
       throw new Error(
         `the ESLint config has "${LINT_START}" but not "${LINT_END}"`,
       );
-    out = out.slice(0, lineStart) + out.slice(out.indexOf('\n', end) + 1);
+    const lineEnd = out.indexOf('\n', end);
+    out =
+      out.slice(0, lineStart) + (lineEnd === -1 ? '' : out.slice(lineEnd + 1));
   }
-  if (!canonical(out).includes(canonical(LINT_IMPORT))) {
-    const imports = [...out.matchAll(/^import .*;$/gm)];
-    const at = imports.length
-      ? imports.at(-1).index + imports.at(-1)[0].length + 1
-      : 0;
-    out = `${out.slice(0, at)}${LINT_IMPORT}\n${out.slice(at)}`;
-  }
-  const close = out.search(/\n\];\s*\n\s*export default/);
+  out = addImports(out, LINT_IMPORTS);
+  const close = arrayClose(out);
   if (close === -1)
     throw new Error(
-      'the ESLint config is not an array exported by name (const x = [...]; export default x)',
+      'the ESLint config does not end with its exported array (export default [...], defineConfig([...]) or const x = [...]; export default x)',
     );
   const before = out.slice(0, close).replace(/,?\s*$/, ',');
-  return `${before}\n${lintBlock(framework)}${out.slice(close)}`;
+  return `${before}\n${lintBlock(framework)}\n${out.slice(close)}`;
 }
 
 export const VITE_IMPORT = "import tailwindcss from '@tailwindcss/vite';";
 
-/** The Vite config with the Tailwind plugin first in `plugins`. */
+/** The Vite config with the Tailwind plugin first in `plugins`, once. */
 export function withVitePlugin(text) {
-  let out = text;
-  if (!canonical(out).includes(canonical(VITE_IMPORT))) {
-    const imports = [...out.matchAll(/^import .*;$/gm)];
-    const at = imports.length
-      ? imports.at(-1).index + imports.at(-1)[0].length + 1
-      : 0;
-    out = `${out.slice(0, at)}${VITE_IMPORT}\n${out.slice(at)}`;
-  }
-  if (!/plugins:\s*\[\s*tailwindcss\(\)/.test(out)) {
+  let out = addImports(text, [VITE_IMPORT]);
+  if (!vitePluginFirst(out)) {
     if (!/plugins:\s*\[/.test(out))
       throw new Error('the Vite config has no plugins array');
+    out = out.replace(/tailwindcss\(\)\s*,?\s*/g, '');
     out = out.replace(/plugins:\s*\[\s*/, (m) => `${m}tailwindcss(), `);
   }
   return out;
 }
 
+const vitePluginFirst = (text) =>
+  /plugins:\s*\[\s*tailwindcss\(\)/.test(stripComments(text)) &&
+  (stripComments(text).match(/tailwindcss\(\)/g) ?? []).length === 1;
+
 /** The stylesheet with the kit's header first, once. */
 export function withStyleHeader(text, framework) {
   const header = styleHeader(framework);
+  const lines = new Set(header.split('\n').map(canonical));
   const kept = text
     .split('\n')
-    .filter((l) => !header.split('\n').includes(l))
+    .filter((l) => !lines.has(canonical(l)))
     .join('\n')
     .replace(/^\s+/, '');
   return `${header}\n${kept ? `\n${kept}` : ''}`.replace(/\n*$/, '\n');
 }
 
-/** Targets that need the settings module before they run, where the project has them. */
-export const ENV_CONSUMERS = [
-  'build',
-  'serve',
-  'dev',
-  'start',
-  'preview',
-  'serve-static',
-  'test',
-  'typecheck',
-];
+/** Targets that read the settings module, per framework: each depends on redesign-env. */
+export const ENV_TARGETS = {
+  angular: ['build', 'serve', 'serve-static', 'test'],
+  react: [
+    'build',
+    'serve',
+    'dev',
+    'preview',
+    'serve-static',
+    'test',
+    'typecheck',
+  ],
+  vue: [
+    'build',
+    'serve',
+    'dev',
+    'preview',
+    'serve-static',
+    'test',
+    'typecheck',
+  ],
+  next: ['build', 'dev', 'start', 'serve-static', 'test'],
+};
+
+/**
+ * What Nx 24's plugins infer as a target's dependsOn. Setting dependsOn in
+ * project.json replaces the inferred list, so the generator starts from it.
+ */
+export function inferredDependsOn(target) {
+  if (target === 'build') return ['^build'];
+  if (target === 'preview' || target === 'start' || target === 'serve-static')
+    return ['build'];
+  return [];
+}
 
 export const ENV_TARGET = {
   command: `npx --no kit-tools redesign-env --out ${APP}/${ENV_MODULE}`,
@@ -342,6 +432,10 @@ export function wiringProblems({ framework, state, read }) {
     return [
       `kit-install.json records redesign-web framework ${framework}, not one of ${FRAMEWORKS.join(', ')}`,
     ];
+  if (!(state in STATES[framework].options))
+    problems.push(
+      `kit-install.json records redesign-web state ${state}, not one of ${Object.keys(STATES[framework].options).join(', ')} for ${framework}`,
+    );
   for (const f of ownedFiles(framework)) {
     const text = read(at(f.path));
     if (text === null) problems.push(`${at(f.path)} is missing; ${fix}`);
@@ -351,21 +445,34 @@ export function wiringProblems({ framework, state, read }) {
   const style = read(at(styleEntry(framework)));
   if (style === null)
     problems.push(`${at(styleEntry(framework))} is missing; ${fix}`);
-  else if (!canonical(style).startsWith(canonical(styleHeader(framework))))
-    problems.push(
-      `${at(styleEntry(framework))} does not start with the kit's Tailwind and theme imports; ${fix}`,
-    );
+  else {
+    const code = canonical(stripComments(style));
+    const header = canonical(stripComments(styleHeader(framework)));
+    if (!code.startsWith(header))
+      problems.push(
+        `${at(styleEntry(framework))} does not start with the kit's Tailwind and theme imports; ${fix}`,
+      );
+    // Colours come only from the theme: nothing after the header may add
+    // theme values or import Tailwind again (its full theme has the palette).
+    else if (/@theme|--color-|tailwindcss/.test(code.slice(header.length)))
+      problems.push(
+        `${at(styleEntry(framework))} adds theme values or imports Tailwind again after the kit's imports; colours come only from redesign/theme.css (D31, D33)`,
+      );
+  }
   const lint = read(at('eslint.config.mjs'));
   if (lint === null)
     problems.push(`${at('eslint.config.mjs')} is missing; ${fix}`);
   else {
-    const text = canonical(lint);
+    // Read without comments, and the kit's block must be the last entry,
+    // so a later entry cannot turn its rules off.
+    const code = canonical(stripComments(lint));
+    const block = `${canonical(stripComments(lintBlock(framework))).replace(/,$/, '')}]`;
     if (
-      !text.includes(canonical(LINT_IMPORT)) ||
-      !text.includes(canonical(lintBlock(framework)))
+      LINT_IMPORTS.some((line) => !code.includes(canonical(line))) ||
+      !code.includes(block)
     )
       problems.push(
-        `${at('eslint.config.mjs')} lacks the kit's token-only Tailwind block, or it was edited; ${fix}`,
+        `${at('eslint.config.mjs')} lacks the kit's token-only Tailwind block as the last entry of its config, or it was edited; ${fix}`,
       );
   }
   if (usesVite(framework)) {
@@ -373,8 +480,8 @@ export function wiringProblems({ framework, state, read }) {
     if (vite === null)
       problems.push(`${at('vite.config.mts')} is missing; ${fix}`);
     else if (
-      !canonical(vite).includes(canonical(VITE_IMPORT)) ||
-      !/plugins:\s*\[\s*tailwindcss\(\)/.test(vite)
+      !canonical(stripComments(vite)).includes(canonical(VITE_IMPORT)) ||
+      !vitePluginFirst(vite)
     )
       problems.push(
         `${at('vite.config.mts')} does not load @tailwindcss/vite first; ${fix}`,
@@ -394,6 +501,11 @@ export function wiringProblems({ framework, state, read }) {
       problems.push(
         `${at('project.json')}: the redesign-env target is missing or changed; ${fix}`,
       );
+    for (const name of ENV_TARGETS[framework])
+      if (!targets[name]?.dependsOn?.includes('redesign-env'))
+        problems.push(
+          `${at('project.json')}: target ${name} does not depend on redesign-env, so it can run on stale settings; ${fix}`,
+        );
   }
   const nxText = read('nx.json');
   if (nxText === null) problems.push('nx.json is missing');
@@ -421,7 +533,9 @@ export function wiringProblems({ framework, state, read }) {
     } catch {
       problems.push('package.json is not JSON');
     }
-    const want = packages(framework, state);
+    const want = {
+      devDependencies: packages(framework, state).devDependencies,
+    };
     for (const [kind, deps] of Object.entries(want))
       for (const [name, version] of Object.entries(deps)) {
         const have = pkg.devDependencies?.[name] ?? pkg.dependencies?.[name];

@@ -12,7 +12,7 @@ import {
   redesignWebInstalled,
   redesignWebRecord,
 } from '../lib/redesign-web.js';
-import { screenShapeGaps } from '../lib/shapes.js';
+import { screenShapeGaps, typeSourceProblems } from '../lib/shapes.js';
 import { KIT_INSTALL, kitFileDrift, kitVersion } from '../lib/kit.js';
 import {
   checkProposals,
@@ -24,6 +24,7 @@ import {
 import {
   dataIds,
   loadEvidence,
+  loadInventories,
   loadOptional,
   loadScenarios,
   loadVerify,
@@ -496,13 +497,22 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
   }
   const record = redesignWebRecord(p.root);
   const app = `apps/redesign-web (${record?.framework ?? 'framework not recorded'})`;
-  const missing = shapes?.gaps.filter((g) => g.extractor) ?? [];
-  const unresolved = (shapes?.gaps ?? [])
-    .filter((g) => !g.extractor)
-    .map(
-      (g) =>
-        `${g.endpoint} (${g.repo}): ${g.reason}; the mock API cannot serve it until the extractor resolves it`,
-    );
+  const gaps = shapes?.gaps ?? [];
+  const missing = gaps.filter((g) => g.extractor && g.repo !== '?');
+  const unresolved = [
+    ...gaps
+      .filter((g) => g.repo === '?')
+      .map(
+        (g) =>
+          `${g.endpoint}: the screens brief names it, but the inventory of ${shapes!.snapshot} does not have it; follow prompts/phase7-design.md to fix the brief`,
+      ),
+    ...gaps
+      .filter((g) => !g.extractor)
+      .map(
+        (g) =>
+          `${g.endpoint} (${g.repo}): ${g.reason}; the mock API cannot serve it until the extractor resolves it`,
+      ),
+  ];
   if (missing.length)
     return {
       stage: `Phase 7: ${app} is installed; the screens' endpoints lack request and response shapes (${[...new Set(missing.map((g) => `${g.endpoint}: ${g.reason}`))].join('; ')})`,
@@ -713,6 +723,20 @@ export const ciCommand: Command = {
         step(
           `check-evidence ${label}`,
           checkEvidenceFiles(files, manifest, gitReader(ctx)),
+        );
+      }
+      // Type shapes may change after the inventory is frozen (extract-types),
+      // so each declaration is re-read from the source.
+      const withTypes = loadInventories(ctx.paths, config, label).filter(
+        (inv) => inv.types?.length,
+      );
+      if (withTypes.length) {
+        ensureSources(ctx, config, manifest);
+        const read = gitReader(ctx);
+        step(`check-types ${label}`, () =>
+          withTypes.flatMap((inv) =>
+            typeSourceProblems(inv, (path) => read(inv.repo, inv.commit, path)),
+          ),
         );
       }
       const verdicts: string[] = [];

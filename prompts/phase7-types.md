@@ -20,40 +20,43 @@ Below, `kit` means `npx --no kit-tools`.
 
 ## Steps
 
-1. **Check.** Read `AGENTS.md`. Run `kit preflight --phase types`. It
-   names the brief's snapshot and every repo whose inventory lacks shapes,
-   each with its clone and extractor. Stop on any FAIL.
-2. **Branch.** Create `types/<snapshot>` from the main branch.
-3. **Sources.** `kit clone-sources`, then
-   `kit pin-sources --snapshot <snapshot>`, so every repo is at the
-   snapshot's commit.
+1. **Sources.** Read `AGENTS.md`. Run `kit clone-sources`.
+2. **Check.** Run `kit preflight --phase types`. It names the brief's
+   snapshot (in `redesign/screens/brief.json`) and every repo whose
+   inventory lacks shapes, each with its clone and extractor. Stop on any
+   FAIL. Then `kit pin-sources --snapshot <snapshot>`, so every repo is at
+   the snapshot's commit.
+3. **Branch.** Create `types/<snapshot>` from the main branch.
 4. **Extractor.** For each repo preflight lists, load the `build-extractor`
    skill and follow its section "Types and parameters" in
    `tools/extract-<repo>/`: the profile for the repo's stack says how its
    compiler gives each shape. Add the fixtures that section asks for and
-   make the extractor's tests pass. Keep the command in
-   `capabilities.config.yaml` as it is, unless the extractor cannot run
-   without a change to it.
+   make the extractor's tests pass. Do not change its command in
+   `capabilities.config.yaml`: the graph reads that file, so a change
+   sends the pipeline back to Phase 3. An option the extractor needs goes
+   in its own folder, `tools/extract-<repo>/`.
 5. **Shapes.** For each repo:
    `kit extract-types --snapshot <snapshot> --repo <repo>`. It runs the
    extractor at the pinned commit and fails, without writing anything, if
    the new run differs from the committed inventory in anything but the
    shapes. Then fix the extractor, never the inventory. It prints each type
-   the compiler could not resolve; do not guess them.
-6. **Validate.** `kit validate`, then `kit status`: it should no longer
-   name this prompt. Then `kit ci`.
+   with a part the compiler could not resolve; do not guess them.
+6. **Validate.** `kit validate`, then `kit preflight --phase types`: its
+   `shape <endpoint>` warnings are the endpoints whose shapes are still
+   unresolved. Then `kit status`: it should no longer name this prompt.
+   Then `kit ci`, which re-reads each type's declaration from the source.
 7. **Pull request.** One pull request, titled "Phase 7: type shapes for
    <snapshot>", with the extractor changes, their tests and the changed
    inventories. Description: per repo, the number of types, the unresolved
-   ones with their reasons (the mock API cannot serve an endpoint whose
-   type is unresolved, so say which screens that affects), and the model
-   you ran on.
+   ones with their reasons, and from preflight's `shape <endpoint>` lines
+   the endpoints the mock API cannot serve, with the screens of
+   `redesign/screens/brief.json` that call them, and the model you ran on.
 
 ## Rules
 
 - Never edit a file under `snapshots/*/inventory/` by hand.
-- Never run a generator (`nx g ...`) or install packages in the
-  capabilities repo; a person does.
+- Never run a generator (`nx g ...`), and never add or upgrade packages in
+  the capabilities repo; a person does.
 - An unresolved type is a correct output. A guessed shape is a bug.
 - If something fails that this prompt does not cover, stop and open the
   pull request as a draft that says what failed.

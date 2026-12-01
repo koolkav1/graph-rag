@@ -65,6 +65,12 @@ Frontend routes:
 - TanStack Router: `createFileRoute('/invoices/$id')`; `$id` gives `:id`.
 - `guards`: `loader`/`beforeLoad` functions that redirect, and wrapper
   elements listed in the rules file's `frontend_guards`.
+- Types and parameters (README, "types and params") for Next.js route
+  handlers and server actions: as in `typescript-node.md`, through the type
+  checker. A route handler's response type is the argument of
+  `NextResponse.json<T>()` or `Response.json()` when the checker can name
+  it, else `{ "unresolved": "..." }`; its request type is what the body is
+  parsed or asserted to. Path params come from the `[name]` folders.
 
 ## 4. Call chain resolution
 

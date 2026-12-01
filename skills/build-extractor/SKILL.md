@@ -54,12 +54,13 @@ a guessed target is a bug.
 
 ## Types and parameters
 
-For a backend repo, the extractor also writes `types` (the shape of every
+For a repo that writes `endpoints` (a backend, or a full-stack repo such as
+Next.js, Nuxt or SvelteKit), the extractor also writes `types` (the shape of every
 type an endpoint's `request_type` or `response_type` names, and of every
 type those reference) and `params` on each endpoint (path, query and header
 parameters). The redesign app's mock API is generated from them (D36). The
 shared contract is in `references/README.md` ("types and params"); each
-backend profile says how its compiler gives them. A new extractor writes
+profile that writes endpoints says how its compiler gives them. A new extractor writes
 them from the start. An existing one gains them when prompt
 `phase7-types` asks:
 
@@ -84,7 +85,8 @@ them from the start. An existing one gains them when prompt
 
 ## Done when
 
-The extractor's tests pass, its trial output validates against the schema,
-and `extractor` is set in the config. The pull request description lists
-detected versions, counts by entry class, unresolved counts and anything the
-extractor cannot handle yet.
+The extractor's tests pass, its trial output validates against the schema
+(including `types` and `params` for a repo with endpoints), and `extractor`
+is set in the config. The pull request description lists detected
+versions, counts by entry class, unresolved counts (calls, URLs and types)
+and anything the extractor cannot handle yet.

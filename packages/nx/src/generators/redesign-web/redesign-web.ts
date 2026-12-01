@@ -34,7 +34,8 @@ export interface WiringModule {
   FRAMEWORKS: Framework[];
   NX_PLUGIN: Record<Framework, string>;
   ENV_MODULE: string;
-  ENV_CONSUMERS: string[];
+  ENV_TARGETS: Record<Framework, string[]>;
+  inferredDependsOn(target: string): string[];
   ENV_TARGET: { command: string; cache: boolean };
   stateFor(framework: string, asked?: string): string;
   packages(
@@ -129,30 +130,6 @@ const REPLACED: Record<Framework, string[]> = {
   next: ['src/app/page.module.css', 'src/app/api/hello/route.ts'],
 };
 
-/** Targets each framework's project has that read the settings module. */
-const ENV_TARGETS: Record<Framework, string[]> = {
-  angular: ['build', 'serve', 'serve-static', 'test'],
-  react: [
-    'build',
-    'serve',
-    'dev',
-    'preview',
-    'serve-static',
-    'test',
-    'typecheck',
-  ],
-  vue: [
-    'build',
-    'serve',
-    'dev',
-    'preview',
-    'serve-static',
-    'test',
-    'typecheck',
-  ],
-  next: ['build', 'dev', 'start', 'serve-static', 'test'],
-};
-
 interface KitInstallRecord {
   sets?: string[];
   redesignWeb?: { framework: Framework; state: string };
@@ -196,6 +173,20 @@ export async function redesignWebGenerator(
   if (recorded && recorded.framework !== framework)
     throw new Error(
       `${w.APP} is a ${recorded.framework} app; to change framework, a person deletes ${w.APP} and ${w.E2E}, removes redesignWeb from kit-install.json and runs this again`,
+    );
+  if (recorded && options.state && options.state !== recorded.state)
+    throw new Error(
+      `${w.APP} was made with state ${recorded.state}, and its code depends on it; to change the state management, a person deletes ${w.APP} and ${w.E2E}, removes redesignWeb from kit-install.json and runs this again`,
+    );
+  if (
+    recorded &&
+    ((env.REDESIGN_FRAMEWORK?.trim() &&
+      env.REDESIGN_FRAMEWORK.trim() !== recorded.framework) ||
+      (env.REDESIGN_STATE?.trim() &&
+        env.REDESIGN_STATE.trim() !== recorded.state))
+  )
+    logger.warn(
+      `graph-rag kit: REDESIGN_FRAMEWORK and REDESIGN_STATE are read when the app is first made; ${w.APP} keeps ${recorded.framework} with state ${recorded.state} (kit-install.json)`,
     );
   const state = w.stateFor(
     framework,
@@ -331,11 +322,17 @@ export function writeWiring(
     }) => {
       const targets = (project.targets ??= {});
       targets['redesign-env'] = { ...w.ENV_TARGET };
-      for (const name of ENV_TARGETS[framework]) {
+      // Setting dependsOn replaces what Nx infers, so the inferred list is
+      // kept (preview, start and serve-static need the build).
+      for (const name of w.ENV_TARGETS[framework]) {
         const target = (targets[name] ??= {});
-        const deps = target.dependsOn ?? defaultDependsOn(name);
-        if (!deps.includes('redesign-env'))
-          target.dependsOn = [...deps, 'redesign-env'];
+        target.dependsOn = [
+          ...new Set([
+            ...((target.dependsOn as string[] | undefined) ?? []),
+            ...w.inferredDependsOn(name),
+            'redesign-env',
+          ]),
+        ];
       }
       return project;
     },
@@ -352,14 +349,6 @@ export function writeWiring(
     );
   if (!tree.exists(at(w.ENV_MODULE)))
     tree.write(at(w.ENV_MODULE), w.envModule(env));
-}
-
-/**
- * What an inferred target depends on by default. Setting dependsOn in
- * project.json replaces the inferred list, so it is kept.
- */
-function defaultDependsOn(target: string): string[] {
-  return target === 'build' || target === 'typecheck' ? [`^${target}`] : [];
 }
 
 /** The app shell, over what the framework's generator wrote. */

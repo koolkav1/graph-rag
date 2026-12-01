@@ -2265,6 +2265,7 @@ describe('Phase 7: the sample app', () => {
     git('commit', '-q', '-m', message);
   };
   const BACKEND = 'snapshots/1.1/inventory/invoicing-backend.json';
+  const configPath = () => join(caps, 'capabilities.config.yaml');
   const withoutShapes = (inv: {
     types?: unknown;
     extractor: unknown;
@@ -2360,6 +2361,48 @@ describe('Phase 7: the sample app', () => {
     expect(
       await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
     ).toContain('ci: all gates passed');
+
+    // A shape must come from the source: ci re-reads each declaration.
+    const forged = readJson(BACKEND);
+    forged.types[1].hash = 'sha256:feedface';
+    writeFileSync(join(caps, BACKEND), `${JSON.stringify(forged, null, 2)}\n`);
+    const unsourced = await runTools('ci', '--base', 'main');
+    expect(unsourced.code).toBe(1);
+    expect(unsourced.err).toContain(
+      'check-types 1.1: invoicing-backend type Invoice: src/invoices/invoice.ts:8-17 does not hash to sha256:feedface',
+    );
+    git('checkout', '-q', '--', '.');
+    // An extractor command without {out} would write over the inventory.
+    const config = readFileSync(configPath(), 'utf8');
+    writeFileSync(configPath(), config.replaceAll(' --out {out}', ''));
+    expect(
+      (
+        await runTools(
+          'extract-types',
+          '--snapshot',
+          '1.1',
+          '--repo',
+          'invoicing-backend',
+        )
+      ).err,
+    ).toContain("invoicing-backend's extractor command has no {out}");
+    git('checkout', '-q', '--', '.');
+    // An endpoint the brief names but the inventory lacks is the brief's
+    // problem, not the extractor's.
+    const brief = readJson('redesign/screens/brief.json');
+    brief.screens[0].endpoints.push('EP-0999');
+    writeFileSync(
+      join(caps, 'redesign/screens/brief.json'),
+      `${JSON.stringify(brief, null, 2)}\n`,
+    );
+    const pf = await runTools('preflight', '--phase', 'types');
+    expect(pf.out + pf.err).toContain('FAIL  shape EP-0999');
+    const st = await ok(runTools('status'));
+    // check-screens-brief already fails such a brief, so status goes back
+    // to the designs before it reaches the app.
+    expect(st).toContain('next (agent): Follow prompts/phase7-design.md');
+    expect(st).not.toContain('next (agent): Follow prompts/phase7-types.md');
+    git('checkout', '-q', '--', '.');
 
     // Only the shapes may change in a snapshot whose work has started.
     git('checkout', '-q', '-b', 'facts');

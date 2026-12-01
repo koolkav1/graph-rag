@@ -68,16 +68,20 @@ npx nx run redesign-web-e2e:e2e
 It creates `apps/redesign-web` and `apps/redesign-web-e2e`, then writes the
 kit's wiring: Tailwind v4 (`@tailwindcss/postcss` for Angular and Next.js,
 `@tailwindcss/vite` for React and Vue) with `redesign/theme.css`, Tailwind's
-default colours removed so that only theme tokens exist, and
+default colours removed so that the only colours are the theme's, and
 `eslint-plugin-better-tailwindcss` in the app's flat config, rejecting
-unknown classes and arbitrary values. Versions are pinned. Build-time
+unknown classes and arbitrary values (`[...]` and `(...)`). Spacing, type
+sizes and radii keep Tailwind's own scale. Versions are pinned. Build-time
 settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`) reach the app through a
 `redesign-env` target that runs before every build, serve and test. The
 shell has the navigation, a light/dark toggle that follows the system
 setting until it is used, the disclaimer banner, and a Playwright smoke
 test with the browser in light and in dark. `kit-tools ci` fails when the
-wiring differs from the installed kit; running the generator again, or
-`nx migrate`, puts it back without touching the rest of the app.
+wiring differs from the installed kit; running the generator again, or the
+migration an upgrade runs, puts it back without touching the rest of the
+app. `--framework`, `--state` and the `REDESIGN_FRAMEWORK` and
+`REDESIGN_STATE` settings are read when the app is first made;
+`kit-install.json` keeps them after that.
 
 ## Upgrade
 

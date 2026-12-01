@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import { checkoutPath, loadConfig, previousSnapshot } from '../lib/config.js';
 import { git } from '../lib/git.js';
 import { validate } from '../lib/schemas.js';
-import { mergeShapes, shapeProblems } from '../lib/shapes.js';
+import {
+  mergeShapes,
+  shapeProblems,
+  unresolvedReasons,
+} from '../lib/shapes.js';
 import { type Command, type Ctx, flag, required } from '../lib/command.js';
 import { exists, readJson, UserError, writeJson } from '../lib/io.js';
 import {
@@ -563,6 +567,10 @@ export const extractTypesCommand: Command = {
       throw new UserError(
         `${repoId} is not a repo in capabilities.config.yaml`,
       );
+    if (repo.extractor && !repo.extractor.includes('{out}'))
+      throw new UserError(
+        `${repo.id}'s extractor command has no {out}: it would write over the committed inventory; give it --out {out}`,
+      );
     const target = ctx.paths.inventory(snapshot, repo.id);
     if (!exists(target))
       throw new UserError(
@@ -588,7 +596,10 @@ export const extractTypesCommand: Command = {
           if (!problems.length) {
             writeJson(target, merged.inventory);
             const types = merged.inventory.types ?? [];
-            const unresolved = types.filter((t) => t.schema.unresolved);
+            // Unresolved anywhere in a type: the type itself, a field, an item.
+            const unresolved = types
+              .map((t) => ({ name: t.name, why: unresolvedReasons(t.schema) }))
+              .filter((t) => t.why.length);
             const withParams = (merged.inventory.endpoints ?? []).filter(
               (e) => e.params,
             ).length;
@@ -596,7 +607,7 @@ export const extractTypesCommand: Command = {
               `${repo.id}: ${types.length} types (${unresolved.length} unresolved), params on ${withParams} endpoints; nothing else changed`,
             );
             for (const t of unresolved)
-              ctx.out(`  unresolved ${t.name}: ${t.schema.unresolved}`);
+              ctx.out(`  unresolved in ${t.name}: ${t.why.join('; ')}`);
           }
         }
       }

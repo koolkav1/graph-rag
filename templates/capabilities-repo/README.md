@@ -64,9 +64,10 @@ tickets closed with no code, and where a ticket and the code disagree.
     chat panel. A person then installs the sample app, `apps/redesign-web`,
     with the kit's `redesign-web` generator: Angular, React, Next.js or Vue
     through the framework's own Nx plugin, Tailwind on the company theme,
-    lint rules that allow only theme tokens, a light/dark toggle and a
-    disclaimer banner. The extractors add the request and response shapes
-    of the screens' endpoints, for the app's mock API.
+    lint rules that allow only the theme's colours and no arbitrary
+    values, a light/dark toggle and a disclaimer banner. The extractors add
+    the request and response shapes of the endpoints, for the app's mock
+    API.
 
 AI design tools can hallucinate: the chat designs and the first screens are
 a starting point for how the app could look, not a specification.
@@ -101,8 +102,10 @@ a starting point for how the app could look, not a specification.
   `npx nx run-many -t build lint test -p redesign-web` and
   `npx nx run redesign-web-e2e:e2e` (once:
   `npx playwright install chromium`), and commit it in a pull request of
-  its own. `REDESIGN_SHOW_DISCLAIMER_BANNER=false` removes the banner. The
-  generator, run again, puts the kit's wiring back; `nx migrate` does too.
+  its own. `REDESIGN_FRAMEWORK` and `REDESIGN_STATE` are read when the app
+  is first made. `REDESIGN_SHOW_DISCLAIMER_BANNER=false` removes the banner
+  at the next build. The generator, run again, puts the kit's wiring back;
+  so does the migration of a kit upgrade.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
   endpoints in use are never offered for retirement.

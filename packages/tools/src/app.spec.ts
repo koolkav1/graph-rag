@@ -18,7 +18,10 @@ import { kitRoot } from './lib/kit.js';
 import { redesignWebDrift } from './lib/redesign-web.js';
 import {
   jsonDifferences,
+  linesHash,
   mergeShapes,
+  typeSourceProblems,
+  unresolvedReasons,
   shapeGaps,
   shapeProblems,
 } from './lib/shapes.js';
@@ -189,7 +192,10 @@ describe('type shapes in the inventory', () => {
         [
           inventory({
             types: [invoice, unresolved],
-            endpoints: [endpoint(), other],
+            endpoints: [
+              endpoint({ params: [idParam] }),
+              { ...other, params: [idParam] },
+            ],
           }),
         ],
         ['EP-0001', 'EP-0002'],
@@ -209,6 +215,125 @@ describe('type shapes in the inventory', () => {
         extractor: true,
       },
     ]);
+  });
+
+  it('counts missing params, an unresolved param and an unresolved field as gaps (review of 5e)', () => {
+    // Before: an inventory with types but no params passed every gate, and
+    // an unresolved field inside a type passed extract-types' count.
+    const withField = {
+      ...invoice,
+      schema: {
+        ...invoice.schema,
+        properties: {
+          ...invoice.schema.properties,
+          extra: { unresolved: 'any' },
+        },
+      },
+    };
+    expect(unresolvedReasons(withField.schema)).toEqual(['any']);
+    expect(
+      shapeGaps(
+        [
+          inventory({
+            types: [invoice, status],
+            endpoints: [
+              endpoint(),
+              endpoint({
+                id: 'EP-0002',
+                params: [{ ...idParam, schema: { unresolved: 'a map type' } }],
+              }),
+            ],
+          }),
+        ],
+        ['EP-0001', 'EP-0002'],
+      ),
+    ).toEqual([
+      {
+        endpoint: 'EP-0001',
+        repo: 'invoicing-backend',
+        reason: 'it has no params',
+        extractor: true,
+      },
+      {
+        endpoint: 'EP-0002',
+        repo: 'invoicing-backend',
+        reason: 'param id is unresolved: a map type',
+        extractor: false,
+      },
+    ]);
+    expect(
+      shapeProblems(
+        inventory({
+          types: [
+            {
+              ...invoice,
+              schema: { ...invoice.schema, properties: { id: {} } },
+            },
+            status,
+          ],
+        }),
+      ),
+    ).toEqual([
+      'EP-0001: no params, though the inventory has types (an endpoint without parameters has params: [])',
+      'types: Invoice.id is an empty shape; write { "unresolved": "<reason>" } when the compiler cannot tell',
+    ]);
+  });
+
+  it("re-reads each type's declaration from the source (review of 5e)", () => {
+    // Before: once shapes were exempt from the freeze, a made-up file,
+    // lines or hash passed ci.
+    const source = [
+      "export type InvoiceStatus = 'Open' | 'Paid';",
+      '',
+      'export interface Invoice {',
+      '  id: string;',
+      '  status: InvoiceStatus;',
+      '}',
+    ].join('\n');
+    const good = {
+      ...invoice,
+      lines: [3, 6] as [number, number],
+      hash: linesHash(source, [3, 6]),
+    };
+    const read = (path: string) =>
+      path === 'src/invoices/invoice.ts' ? source : null;
+    expect(typeSourceProblems(inventory({ types: [good] }), read)).toEqual([]);
+    expect(
+      typeSourceProblems(
+        inventory({
+          types: [
+            { ...good, hash: 'sha256:feedface' },
+            { ...good, name: 'Far', lines: [900, 901] },
+            { ...good, name: 'Gone', file: 'src/nowhere.ts' },
+            { ...good, name: 'Library', file: null, lines: null, hash: null },
+            { ...good, name: 'Half', file: null },
+          ],
+        }),
+        read,
+      ),
+    ).toEqual([
+      'invoicing-backend type Invoice: src/invoices/invoice.ts:3-6 does not hash to sha256:feedface; the shape is not from this source',
+      'invoicing-backend type Far: lines 900-901 are not in src/invoices/invoice.ts (6 lines)',
+      'invoicing-backend type Gone: src/nowhere.ts is not in invoicing-backend at aaaaaaaaaaaa',
+      'invoicing-backend type Half: file, lines and hash are all set or all null',
+    ]);
+  });
+
+  it('hashes a malformed inventory as it is, without failing (review of 5e)', () => {
+    // Before: status crashed on an inventory that parses but is not an object.
+    const dir = mkdtempSync(join(tmpdir(), 'kit-hash-'));
+    try {
+      const rel = 'snapshots/1.1/inventory/invoicing-backend.json';
+      mkdirSync(join(dir, 'snapshots', '1.1', 'inventory'), {
+        recursive: true,
+      });
+      for (const text of ['null', '{"endpoints":{}}', '[1]']) {
+        writeFileSync(join(dir, rel), text);
+        expect(hashFiles(dir, [rel])).toMatch(/^sha256:/);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('leaves the graph current: its hash reads an inventory without the shapes', () => {
@@ -253,6 +378,12 @@ describe('type shapes in the inventory', () => {
 interface Wiring {
   APP: string;
   ENV_TARGET: { command: string; cache: boolean };
+  ENV_TARGETS: Record<string, string[]>;
+  wiringProblems(o: {
+    framework: string;
+    state: string;
+    read(rel: string): string | null;
+  }): string[];
   ownedFiles(f: string): { path: string; content: string }[];
   styleEntry(f: string): string;
   withStyleHeader(t: string, f: string): string;
@@ -310,7 +441,17 @@ describe('the redesign app', () => {
     write(app('vite.config.mts'), w.withVitePlugin(VITE));
     write(
       app('project.json'),
-      JSON.stringify({ targets: { 'redesign-env': w.ENV_TARGET } }),
+      JSON.stringify({
+        targets: {
+          'redesign-env': w.ENV_TARGET,
+          ...Object.fromEntries(
+            w.ENV_TARGETS.react.map((t) => [
+              t,
+              { dependsOn: ['redesign-env'] },
+            ]),
+          ),
+        },
+      }),
     );
     const pins = w.packages('react', 'tanstack-query');
     write('package.json', JSON.stringify(pins));
@@ -371,13 +512,119 @@ describe('the redesign app', () => {
     for (const p of [
       "apps/redesign-web/src/redesign-base.css differs from the kit's",
       "apps/redesign-web/src/styles.css does not start with the kit's Tailwind and theme imports",
-      "apps/redesign-web/eslint.config.mjs lacks the kit's token-only Tailwind block, or it was edited",
+      "apps/redesign-web/eslint.config.mjs lacks the kit's token-only Tailwind block as the last entry of its config, or it was edited",
       'apps/redesign-web/project.json: the redesign-env target is missing or changed',
+      'apps/redesign-web/project.json: target build does not depend on redesign-env',
       'nx.json: namedInputs.sharedGlobals lacks { "env": "REDESIGN_SHOW_DISCLAIMER_BANNER" }',
       'nx.json: namedInputs.default does not include sharedGlobals',
       'package.json has tailwindcss ^4.0.0, the kit pins 4.3.5',
     ])
       expect(problems.join('\n')).toContain(p);
+  });
+
+  it('fails when the wiring is there but not in effect (review of 5e)', async () => {
+    // Before: each of these passed check-redesign-web while lint no longer
+    // held the app to the theme's tokens.
+    const lintPath = `${w.APP}/eslint.config.mjs`;
+    const lint = read(lintPath);
+    const cases: [string, string, string][] = [
+      [
+        lintPath,
+        lint.replace(
+          /(\/\/ graph-rag kit: token-only[\s\S]*?\/\/ end of the graph-rag kit block)/,
+          '/*\n$1\n*/',
+        ),
+        "lacks the kit's token-only Tailwind block",
+      ],
+      [
+        lintPath,
+        lint.replace(
+          /\n\];\s*\n\s*export default/,
+          "\n  { rules: { 'better-tailwindcss/no-unknown-classes': 'off' } },\n];\n\nexport default",
+        ),
+        "lacks the kit's token-only Tailwind block as the last entry",
+      ],
+      [
+        `${w.APP}/src/styles.css`,
+        `${read(`${w.APP}/src/styles.css`)}@import 'tailwindcss/theme.css';\n`,
+        'imports Tailwind again',
+      ],
+      [
+        `${w.APP}/src/styles.css`,
+        `${read(`${w.APP}/src/styles.css`)}@theme { --color-blue-500: #3b82f6; }\n`,
+        'adds theme values',
+      ],
+      [
+        `${w.APP}/vite.config.mts`,
+        read(`${w.APP}/vite.config.mts`).replace(
+          'plugins: [tailwindcss(), react()],',
+          'plugins: [react()], // plugins: [tailwindcss()]',
+        ),
+        'does not load @tailwindcss/vite first',
+      ],
+    ];
+    for (const [path, text, problem] of cases) {
+      const before = read(path);
+      write(path, text);
+      expect((await redesignWebDrift(root)).join('\n'), problem).toContain(
+        problem,
+      );
+      write(path, before);
+    }
+    expect(await redesignWebDrift(root)).toEqual([]);
+  });
+
+  it('reports a recorded state it does not know instead of failing, and leaves the state library to the framework (review of 5e)', async () => {
+    // Before: an unknown state threw a TypeError out of ci.
+    write(
+      'kit-install.json',
+      JSON.stringify({ redesignWeb: { framework: 'react', state: 'redux' } }),
+    );
+    expect(await redesignWebDrift(root)).toEqual([
+      'kit-install.json records redesign-web state redux, not one of tanstack-query, none for react',
+    ]);
+    // A framework upgrade may move @tanstack/react-query; ci does not hold it.
+    write(
+      'kit-install.json',
+      JSON.stringify({
+        redesignWeb: { framework: 'react', state: 'tanstack-query' },
+      }),
+    );
+    const pkg = JSON.parse(read('package.json'));
+    pkg.dependencies = { '@tanstack/react-query': '^6.0.0' };
+    write('package.json', JSON.stringify(pkg));
+    expect(await redesignWebDrift(root)).toEqual([]);
+  });
+
+  it('puts the wiring back once, whatever the formatter did, and accepts the usual config shapes (review of 5e)', () => {
+    // Before: a repair after Prettier imported Tailwind twice, a second
+    // tailwindcss() was added, and export default [...] threw.
+    const style = w
+      .withStyleHeader('', 'react')
+      .replaceAll("'", '"')
+      .concat('.ours {}\n');
+    const repaired = w.withStyleHeader(style, 'react');
+    expect(repaired.match(/tailwindcss/g)).toHaveLength(1);
+    expect(repaired).toContain('.ours {}');
+    const vite = w.withVitePlugin(
+      VITE.replace('plugins: [react()]', 'plugins: [react(), tailwindcss()]'),
+    );
+    expect(vite.match(/tailwindcss\(\)/g)).toHaveLength(1);
+    expect(vite).toContain('plugins: [tailwindcss(), react()');
+    for (const config of [
+      'import nx from "@nx/eslint-plugin";\n\nexport default [\n  ...nx.configs["flat/react"],\n];\n',
+      'import { defineConfig } from "eslint/config";\n\nexport default defineConfig([\n  { rules: {} },\n]);\n',
+    ]) {
+      const once = w.withLintBlock(config, 'react');
+      expect(w.withLintBlock(once, 'react')).toBe(once);
+      expect(
+        w.wiringProblems({
+          framework: 'react',
+          state: 'tanstack-query',
+          read: (rel) => (rel.endsWith('eslint.config.mjs') ? once : null),
+        }),
+      ).not.toContainEqual(expect.stringContaining('eslint.config.mjs'));
+    }
   });
 
   it('runs in ci next to the kit-owned files, and not without them', async () => {

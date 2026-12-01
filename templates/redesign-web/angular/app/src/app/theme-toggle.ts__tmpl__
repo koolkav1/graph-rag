@@ -2,9 +2,17 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  inject,
   signal,
 } from '@angular/core';
-import { applyTheme, currentTheme, otherTheme, type Theme } from '../theme';
+import {
+  applyTheme,
+  currentTheme,
+  otherTheme,
+  subscribeTheme,
+  type Theme,
+} from '../theme';
 
 /** Switches between light and dark; until it is used, the system setting decides. */
 @Component({
@@ -26,6 +34,13 @@ export class ThemeToggle {
   protected readonly label = computed(
     () => `Switch to the ${otherTheme(this.theme())} theme`,
   );
+
+  constructor() {
+    // The system setting can change while no theme is chosen.
+    inject(DestroyRef).onDestroy(
+      subscribeTheme(() => this.theme.set(currentTheme())),
+    );
+  }
 
   toggle(): void {
     const next = otherTheme(this.theme());

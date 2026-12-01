@@ -6,6 +6,13 @@ import { ThemeToggle } from './theme-toggle';
 
 const TITLE = <%- titleLiteral %>;
 
+// Named classes, so lint checks them (a class string returned from a
+// function is not checked).
+const classes = {
+  link: 'block px-2 py-1',
+  active: 'block px-2 py-1 font-semibold',
+};
+
 export function App() {
   const navigation = routes.filter((route) => route.title);
   return (
@@ -26,7 +33,7 @@ export function App() {
                   <NavLink
                     to={route.path}
                     className={({ isActive }) =>
-                      isActive ? 'block px-2 py-1 font-semibold' : 'block px-2 py-1'
+                      isActive ? classes.active : classes.link
                     }
                   >
                     {route.title}

@@ -159,7 +159,8 @@ complete.
 `service_symbol` and every caller. `hash` is `sha256:` plus the hex digest of
 the symbol's `lines` text with line endings normalised to `\n`.
 
-**types and params** (backend repos; D36's mock API is generated from them).
+**types and params** (every repo that writes `endpoints`, backend or
+full-stack; D36's mock API is generated from them).
 Optional in the schema, so an older extractor stays valid; `kit-tools
 extract-types` adds them to an inventory that is already committed and
 refuses any other change, so a run with types must give every other fact

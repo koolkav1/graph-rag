@@ -40,9 +40,12 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `apps/redesign-web` the kit's wiring (`src/redesign-base.css`,
    `.postcssrc.json` or `postcss.config.mjs`, the first imports of the
    stylesheet, the marked block in `eslint.config.mjs`, the Tailwind plugin
-   in `vite.config.mts`, the `redesign-env` target) and the settings module
-   `src/redesign-env.ts`, which the `redesign-env` target writes and git
-   ignores. Change the data and run the tool again.
+   in `vite.config.mts`, the `redesign-env` target and the targets that
+   depend on it), with the pinned Tailwind and lint versions in
+   `package.json`, the `REDESIGN_*` inputs in `nx.json` and the
+   `.gitignore` line for the settings module `src/redesign-env.ts`, which
+   the `redesign-env` target writes. Change the data and run the tool
+   again; for the app's wiring a person runs the generator again.
 4. **Copy evidence snippets from the source file.** Never retype, tidy, shorten
    or merge lines. A check re-reads every snippet from git.
 5. **`ids/` is append-only.** Never change, reorder or reuse an id.
@@ -69,7 +72,7 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
     `inputs/traffic.json` (requests per endpoint, exported from logs),
     `inputs/design/tokens.json` (the company theme),
     `redesign/inputs/claude-design/` (screens exported from Claude Design),
-    the `decision` of every item in `roadmap/roadmap.json`, and
+    the `decision` of every item in `roadmap/roadmap.json`,
     `redesign/screens/decision.json` (the screens a person approved for the
     redesign), and the installation of `apps/redesign-web` (a person runs
     the `redesign-web` generator; the settings in `.env`, `REDESIGN_*`, are
