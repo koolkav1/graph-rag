@@ -231,12 +231,10 @@ export async function redesignWebGenerator(
       root,
       'scripts/install-skills.mjs',
     );
-    const frameworks = [
-      ...new Set([
-        ...installer.recordedFrameworks(record.sets ?? []).frameworks,
-        framework,
-      ]),
-    ];
+    const recorded = installer.recordedFrameworks(record.sets ?? []);
+    for (const d of recorded.dropped)
+      logger.warn(`graph-rag kit: no longer installing framework ${d}`);
+    const frameworks = [...new Set([...recorded.frameworks, framework])];
     await initGenerator(tree, { frameworks: frameworks.join(',') });
   }
   tasks.push(() => installPackagesTask(tree));

@@ -517,7 +517,6 @@ function installedSkills(root: string): Set<string> | null {
   );
 }
 
-/** Phases 5.5 and 6 read the records, the roadmap and (for the chat) the frontend. */
 /**
  * One skill of each framework set (D20, D21) that preflight looks for when
  * the existing frontend uses that framework; null where the kit has no set.
@@ -531,6 +530,19 @@ export const FRAMEWORK_SKILL: Record<string, string | null> = {
   astro: null,
 };
 
+/**
+ * The init command that adds a framework's set. `--frameworks` replaces the
+ * recorded list, so it names every framework set already installed too.
+ */
+export function addFrameworkCommand(recordedSets: string[], fw: string) {
+  const keep = recordedSets
+    .filter((s) => s.startsWith('framework-'))
+    .map((s) => s.slice('framework-'.length));
+  const all = [...new Set([...keep, fw])].sort();
+  return `npx nx g @graph-rag-kit/nx:init --frameworks ${all.join(',')}`;
+}
+
+/** Phases 5.5 and 6 read the records, the roadmap and (for the chat) the frontend. */
 function redesignPreflight(
   ctx: Ctx,
   config: Config,
@@ -745,9 +757,7 @@ function redesignPreflight(
       check: 'write access',
       detail: `chat-pr pushes one branch to ${repo.id}; the token needs write access to that repo only (D5.9)`,
     });
-    const fw = repo.frameworks.find((f) =>
-      ['angular', 'react', 'next', 'vue', 'svelte', 'astro'].includes(f),
-    );
+    const fw = repo.frameworks.find((f) => f in FRAMEWORK_SKILL);
     // D21: the existing frontend's framework set. Astro has none (D30).
     const skill = fw ? FRAMEWORK_SKILL[fw] : undefined;
     if (fw && !skill)
@@ -756,11 +766,21 @@ function redesignPreflight(
         check: 'framework skills',
         detail: `the kit has no ${fw} skills (deferred, D30); the chat panel builder follows the detected conventions only`,
       });
-    else if (fw && skill)
+    else if (fw && skill) {
+      let recorded: string[] = [];
+      try {
+        const sets = readJson<{ sets?: unknown }>(
+          join(ctx.paths.root, KIT_INSTALL),
+        ).sets;
+        if (Array.isArray(sets)) recorded = sets.map(String);
+      } catch {
+        // No record, or one that does not parse: kitInstallPreflight reports it.
+      }
       needSkill(
         skill,
-        `a person runs npx nx g @graph-rag-kit/nx:init --frameworks ${fw} (D21)`,
+        `a person runs ${addFrameworkCommand(recorded, fw)} (D21)`,
       );
+    }
     needSkill(
       'chat-panel-builder',
       'a person runs npx nx g @graph-rag-kit/nx:init --design',

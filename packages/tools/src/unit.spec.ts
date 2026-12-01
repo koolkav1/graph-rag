@@ -42,7 +42,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FRAMEWORK_SKILL, isRecommended } from './commands/preflight.js';
+import {
+  addFrameworkCommand,
+  FRAMEWORK_SKILL,
+  isRecommended,
+} from './commands/preflight.js';
 import { seededSample } from './commands/render.js';
 import type {
   Changes,
@@ -561,6 +565,15 @@ describe('misc', () => {
       else expect(manifest.skills.find((s) => s.name === skill)?.set).toBe(set);
     }
     expect(FRAMEWORK_SKILL.astro).toBeNull();
+  });
+
+  it('adds a framework set without dropping the ones installed, since --frameworks replaces the list', () => {
+    expect(
+      addFrameworkCommand(['core', 'design', 'framework-react'], 'angular'),
+    ).toBe('npx nx g @graph-rag-kit/nx:init --frameworks angular,react');
+    expect(addFrameworkCommand([], 'vue')).toBe(
+      'npx nx g @graph-rag-kit/nx:init --frameworks vue',
+    );
   });
 
   it('recognises recommended models by name', () => {

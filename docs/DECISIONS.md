@@ -221,18 +221,24 @@ capabilities repo.
 Written by this kit: `preflight`, `build-extractor`, `git-history-mine`,
 `jira-fetch`, `capability-taxonomy`, the role skills (D17, including
 `screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`,
-`design-brief`, `chat-panel-builder`, `job-analyst`, `tailwind-v4-tokens`,
-`ngrx-signalstore` (framework-angular) and one `frontend-rules-<framework>`
-per redesign framework (Angular, React, Next.js, Vue; D30, D31), each in
-its framework's set. The kit writes a skill only where no official one
-exists; the rules skills hold the kit's own rules (D31, D32), which no
-upstream skill covers. The commit-to-ticket linker is the `link-tickets` command, which
-`git-history-mine` runs, and continue-flow is `prompts/continue-flow.md`,
-backed by `kit-tools status`; neither is a skill. Astro has no set: it is
-deferred (D30) and has no official skill, so the planned `astro-app` is
-dropped. Svelte keeps its official set for a Svelte frontend in Phase 6, but
-gets no rules skill while it is deferred. `backend-rules-nestrs` waits for
-the backend design that the 6b go/no-go spike settles.
+`design-brief`, `chat-panel-builder`, `job-analyst` and
+`tailwind-v4-tokens`. Build step 5f adds `ngrx-signalstore` and one
+`frontend-rules-<framework>` per redesign framework (Angular, React,
+Next.js, Vue; D30), each in its framework's set. The kit writes a skill
+only where no official one exists. A rules skill describes the kit's rules
+for `apps/redesign-web` (D31, D32); every rule a lint rule can enforce is
+in the generator's wiring and checked by `check-redesign-web`, and the
+skill says which rules are advice only. The rules never apply to the
+existing frontend (D28), even when Phase 6 installs the same set for it.
+
+Not skills: the commit-to-ticket linker is the `link-tickets` command,
+which `git-history-mine` runs, and continue-flow is
+`prompts/continue-flow.md`, backed by `kit-tools status`. Astro has no set
+and the planned `astro-app` is dropped: Astro is deferred (D30) and has no
+official skill, so the Astro docs MCP server is the help there is. Svelte
+keeps its official set for a Svelte frontend in Phase 6 and gets no rules
+skill while it is deferred. No backend rules skill is written until the
+kit has a backend target (planned for build step 6b).
 
 Not adopted: GitNexus (non-commercial licence), Serena and code-maat (GPL-3.0;
 fine to run as tools, not to redistribute), hercules (unmaintained).
@@ -240,8 +246,10 @@ fine to run as tools, not to redistribute), hercules (unmaintained).
 **D21. Only the chosen framework's skills are installed.**
 `REDESIGN_FRAMEWORK` picks the framework set for Phase 7; Phase 6 also installs
 the set for the existing frontend's framework (an Astro frontend has none,
-D30). A person installs a set with `npx nx g @graph-rag-kit/nx:init
---frameworks <framework>`; the `redesign-web` generator installs its own.
+D30). A person installs sets with `npx nx g @graph-rag-kit/nx:init
+--frameworks <a,b>`, which replaces the recorded list, so it names every set
+to keep; preflight prints the full command. The `redesign-web` generator
+adds its framework's set to the recorded ones.
 
 **D22. Kit releases.**
 Semver versions of `@graph-rag-kit/nx` via `nx release`: a maintainer runs
@@ -362,9 +370,10 @@ puts the wiring back and leaves the rest of the app alone. Backend demos
 work.
 
 **D31. Code rules enforced by lint.**
-One `frontend-rules-<framework>` skill per framework. For Angular: NgRx
-SignalStore, standalone components, signal inputs, `@if`/`@for`, OnPush, no
-`any`, a size limit per component, and token-only Tailwind classes. Wherever a
+One `frontend-rules-<framework>` skill per redesign framework (D30). For
+Angular: NgRx SignalStore, standalone components, signal inputs,
+`@if`/`@for`, OnPush, no `any`, a size limit per component, and token-only
+Tailwind classes. Wherever a
 lint rule can enforce a rule, it does (`eslint-plugin-better-tailwindcss`
 banning arbitrary values, plus each framework's own ESLint plugin); a rule only
 in prose is advice. For colours, token-only is enforced, not described: the
@@ -376,7 +385,8 @@ and `(...)`). Spacing, type sizes and radii keep Tailwind's own scale.
 **D32. Default state management.**
 Angular: NgRx SignalStore. React: built-ins plus TanStack Query. Next.js: Server
 Components with `"use cache"`, React built-ins on the client. Vue: Pinia.
-Svelte: runes in `.svelte.ts` modules. Astro: islands plus Nano Stores.
+Svelte and Astro, once supported (D30): runes in `.svelte.ts` modules, and
+islands plus Nano Stores.
 `REDESIGN_STATE` overrides: `none` for Angular, React and Vue (the
 framework's own state only). This is the state of the app's data; the shell's
 light/dark choice is view state, held with each framework's built-ins.
@@ -1266,23 +1276,28 @@ a model use recorded outputs, so the gates are tested without model calls.
   - **Renumbering.** The 5e entry says 5f builds `frontend-rules-angular`,
     the conversion role and the rest of Phase 7. That remaining Phase 7
     work is now build step 5g, except `frontend-rules-angular`, which moves
-    into 5f. Build step 5f is the skills pass: every skill D20 lists exists
-    or is struck from it, and each redesign framework gets its rules skill.
+    into 5f. Build step 5f is the skills pass, in three pull requests: this
+    one corrects D20 and the manifest, the next two write
+    `ngrx-signalstore` and the four rules skills. When 5f ends, every skill
+    D20 lists exists or is struck from it.
   - **D20 corrected.** `commit-ticket-linker` and `continue-flow` were
     still listed as skills although build step 2 made them the
     `link-tickets` command and a prompt backed by `status`; they are
-    struck. `build-extractor`, which exists since build step 2, is listed.
+    struck. `build-extractor`, which has existed since build step 2, is
+    listed.
   - **Astro has no skill set** (D20, D21, D30). The `framework-astro` set
     and `--frameworks astro` are removed and the planned `astro-app` is
-    dropped. Asking for Astro fails with the reason; an install that
-    recorded the set drops it with a warning, so the sync migration still
-    runs. Preflight's Phase 6 check looked for `astro-app`, which nothing
-    installs, so an Astro frontend always warned; it now says the kit has
-    no Astro skills, and a test holds preflight's skill per framework to
-    the manifest. `detect-conventions` still recognises an Astro app,
-    since it describes the existing frontend.
-  - **Backend rules wait.** `backend-rules-nestrs` is written once the 6b
-    go/no-go spike has fixed the backend design.
+    dropped. Asking for Astro fails with the reason; `init` and
+    `redesign-web` drop the set from an older install with a warning, so
+    the sync migration still runs. Preflight's Phase 6 check asked for
+    `astro-app`, which nothing installs; it is still a warning, but now
+    gives the reason and asks for nothing, and a test holds preflight's
+    skill per framework to the manifest. `detect-conventions` still
+    recognises an Astro app, since it describes the existing frontend.
+  - **Backend rules wait.** The planned backend work (build steps 6a and
+    6b, not yet in these decisions) targets a Rust backend on nest-rs. Its
+    rules skill, `backend-rules-nestrs`, is written only after 6b's
+    go/no-go spike has settled the backend design.
   - **Pins checked** (2026-12-01): every vendored and upstream pin in the
     manifest (28) resolves to its skill at the pinned commit. Each source
     has newer commits; none was bumped in this step.
@@ -1292,3 +1307,21 @@ a model use recorded outputs, so the gates are tested without model calls.
     skills inside some npm packages, but the Query packages (5.108.4, the
     pinned and latest version) carry none. Pinia has none. The Vue skills
     are still in `vuejs-ai/skills`, not the Vue org.
+- 2026-12-01, review of build step 5f, first pull request (three Fable 5.2
+  reviewers):
+  - **`--frameworks` replaces the recorded sets.** Preflight's Phase 6 hint
+    said `init --frameworks <fw>`, which would have removed the redesign
+    app's framework set (and later its rules skill) with ci still green.
+    The hint now names every recorded framework plus the new one, and D21
+    says the option replaces the list.
+  - **Rules skills are for the redesign app only** (D20). Phase 6 may
+    install the same framework set for the existing frontend, whose own
+    conventions win (D28).
+  - **D20 no longer lists unwritten skills as written**, and says a rules
+    skill describes rules while lint enforces each one it can (D31). D31
+    and D32 are scoped to the redesign frameworks.
+  - **Smaller fixes.** `redesign-web` warns when it drops a recorded set,
+    as `init` does; a framework name such as `constructor` is "unknown",
+    not "dropped"; preflight takes its framework list from its skill map;
+    the unused `optionsFromRecord` is removed; preflight's skill gained
+    the `framework skills` row.

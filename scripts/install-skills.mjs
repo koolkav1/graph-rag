@@ -105,9 +105,9 @@ export function recordedFrameworks(sets = []) {
     .filter((s) => s.startsWith('framework-'))
     .map((s) => s.slice('framework-'.length));
   return {
-    frameworks: all.filter((fw) => !DROPPED_FRAMEWORKS[fw]),
+    frameworks: all.filter((fw) => !Object.hasOwn(DROPPED_FRAMEWORKS, fw)),
     dropped: all
-      .filter((fw) => DROPPED_FRAMEWORKS[fw])
+      .filter((fw) => Object.hasOwn(DROPPED_FRAMEWORKS, fw))
       .map((fw) => `${fw}: ${DROPPED_FRAMEWORKS[fw]}`),
   };
 }
@@ -122,7 +122,7 @@ export function resolveSets(
         .filter(([, def]) => def.default)
         .map(([name]) => name);
   for (const fw of frameworks) {
-    if (DROPPED_FRAMEWORKS[fw])
+    if (Object.hasOwn(DROPPED_FRAMEWORKS, fw))
       throw new Error(`no skill set for "${fw}": ${DROPPED_FRAMEWORKS[fw]}`);
     if (!FRAMEWORKS.includes(fw)) {
       throw new Error(

@@ -305,6 +305,10 @@ describe('install-skills', () => {
     ]);
     assert.deepEqual(recorded.frameworks, ['angular']);
     assert.match(recorded.dropped[0], /^astro: Astro is deferred/);
+    assert.throws(
+      () => resolveSets(manifest, { frameworks: ['constructor'] }),
+      /unknown framework/,
+    );
   });
 
   it('rejects unknown frameworks, sets and harnesses', () => {
