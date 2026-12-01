@@ -2217,4 +2217,43 @@ describe('Phase 7: the first screens of the redesign', () => {
     git('checkout', '-q', 'main');
     git('branch', '-q', '-D', 'jobs-again');
   });
+
+  it("passes a person's later roadmap decision; the jobs fall behind and status says so", async () => {
+    git('checkout', '-q', '-b', 'decide-later');
+    // A person accepts the retire item they once rejected, in a pull request
+    // of their own. It shapes the jobs, but they are rerun by an agent later.
+    const roadmap = readJson('roadmap/roadmap.json');
+    const rm4 = roadmap.items.find((i: { id: string }) => i.id === 'RM-0004');
+    Object.assign(rm4.decision, {
+      verdict: 'accept',
+      by: 'pat-doe',
+      date: '2026-04-08',
+      note: null,
+      evidence_hash: rm4.evidence_hash,
+    });
+    writeCaps('roadmap/roadmap.json', roadmap);
+    commit('Accept RM-0004');
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'pat-doe')),
+    ).toContain('ci: all gates passed');
+    expect(await ok(runTools('status'))).toContain(
+      'Phase 6: the user jobs are behind the roadmap or the signals',
+    );
+    // The command the Phase 6 prompt runs still holds the jobs to the roadmap.
+    expect((await runTools('check-jobs')).err).toContain(
+      'redesign/jobs/inputs.json differs from what job-inputs gives now',
+    );
+    // So does ci, on a pull request that changes the jobs without rerunning job-inputs.
+    const jobs = readJson('redesign/jobs/jobs.json');
+    jobs.jobs[1].title = 'Close the month end';
+    writeCaps('redesign/jobs/jobs.json', jobs);
+    commit('Rename a job');
+    const stale = await runTools('ci', '--base', 'main');
+    expect(stale.code).toBe(1);
+    expect(stale.err).toContain(
+      'check-jobs: redesign/jobs/inputs.json differs from what job-inputs gives now',
+    );
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'decide-later');
+  });
 });

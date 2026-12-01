@@ -1052,4 +1052,17 @@ a model use recorded outputs, so the gates are tested without model calls.
   - **Not changed (pre-existing):** `check-jobs` holds
     `redesign/jobs/inputs.json` to the current roadmap on every pull
     request, so a later roadmap decision fails CI until the jobs are rerun.
-    It predates this step and is left for a later one.
+    Fixed after the merge; see "jobs that fall behind" below.
+- 2026-12-01, jobs that fall behind (after build step 5d):
+  - **`check-jobs` in `ci` follows the Phase 7 rule.** It holds
+    `redesign/jobs/inputs.json` to what `job-inputs` gives now only on pull
+    requests that change something under `redesign/jobs/`; on every other
+    pull request (and without `--base`) it checks the jobs against the
+    inputs as committed. Before, a person's roadmap decision that shaped
+    the jobs (accepting a retire item, say) failed CI in its own pull
+    request, which may change nothing else under `roadmap/` and so could
+    not rerun the jobs. Now it passes, `status` names `phase6-jobs` again
+    ("the user jobs are behind the roadmap or the signals"), and the
+    screens' approval lapses until the jobs are rerun and re-ranked. The
+    `check-jobs` command, which the Phase 6 prompt runs, still holds the
+    inputs to the roadmap, as does `screen-inputs`.

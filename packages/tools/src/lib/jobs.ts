@@ -150,14 +150,24 @@ export function jobInputs(paths: Paths): JobInputs {
 export const ANY_ROLE = 'any';
 
 /** Every problem with redesign/jobs/jobs.json, judged against the inputs, the scenarios and Jira. */
-export function checkJobs(paths: Paths): string[] {
+export function checkJobs(
+  paths: Paths,
+  o: { current: boolean } = { current: true },
+): string[] {
   const problems: string[] = [];
-  const now = jobInputs(paths);
+  // With `current`, the inputs must be what job-inputs gives now. Without
+  // it (ci on a pull request that does not change redesign/jobs/), the jobs
+  // are judged against the inputs as committed: a later roadmap decision
+  // or gap analysis makes them fall behind, which status reports, but does
+  // not fail that pull request.
+  const committed =
+    !o.current && exists(paths.jobInputs) ? loadJobInputs(paths) : null;
+  const now = committed ?? jobInputs(paths);
   if (!exists(paths.jobInputs))
     problems.push(
       'redesign/jobs/inputs.json is missing; run kit-tools job-inputs',
     );
-  else if (readFileSync(paths.jobInputs, 'utf8') !== toJson(now))
+  else if (o.current && readFileSync(paths.jobInputs, 'utf8') !== toJson(now))
     problems.push(
       'redesign/jobs/inputs.json differs from what job-inputs gives now (the roadmap or signals changed); run kit-tools job-inputs and the job-analyst again',
     );
