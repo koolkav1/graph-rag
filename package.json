@@ -54,5 +54,9 @@
   },
   "dependencies": {
     "@nx/devkit": "24.1.0"
+  },
+  "overrides": {
+    "glob": "^14.0.7",
+    "minimatch": "^11.0.10"
   }
 }
