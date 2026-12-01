@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/graph-rag-kit/schemas/inventory.schema.json",
   "title": "snapshots/<label>/inventory/<repo-id>.json",
-  "description": "What one repo contains at one snapshot, written by that repo's extractor (a compiler or parser, never a model). Endpoint ids are added by assign-endpoint-ids.",
+  "description": "What one repo contains at one snapshot, written by that repo's extractor (a compiler or parser, never a model). Endpoint ids are added by assign-endpoint-ids. `types` and endpoint `params` are optional: an older extractor leaves them out, and kit-tools extract-types adds them to a committed inventory without changing anything else.",
   "type": "object",
   "properties": {
     "repo": {
@@ -135,6 +135,30 @@
               "additionalProperties": false,
               "required": ["call", "file", "line"]
             }
+          },
+          "params": {
+            "description": "Path, query and header parameters, as the framework binds them. Optional; the request body is request_type.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "in": {
+                  "enum": ["path", "query", "header"]
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "schema": {
+                  "$ref": "#/$defs/shape"
+                }
+              },
+              "additionalProperties": false,
+              "required": ["name", "in", "required", "schema"]
+            }
           }
         },
         "additionalProperties": false,
@@ -190,6 +214,54 @@
         },
         "additionalProperties": false,
         "required": ["symbol", "file", "lines", "hash"]
+      }
+    },
+    "types": {
+      "description": "The shape of every type an endpoint's request_type or response_type names, and of every type those reference, by the name the endpoint uses. Field names are the names on the wire (the serializer's naming policy applied). file, lines and hash are null for a type with no source in the repo (a library type).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file": {
+            "type": ["string", "null"],
+            "minLength": 1
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hash": {
+            "type": ["string", "null"],
+            "minLength": 1
+          },
+          "schema": {
+            "$ref": "#/$defs/shape"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["name", "file", "lines", "hash", "schema"]
       }
     },
     "routes": {
@@ -343,5 +415,124 @@
     }
   },
   "additionalProperties": false,
-  "required": ["repo", "snapshot", "commit", "extractor"]
+  "required": ["repo", "snapshot", "commit", "extractor"],
+  "$defs": {
+    "shape": {
+      "description": "A type's shape in the JSON Schema 2020-12 subset that OpenAPI 3.1 uses for components.schemas. A named type is referenced as {\"$ref\": \"#/types/<name>\"}. What the compiler cannot resolve is {\"unresolved\": \"<reason>\"}, never a guess.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/primitive"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/primitive"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          ]
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/shape"
+          }
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/shape"
+            }
+          ]
+        },
+        "items": {
+          "$ref": "#/$defs/shape"
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        "const": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1
+        },
+        "oneOf": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shape"
+          },
+          "minItems": 1
+        },
+        "$ref": {
+          "type": "string",
+          "pattern": "^#/types/.+$"
+        },
+        "description": {
+          "type": "string"
+        },
+        "unresolved": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "primitive": {
+      "enum": [
+        "object",
+        "array",
+        "string",
+        "number",
+        "integer",
+        "boolean",
+        "null"
+      ]
+    }
+  }
 }

@@ -1,0 +1,5 @@
+// D37: the banner's text. REDESIGN_SHOW_DISCLAIMER_BANNER=false removes the
+// banner (src/redesign-env.ts, written before every build, serve and test).
+
+export const DISCLAIMER =
+  'Sample only. These screens were drafted with AI design tools, which can get things wrong: they show how the new app could look, and are not a specification.';

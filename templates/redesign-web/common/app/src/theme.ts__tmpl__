@@ -1,0 +1,56 @@
+// The light/dark choice (D36). Until a person chooses, the system setting
+// decides: redesign/theme.css follows prefers-color-scheme while <html> has
+// no data-theme attribute. A choice is remembered in localStorage.
+
+export type Theme = 'light' | 'dark';
+
+const KEY = 'redesign-theme';
+const EVENT = 'redesign-theme-change';
+
+/** The theme a person chose, or null when the system setting decides. */
+export function storedTheme(): Theme | null {
+  try {
+    const value = globalThis.localStorage?.getItem(KEY);
+    return value === 'light' || value === 'dark' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function systemTheme(): Theme {
+  const query = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+  return query?.matches ? 'dark' : 'light';
+}
+
+/** The theme on screen now. */
+export function currentTheme(): Theme {
+  return storedTheme() ?? systemTheme();
+}
+
+export const otherTheme = (theme: Theme): Theme =>
+  theme === 'dark' ? 'light' : 'dark';
+
+/** Show a theme and remember it; null goes back to the system setting. */
+export function applyTheme(theme: Theme | null): void {
+  const root = globalThis.document?.documentElement;
+  if (theme) root?.setAttribute('data-theme', theme);
+  else root?.removeAttribute('data-theme');
+  try {
+    if (theme) globalThis.localStorage?.setItem(KEY, theme);
+    else globalThis.localStorage?.removeItem(KEY);
+  } catch {
+    // Storage is blocked: the choice lasts until the page is left.
+  }
+  globalThis.dispatchEvent?.(new Event(EVENT));
+}
+
+/** Call `listener` whenever the theme on screen may have changed; returns the unsubscribe. */
+export function subscribeTheme(listener: () => void): () => void {
+  const query = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+  globalThis.addEventListener?.(EVENT, listener);
+  query?.addEventListener?.('change', listener);
+  return () => {
+    globalThis.removeEventListener?.(EVENT, listener);
+    query?.removeEventListener?.('change', listener);
+  };
+}

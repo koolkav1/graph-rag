@@ -7,6 +7,12 @@ import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
 import { graphState } from '../lib/graph-inputs.js';
 import { exists, listFiles, UserError } from '../lib/io.js';
+import {
+  redesignWebDrift,
+  redesignWebInstalled,
+  redesignWebRecord,
+} from '../lib/redesign-web.js';
+import { screenShapeGaps, typeSourceProblems } from '../lib/shapes.js';
 import { KIT_INSTALL, kitFileDrift, kitVersion } from '../lib/kit.js';
 import {
   checkProposals,
@@ -18,6 +24,7 @@ import {
 import {
   dataIds,
   loadEvidence,
+  loadInventories,
   loadOptional,
   loadScenarios,
   loadVerify,
@@ -461,11 +468,63 @@ function screensStatus(ctx: Ctx, pending: string[]): Status {
       who: 'agent',
       pending,
     };
+  return appStatus(ctx, approved, pending);
+}
+
+/**
+ * Phase 7, the sample app: a person installs apps/redesign-web (agents never
+ * run generators), then the screens' endpoints need their request and
+ * response shapes for the mock API (D36).
+ */
+function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
+  const p = ctx.paths;
+  const designed = `Phase 7: the ${approved.length} approved screens are designed and normalized`;
+  if (!redesignWebInstalled(p.root))
+    return {
+      stage: designed,
+      next: 'A person installs the sample app, once the screen designs are merged: set REDESIGN_FRAMEWORK in .env (angular, react, next or vue; REDESIGN_STATE overrides the state management), run npx nx g @graph-rag-kit/nx:redesign-web, check it with npx nx run-many -t build lint test -p redesign-web and npx nx run redesign-web-e2e:e2e, and commit it in a pull request of its own. Agents never run generators',
+      who: 'person',
+      pending: [
+        ...pending,
+        'Review the screen designs in their pull request (the screenshots, against the jobs) and merge it when it is right',
+      ],
+    };
+  let shapes: ReturnType<typeof screenShapeGaps> = null;
+  try {
+    shapes = screenShapeGaps(p);
+  } catch {
+    shapes = null; // the brief or an inventory cannot be read; ci reports it
+  }
+  const record = redesignWebRecord(p.root);
+  const app = `apps/redesign-web (${record?.framework ?? 'framework not recorded'})`;
+  const gaps = shapes?.gaps ?? [];
+  const missing = gaps.filter((g) => g.extractor && g.repo !== '?');
+  const unresolved = [
+    ...gaps
+      .filter((g) => g.repo === '?')
+      .map(
+        (g) =>
+          `${g.endpoint}: the screens brief names it, but the inventory of ${shapes!.snapshot} does not have it; follow prompts/phase7-design.md to fix the brief`,
+      ),
+    ...gaps
+      .filter((g) => !g.extractor)
+      .map(
+        (g) =>
+          `${g.endpoint} (${g.repo}): ${g.reason}; the mock API cannot serve it until the extractor resolves it`,
+      ),
+  ];
+  if (missing.length)
+    return {
+      stage: `Phase 7: ${app} is installed; the screens' endpoints lack request and response shapes (${[...new Set(missing.map((g) => `${g.endpoint}: ${g.reason}`))].join('; ')})`,
+      next: 'Follow prompts/phase7-types.md',
+      who: 'agent',
+      pending: [...pending, ...unresolved],
+    };
   return {
-    stage: `Phase 7: the ${approved.length} approved screens are designed and normalized`,
-    next: 'Review the screen designs in their pull request (the screenshots, against the jobs) and merge it when it is right. The sample app (apps/redesign-web) arrives in a later kit release',
+    stage: `Phase 7: ${app} is installed and the screens' endpoints have their shapes`,
+    next: 'Nothing more for now: converting the approved screens into the app (the mock API and the acceptance tests) arrives in a later kit release',
     who: 'person',
-    pending,
+    pending: [...pending, ...unresolved],
   };
 }
 
@@ -612,6 +671,22 @@ export const ciCommand: Command = {
       }
       step('check-kit-files', drift);
     }
+    // Phase 7: the redesign app's wiring is the installed kit's. Only a
+    // change to the app, package.json, nx.json or .gitignore, or a kit
+    // upgrade, can make it drift, so it is checked on every pull request,
+    // wherever the kit-owned files are.
+    if (
+      redesignWebInstalled(ctx.paths.root) &&
+      (exists(join(ctx.paths.root, KIT_INSTALL)) || kitVersion(ctx.env))
+    ) {
+      let drift: string[];
+      try {
+        drift = await redesignWebDrift(ctx.paths.root, ctx.env);
+      } catch (err) {
+        drift = [(err as Error).message];
+      }
+      step('check-redesign-web', drift);
+    }
     if (base)
       step('check-pr', () => checkPr(ctx.paths.root, base, deciderRules(ctx)));
     if (!exists(ctx.paths.config)) return report(ctx, 'ci', problems);
@@ -648,6 +723,20 @@ export const ciCommand: Command = {
         step(
           `check-evidence ${label}`,
           checkEvidenceFiles(files, manifest, gitReader(ctx)),
+        );
+      }
+      // Type shapes may change after the inventory is frozen (extract-types),
+      // so each declaration is re-read from the source.
+      const withTypes = loadInventories(ctx.paths, config, label).filter(
+        (inv) => inv.types?.length,
+      );
+      if (withTypes.length) {
+        ensureSources(ctx, config, manifest);
+        const read = gitReader(ctx);
+        step(`check-types ${label}`, () =>
+          withTypes.flatMap((inv) =>
+            typeSourceProblems(inv, (path) => read(inv.repo, inv.commit, path)),
+          ),
         );
       }
       const verdicts: string[] = [];

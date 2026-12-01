@@ -1,0 +1,57 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { redesignEnv } from '../redesign-env';
+import { App } from './app';
+import { appRoutes } from './app.routes';
+
+/** Node 25 and later have a localStorage of their own that hides the test DOM's: use one in memory. */
+function useMemoryStorage(): void {
+  const items = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+      clear: () => items.clear(),
+    },
+  });
+}
+
+describe('App', () => {
+  beforeEach(async () => {
+    useMemoryStorage();
+    document.documentElement.removeAttribute('data-theme');
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideRouter(appRoutes)],
+    }).compileComponents();
+  });
+
+  it('shows the disclaimer banner unless REDESIGN_SHOW_DISCLAIMER_BANNER is false', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const banner = (fixture.nativeElement as HTMLElement).querySelector(
+      '[role="note"]',
+    );
+    expect(banner !== null).toBe(redesignEnv.showDisclaimerBanner);
+  });
+
+  it('follows the system until the toggle is used, then remembers the choice', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root = document.documentElement;
+    expect(root.getAttribute('data-theme')).toBeNull();
+    const button = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-theme-toggle button',
+    ) as HTMLButtonElement;
+    button.click();
+    await fixture.whenStable();
+    const chosen = root.getAttribute('data-theme');
+    expect(['light', 'dark']).toContain(chosen);
+    expect(globalThis.localStorage.getItem('redesign-theme')).toBe(chosen);
+    button.click();
+    await fixture.whenStable();
+    expect(root.getAttribute('data-theme')).not.toBe(chosen);
+  });
+});

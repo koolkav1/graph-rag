@@ -1,3 +1,5 @@
+import { redesignWebInstalled } from '../lib/redesign-web.js';
+import { screenShapeGaps } from '../lib/shapes.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -80,6 +82,7 @@ const PHASES = [
   'chat',
   'jobs',
   'redesign',
+  'types',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -249,6 +252,12 @@ export async function preflight(
     phase === 'redesign'
   ) {
     redesignPreflight(ctx, config, phase, findings);
+    checkModels(ctx.env, findings);
+    return findings;
+  }
+
+  if (phase === 'types') {
+    typesPreflight(ctx, config, findings);
     checkModels(ctx.env, findings);
     return findings;
   }
@@ -829,7 +838,7 @@ export const preflightCommand: Command = {
   summary:
     'Check everything a phase needs before it starts; fails with a named reason',
   usage:
-    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign [--snapshot <label>]',
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign|types [--snapshot <label>]',
   options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
   async run(ctx) {
     const phase = required(ctx, 'phase') as Phase;
@@ -943,3 +952,109 @@ export const checkSkillsCommand: Command = {
   usage: '',
   run: (ctx) => report(ctx, 'check-skills', checkSkills(ctx.paths.root)),
 };
+
+/**
+ * Phase 7, type shapes (prompts/phase7-types.md): the screens brief names the
+ * endpoints, and each repo whose inventory lacks their shapes has a clone,
+ * an extractor and the snapshot's manifest.
+ */
+function typesPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
+  let shapes: ReturnType<typeof screenShapeGaps>;
+  try {
+    shapes = screenShapeGaps(ctx.paths);
+  } catch (err) {
+    findings.push({
+      level: 'fail',
+      check: 'screens brief',
+      detail: (err as Error).message,
+    });
+    return;
+  }
+  if (!shapes) {
+    findings.push({
+      level: 'fail',
+      check: 'screens brief',
+      detail:
+        'no redesign/screens/brief.json: the screens are designed first (prompts/phase7-design.md)',
+    });
+    return;
+  }
+  findings.push(
+    redesignWebInstalled(ctx.paths.root)
+      ? { level: 'ok', check: 'redesign app', detail: 'apps/redesign-web' }
+      : {
+          level: 'warn',
+          check: 'redesign app',
+          detail:
+            'apps/redesign-web is not installed yet; a person runs npx nx g @graph-rag-kit/nx:redesign-web',
+        },
+  );
+  findings.push(
+    exists(ctx.paths.manifest(shapes.snapshot))
+      ? {
+          level: 'ok',
+          check: `manifest ${shapes.snapshot}`,
+          detail: "the brief's snapshot",
+        }
+      : {
+          level: 'fail',
+          check: `manifest ${shapes.snapshot}`,
+          detail: `snapshots/${shapes.snapshot}/manifest.json is missing`,
+        },
+  );
+  const repos = [
+    ...new Set(
+      shapes.gaps
+        .filter((g) => g.extractor && g.repo !== '?')
+        .map((g) => g.repo),
+    ),
+  ].sort();
+  for (const g of shapes.gaps.filter((x) => x.repo === '?'))
+    findings.push({
+      level: 'fail',
+      check: `shape ${g.endpoint}`,
+      detail: `${g.reason}: the screens brief names an endpoint the inventory of ${shapes.snapshot} does not have; follow prompts/phase7-design.md to fix the brief`,
+    });
+  if (!shapes.gaps.length)
+    findings.push({
+      level: 'ok',
+      check: 'shapes',
+      detail: 'every endpoint of the screens brief has its shapes',
+    });
+  for (const id of repos) {
+    const repo = config.repos.find((r) => r.id === id);
+    if (!repo) {
+      findings.push({
+        level: 'fail',
+        check: `repo ${id}`,
+        detail: 'not in capabilities.config.yaml',
+      });
+      continue;
+    }
+    const dir = checkoutPath(ctx.paths, repo);
+    findings.push(
+      exists(join(dir, '.git'))
+        ? { level: 'ok', check: `repo ${id}`, detail: dir }
+        : {
+            level: 'fail',
+            check: `repo ${id}`,
+            detail: `no clone at ${dir}; run npx --no kit-tools clone-sources`,
+          },
+    );
+    findings.push(
+      repo.extractor
+        ? { level: 'ok', check: `extractor ${id}`, detail: repo.extractor }
+        : {
+            level: 'fail',
+            check: `extractor ${id}`,
+            detail: 'no extractor configured; prompt 0.2 builds one first',
+          },
+    );
+  }
+  for (const g of shapes.gaps.filter((x) => !x.extractor))
+    findings.push({
+      level: 'warn',
+      check: `shape ${g.endpoint}`,
+      detail: `${g.reason}; the mock API cannot serve it`,
+    });
+}

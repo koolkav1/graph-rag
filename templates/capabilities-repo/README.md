@@ -61,7 +61,13 @@ tickets closed with no code, and where a ticket and the code disagree.
     a redesign, one per job. A person approves them or swaps other jobs in,
     in `redesign/screens/decision.json`; nothing is designed until then.
     The approved screens are drawn and normalized by the same route as the
-    chat panel.
+    chat panel. A person then installs the sample app, `apps/redesign-web`,
+    with the kit's `redesign-web` generator: Angular, React, Next.js or Vue
+    through the framework's own Nx plugin, Tailwind on the company theme,
+    lint rules that allow only the theme's colours and no arbitrary
+    values, a light/dark toggle and a disclaimer banner. The extractors add
+    the request and response shapes of the endpoints, for the app's mock
+    API.
 
 AI design tools can hallucinate: the chat designs and the first screens are
 a starting point for how the app could look, not a specification.
@@ -89,6 +95,17 @@ a starting point for how the app could look, not a specification.
   to the logins of the people who approve the screens of the redesign
   (`ROADMAP_DECIDERS` is used when it is not set), and add
   `redesign/screens/decision.json` to `CODEOWNERS` with them.
+- Phase 7's sample app: set `REDESIGN_FRAMEWORK` (`angular`, `react`,
+  `next` or `vue`) in `.env`, and `REDESIGN_STATE` to change the state
+  management. When `status` asks, run
+  `npx nx g @graph-rag-kit/nx:redesign-web`, check it with
+  `npx nx run-many -t build lint test -p redesign-web` and
+  `npx nx run redesign-web-e2e:e2e` (once:
+  `npx playwright install chromium`), and commit it in a pull request of
+  its own. `REDESIGN_FRAMEWORK` and `REDESIGN_STATE` are read when the app
+  is first made. `REDESIGN_SHOW_DISCLAIMER_BANNER=false` removes the banner
+  at the next build. The generator, run again, puts the kit's wiring back;
+  so does the migration of a kit upgrade.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
   endpoints in use are never offered for retirement.

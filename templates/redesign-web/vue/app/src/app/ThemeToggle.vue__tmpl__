@@ -1,0 +1,21 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue';
+import { applyTheme, currentTheme, otherTheme, subscribeTheme } from '../theme';
+
+// Switches between light and dark; until it is used, the system setting decides.
+const theme = ref(currentTheme());
+const unsubscribe = subscribeTheme(() => (theme.value = currentTheme()));
+onBeforeUnmount(unsubscribe);
+const next = computed(() => otherTheme(theme.value));
+</script>
+
+<template>
+  <button
+    type="button"
+    class="rounded-sm border px-3 py-1 text-sm"
+    :aria-label="`Switch to the ${next} theme`"
+    @click="applyTheme(next)"
+  >
+    {{ theme === 'dark' ? 'Light theme' : 'Dark theme' }}
+  </button>
+</template>

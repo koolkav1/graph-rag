@@ -90,6 +90,14 @@ celery/<task name>`); `beat_schedule` entries (`JOB job/<entry name>`).
 - Django management commands (`management/commands/*.py`, `Command.handle`):
   `JOB job/manage.<command>`. APScheduler `add_job` with a function reference.
 - Kafka or AMQP consumers whose handler is a named function: `MESSAGE`.
+- Types and parameters (README, "types and params"): read Pydantic models
+  and dataclasses from the AST and their annotations (never import them to
+  call `model_json_schema()`): `Optional[X]`/`X | None` add `"null"`, a
+  default makes a field not required, `Literal[...]` and `Enum` subclasses
+  give `enum`, `Field(alias=...)` renames. DRF serializers: declared fields
+  with their kinds. Params: FastAPI path and `Query`/`Header` parameters
+  with their annotations; Django and Flask path converters (`<int:id>`
+  gives `integer`).
 
 ## 4. Call chain resolution
 
@@ -137,17 +145,18 @@ Not applicable. Django templates and Jinja are not parsed.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                            | Expected fragment                                                             |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| FastAPI `APIRouter(prefix="/invoices")`, `include_router(r, prefix="/api")`, `@r.get("/{invoice_id}")`             | `GET api/invoices/{invoice_id}`, symbol `billing.invoices.routes.get_invoice` |
-| FastAPI `Depends(require_role("Finance.Write"))` on the router                                                     | `auth` includes `Finance.Write`                                               |
-| DRF `ModelViewSet` registered as `invoices` with `@action(detail=True, methods=["post"], url_path="credit-notes")` | 6 CRUD endpoints plus `POST invoices/{pk}/credit-notes`                       |
-| Django `path("invoices/<int:pk>/", InvoiceDetail.as_view())` with `get` and `delete`                               | two endpoints                                                                 |
-| Flask blueprint `url_prefix="/api"`, `@bp.route("/invoices", methods=["GET","POST"])`                              | two endpoints                                                                 |
-| Celery `@shared_task def send_reminders()` and a `beat_schedule` entry                                             | one `MESSAGE` and one `JOB` endpoint                                          |
-| View calls `send_reminders.delay()`                                                                                | `calls` contains the task                                                     |
-| SQLAlchemy `session.add(Invoice(...))` with `__tablename__ = "invoices"`                                           | `db_objects: ["invoices"]`                                                    |
-| `cursor.execute(f"select * from {table}")`                                                                         | dynamic SQL entry in `unresolved_calls`                                       |
+| Fixture                                                                                                                                   | Expected fragment                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| FastAPI `APIRouter(prefix="/invoices")`, `include_router(r, prefix="/api")`, `@r.get("/{invoice_id}")`                                    | `GET api/invoices/{invoice_id}`, symbol `billing.invoices.routes.get_invoice` |
+| FastAPI `Depends(require_role("Finance.Write"))` on the router                                                                            | `auth` includes `Finance.Write`                                               |
+| DRF `ModelViewSet` registered as `invoices` with `@action(detail=True, methods=["post"], url_path="credit-notes")`                        | 6 CRUD endpoints plus `POST invoices/{pk}/credit-notes`                       |
+| Django `path("invoices/<int:pk>/", InvoiceDetail.as_view())` with `get` and `delete`                                                      | two endpoints                                                                 |
+| Flask blueprint `url_prefix="/api"`, `@bp.route("/invoices", methods=["GET","POST"])`                                                     | two endpoints                                                                 |
+| Celery `@shared_task def send_reminders()` and a `beat_schedule` entry                                                                    | one `MESSAGE` and one `JOB` endpoint                                          |
+| View calls `send_reminders.delay()`                                                                                                       | `calls` contains the task                                                     |
+| SQLAlchemy `session.add(Invoice(...))` with `__tablename__ = "invoices"`                                                                  | `db_objects: ["invoices"]`                                                    |
+| `cursor.execute(f"select * from {table}")`                                                                                                | dynamic SQL entry in `unresolved_calls`                                       |
+| `@router.get("/invoices/{id}", response_model=Invoice) def get(id: int)` with `class Invoice(BaseModel): status: Literal["Open", "Paid"]` | `types` Invoice with `status` as `enum`, `params` id as `integer`             |
 
 ## 9. Done when
 

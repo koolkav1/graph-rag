@@ -60,6 +60,12 @@ Backend entries:
   the routes it covers; when it branches on `event.url.pathname.startsWith`
   literals, apply only to those prefixes.
 - A Kit repo is fullstack: set `detected.fullstack = true`.
+- Types and parameters (README, "types and params") for `+server.ts`
+  handlers and form actions: as in `typescript-node.md`, through the type
+  checker. The response type is the argument of `json()` when the checker
+  can name it; the request type is what `request.json()` is asserted or
+  parsed to, else `{ "unresolved": "..." }`. Path params come from the
+  `[name]` folders.
 
 ## 4. Call chain resolution
 

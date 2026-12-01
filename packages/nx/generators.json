@@ -4,6 +4,11 @@
       "factory": "./dist/generators/init/init",
       "schema": "./dist/generators/init/schema.json",
       "description": "Set up a capabilities repo: the kit's prompts, skills, schemas, CI and the capabilities:ci target"
+    },
+    "redesign-web": {
+      "factory": "./dist/generators/redesign-web/redesign-web",
+      "schema": "./dist/generators/redesign-web/schema.json",
+      "description": "Create apps/redesign-web, the Phase 7 sample app (Angular, React, Next.js or Vue), with the kit's Tailwind, theme and lint wiring; run again to put the wiring back. A person runs it, never an agent."
     }
   }
 }

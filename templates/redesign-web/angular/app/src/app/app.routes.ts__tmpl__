@@ -1,0 +1,9 @@
+import { Route } from '@angular/router';
+import { Start } from './start';
+
+/**
+ * One route per approved screen (redesign/screens/decision.json), at
+ * /<screen key>, in the decision's order. A route with a title is listed in
+ * the navigation.
+ */
+export const appRoutes: Route[] = [{ path: '', component: Start }];

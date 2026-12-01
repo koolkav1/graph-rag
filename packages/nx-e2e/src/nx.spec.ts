@@ -3,6 +3,11 @@
 // empty repository. Then the kit's commands run from the workspace, the
 // gates pass, and a hand edit to a kit-owned file fails them until init puts
 // it back. Once with npm, once with pnpm (skipped when pnpm is not on PATH).
+// Then, in the npm workspace, a person installs the Phase 7 sample app with
+// the redesign-web generator: it builds, lints, passes its unit tests and
+// the Playwright smoke test in both themes, and ci holds its wiring.
+// KIT_E2E_FRAMEWORKS picks the frameworks (default angular; CI runs react,
+// vue and next in a job of their own); KIT_E2E_PACKAGE_MANAGERS the setups.
 
 import { execFileSync, execSync } from 'node:child_process';
 import {
@@ -50,6 +55,12 @@ function personEnv(): NodeJS.ProcessEnv {
   // take the kit repository for its workspace.
   for (const key of Object.keys(env))
     if (key.startsWith('NX_')) delete env[key];
+  // Vitest's own variables: BASE_URL=/ would become the Playwright base URL
+  // of the sample app's smoke test.
+  for (const key of ['BASE_URL', 'MODE', 'DEV', 'PROD', 'SSR', 'TEST'])
+    delete env[key];
+  for (const key of Object.keys(env))
+    if (key.startsWith('VITEST')) delete env[key];
   return env;
 }
 
@@ -80,9 +91,27 @@ const hasPnpm = (() => {
   }
 })();
 
+const managers = (process.env.KIT_E2E_PACKAGE_MANAGERS ?? 'npm,pnpm')
+  .split(',')
+  .map((m) => m.trim());
+const frameworks = (process.env.KIT_E2E_FRAMEWORKS ?? 'angular')
+  .split(',')
+  .map((f) => f.trim())
+  .filter(Boolean);
+const EXAMPLE_TOKENS = join(
+  import.meta.dirname,
+  '..',
+  '..',
+  '..',
+  'examples',
+  'invoicing',
+  'design',
+  'tokens.json',
+);
+
 describe.each([
-  { pm: 'npm', skip: false },
-  { pm: 'pnpm', skip: !hasPnpm },
+  { pm: 'npm', skip: !managers.includes('npm') },
+  { pm: 'pnpm', skip: !hasPnpm || !managers.includes('pnpm') },
 ])('setting up a capabilities repo with $pm', ({ pm, skip }) => {
   it.skipIf(skip)(
     'creates the workspace, adds the kit, pushes, and the gates hold',
@@ -178,4 +207,172 @@ describe.each([
     },
     900_000,
   );
+});
+
+describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
+  it('is installed by a person with redesign-web, builds, lints, tests, and passes the smoke test in both themes', () => {
+    // The npm workspace of the setup test, at a copy per framework.
+    const setup = join(work, 'npm', 'capabilities');
+    if (!existsSync(join(setup, 'kit-install.json')))
+      throw new Error('the npm setup test must run first');
+    const repo = join(work, `app-${framework}`);
+    rmSync(repo, { recursive: true, force: true });
+    execFileSync('cp', ['-a', setup, repo]);
+    // The copy gets its own Nx state: the original's names its daemon.
+    rmSync(join(repo, '.nx'), { recursive: true, force: true });
+
+    // Phase 5.5 wrote the theme from the company's tokens.
+    mkdirSync(join(repo, 'inputs', 'design'), { recursive: true });
+    writeFileSync(
+      join(repo, 'inputs', 'design', 'tokens.json'),
+      readFileSync(EXAMPLE_TOKENS),
+    );
+    sh(repo, 'npx --no kit-tools design-theme');
+
+    // The person's step. The framework's skills come from upstream and
+    // are left out here: the network is not what this test is about.
+    sh(
+      repo,
+      `npx nx g @graph-rag-kit/nx:redesign-web --framework=${framework} --skills=false --no-interactive`,
+    );
+    const record = JSON.parse(
+      readFileSync(join(repo, 'kit-install.json'), 'utf8'),
+    );
+    expect(record.redesignWeb.framework).toBe(framework);
+    const ci = run(repo, 'npx --no kit-tools ci');
+    expect(ci.out).toContain('ok    check-redesign-web');
+    expect(ci.code).toBe(0);
+
+    const checks = run(
+      repo,
+      'npx nx run-many -t build lint test -p redesign-web --skip-nx-cache',
+    );
+    expect(checks.out, checks.out).toContain('Successfully ran targets');
+    expect(checks.code).toBe(0);
+
+    // A class outside the theme, an arbitrary value in either form, and the
+    // same in an active link's classes, fail lint.
+    const probes: Record<string, [string, [string, string][]]> = {
+      angular: [
+        'src/app/app.html',
+        [
+          [
+            'routerLinkActive="font-semibold"',
+            'routerLinkActive="bg-purple-500"',
+          ],
+          [
+            'class="w-56 border-r p-4"',
+            'class="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+      react: [
+        'src/app/app.tsx',
+        [
+          [
+            "active: 'block px-2 py-1 font-semibold'",
+            "active: 'block px-2 py-1 bg-purple-500'",
+          ],
+          [
+            'className="w-56 border-r p-4"',
+            'className="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+      vue: [
+        'src/app/App.vue',
+        [
+          ['active-class="font-semibold"', 'active-class="bg-purple-500"'],
+          [
+            'class="w-56 border-r p-4"',
+            'class="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+      next: [
+        'src/app/layout.tsx',
+        [
+          ['className="font-semibold"', 'className="bg-purple-500"'],
+          [
+            'className="w-56 border-r p-4"',
+            'className="w-56 border-r p-[13px] bg-(--x)"',
+          ],
+        ],
+      ],
+    };
+    const [probeFile, edits] = probes[framework]!;
+    const probePath = join(repo, 'apps', 'redesign-web', probeFile);
+    const original = readFileSync(probePath, 'utf8');
+    let probed = original;
+    for (const [from, to] of edits) {
+      expect(probed, from).toContain(from);
+      probed = probed.replace(from, to);
+    }
+    writeFileSync(probePath, probed);
+    const lint = run(repo, 'npx nx run redesign-web:lint --skip-nx-cache');
+    expect(lint.code).toBe(1);
+    expect(lint.out).toContain('Unknown class detected: bg-purple-500');
+    expect(lint.out.match(/Arbitrary values/g)?.length).toBe(2);
+    writeFileSync(probePath, original);
+
+    // The banner setting reaches the app: off, the unit tests see it off.
+    const off = run(
+      repo,
+      'REDESIGN_SHOW_DISCLAIMER_BANNER=false npx nx run redesign-web:test --skip-nx-cache',
+    );
+    expect(off.code, off.out).toBe(0);
+    expect(
+      readFileSync(
+        join(repo, 'apps', 'redesign-web', 'src', 'redesign-env.ts'),
+        'utf8',
+      ),
+    ).toContain('showDisclaimerBanner: false,');
+
+    // The smoke test, with the browser set to light and then to dark.
+    // On CI, with the system libraries the browser needs.
+    sh(
+      repo,
+      `npx playwright install ${process.env.CI ? '--with-deps ' : ''}chromium`,
+    );
+    const smoke = run(repo, 'npx nx run redesign-web-e2e:e2e --skip-nx-cache');
+    expect(smoke.out, smoke.out).toContain('2 passed');
+    expect(smoke.code).toBe(0);
+
+    // Drifted wiring fails ci; the generator puts it back.
+    const lintConfig = join(repo, 'apps', 'redesign-web', 'eslint.config.mjs');
+    writeFileSync(
+      lintConfig,
+      readFileSync(lintConfig, 'utf8').replace(
+        "'better-tailwindcss/no-unknown-classes': 'error'",
+        "'better-tailwindcss/no-unknown-classes': 'off'",
+      ),
+    );
+    const drifted = run(repo, 'npx --no kit-tools ci');
+    expect(drifted.code).toBe(1);
+    expect(drifted.out).toContain(
+      "check-redesign-web: apps/redesign-web/eslint.config.mjs lacks the kit's token-only Tailwind block",
+    );
+    // So does an entry after the kit's block that turns its rules off.
+    sh(
+      repo,
+      'npx nx g @graph-rag-kit/nx:redesign-web --skills=false --no-interactive',
+    );
+    const kitBlock = readFileSync(lintConfig, 'utf8');
+    writeFileSync(
+      lintConfig,
+      kitBlock.replace(
+        /\n(\]\)?;\s*(export default [\w$]+;\s*)?)$/,
+        "\n  { rules: { 'better-tailwindcss/no-unknown-classes': 'off' } },\n$1",
+      ),
+    );
+    expect(readFileSync(lintConfig, 'utf8')).not.toBe(kitBlock);
+    expect(run(repo, 'npx --no kit-tools ci').out).toContain(
+      'as the last entry of its config',
+    );
+    sh(
+      repo,
+      'npx nx g @graph-rag-kit/nx:redesign-web --skills=false --no-interactive',
+    );
+    expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+  }, 1_800_000);
 });

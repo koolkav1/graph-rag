@@ -64,6 +64,11 @@ Backend entries (Nuxt server, Nitro):
   action symbol `<file path without extension>:default`.
 - A Nuxt repo is fullstack: set `detected.fullstack = true` (see
   "Full-stack repos" in README.md).
+- Types and parameters (README, "types and params") for Nuxt server
+  routes: as in `typescript-node.md`, through the type checker. The
+  response type is the handler's return type; the request type is the
+  type argument of `readBody<T>()` or `readValidatedBody`. Path params come
+  from the `[name]` file segments, query params from `getQuery<T>()`.
 
 ## 4. Call chain resolution
 

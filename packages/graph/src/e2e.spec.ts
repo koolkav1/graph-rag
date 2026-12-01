@@ -2116,7 +2116,7 @@ describe('Phase 7: the first screens of the redesign', () => {
       'Phase 7: the 5 approved screens are designed and normalized',
     );
     expect(status).toContain(
-      'The sample app (apps/redesign-web) arrives in a later kit release',
+      'next (person): A person installs the sample app, once the screen designs are merged',
     );
     git('checkout', '-q', 'main');
     git('merge', '-q', '--ff-only', 'design-screens');
@@ -2255,5 +2255,180 @@ describe('Phase 7: the first screens of the redesign', () => {
     );
     git('checkout', '-q', 'main');
     git('branch', '-q', '-D', 'decide-later');
+  });
+});
+
+describe('Phase 7: the sample app', () => {
+  const git = (...args: string[]) => exampleGit(caps, args);
+  const commit = (message: string) => {
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+  };
+  const BACKEND = 'snapshots/1.1/inventory/invoicing-backend.json';
+  const configPath = () => join(caps, 'capabilities.config.yaml');
+  const withoutShapes = (inv: {
+    types?: unknown;
+    extractor: unknown;
+    endpoints: Record<string, unknown>[];
+  }) => ({
+    ...inv,
+    types: undefined,
+    extractor: undefined,
+    endpoints: inv.endpoints.map(({ params: _params, ...e }) => e),
+  });
+
+  it('asks a person to install the app once the screens are designed; agents never run generators', async () => {
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 7: the 5 approved screens are designed and normalized',
+    );
+    expect(status).toContain(
+      'next (person): A person installs the sample app, once the screen designs are merged',
+    );
+    expect(status).toContain('npx nx g @graph-rag-kit/nx:redesign-web');
+    expect(status).toContain('Agents never run generators');
+  });
+
+  it("then asks for the shapes of the screens' endpoints, which extract-types adds without changing anything else", async () => {
+    git('checkout', '-q', '-b', 'types');
+    // The person's install (the generator itself runs in the plugin's tests).
+    mkdirSync(join(caps, 'apps', 'redesign-web'), { recursive: true });
+    writeFileSync(
+      join(caps, 'apps', 'redesign-web', 'project.json'),
+      '{ "name": "redesign-web" }\n',
+    );
+    commit('Install the sample app');
+    let status = await ok(runTools('status'));
+    expect(status).toContain(
+      "the screens' endpoints lack request and response shapes (EP-0001: the invoicing-backend inventory has no types section",
+    );
+    expect(status).toContain('next (agent): Follow prompts/phase7-types.md');
+    expect(await ok(runTools('preflight', '--phase', 'types'))).toContain(
+      'ok    extractor invoicing-backend',
+    );
+
+    await ok(runTools('pin-sources', '--snapshot', '1.1', '--no-fetch'));
+    const before = readJson(BACKEND);
+    // The extractor as Phase 0 built it writes no shapes.
+    const old = await runTools(
+      'extract-types',
+      '--snapshot',
+      '1.1',
+      '--repo',
+      'invoicing-backend',
+    );
+    expect(old.code).toBe(1);
+    expect(old.err).toContain('the extractor wrote no types section');
+    // The extractor, extended as the build-extractor skill says: its code
+    // changes under tools/, its command in the config does not.
+    mkdirSync(join(caps, 'tools', 'extract-invoicing-backend'), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(caps, 'tools', 'extract-invoicing-backend', 'writes-types'),
+      'the stand-in for the extended extractor\n',
+    );
+    expect(
+      await ok(
+        runTools(
+          'extract-types',
+          '--snapshot',
+          '1.1',
+          '--repo',
+          'invoicing-backend',
+        ),
+      ),
+    ).toContain(
+      'invoicing-backend: 4 types (0 unresolved), params on 4 endpoints; nothing else changed',
+    );
+    const after = readJson(BACKEND);
+    expect(withoutShapes(after)).toEqual(withoutShapes(before));
+    expect(after.types.map((t: { name: string }) => t.name)).toEqual([
+      'CreditNoteRequest',
+      'Invoice',
+      'InvoiceLine',
+      'InvoiceStatus',
+    ]);
+    expect(after.endpoints[0].params).toEqual([
+      { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+    ]);
+    status = await ok(runTools('status'));
+    expect(status).toContain(
+      "Phase 7: apps/redesign-web (framework not recorded) is installed and the screens' endpoints have their shapes",
+    );
+    expect(status).toContain('arrives in a later kit release');
+    commit('Phase 7: type shapes');
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
+    ).toContain('ci: all gates passed');
+
+    // A shape must come from the source: ci re-reads each declaration.
+    const forged = readJson(BACKEND);
+    forged.types[1].hash = 'sha256:feedface';
+    writeFileSync(join(caps, BACKEND), `${JSON.stringify(forged, null, 2)}\n`);
+    const unsourced = await runTools('ci', '--base', 'main');
+    expect(unsourced.code).toBe(1);
+    expect(unsourced.err).toContain(
+      'check-types 1.1: invoicing-backend type Invoice: src/invoices/invoice.ts:8-17 does not hash to sha256:feedface',
+    );
+    git('checkout', '-q', '--', '.');
+    // An extractor command without {out} would write over the inventory.
+    const config = readFileSync(configPath(), 'utf8');
+    writeFileSync(configPath(), config.replaceAll(' --out {out}', ''));
+    expect(
+      (
+        await runTools(
+          'extract-types',
+          '--snapshot',
+          '1.1',
+          '--repo',
+          'invoicing-backend',
+        )
+      ).err,
+    ).toContain("invoicing-backend's extractor command has no {out}");
+    git('checkout', '-q', '--', '.');
+    // An endpoint the brief names but the inventory lacks is the brief's
+    // problem, not the extractor's.
+    const brief = readJson('redesign/screens/brief.json');
+    brief.screens[0].endpoints.push('EP-0999');
+    writeFileSync(
+      join(caps, 'redesign/screens/brief.json'),
+      `${JSON.stringify(brief, null, 2)}\n`,
+    );
+    const pf = await runTools('preflight', '--phase', 'types');
+    expect(pf.out + pf.err).toContain('FAIL  shape EP-0999');
+    const st = await ok(runTools('status'));
+    // check-screens-brief already fails such a brief, so status goes back
+    // to the designs before it reaches the app.
+    expect(st).toContain('next (agent): Follow prompts/phase7-design.md');
+    expect(st).not.toContain('next (agent): Follow prompts/phase7-types.md');
+    git('checkout', '-q', '--', '.');
+
+    // Only the shapes may change in a snapshot whose work has started.
+    git('checkout', '-q', '-b', 'facts');
+    const tampered = readJson(BACKEND);
+    tampered.endpoints[0].auth = ['Finance.Read'];
+    writeFileSync(
+      join(caps, BACKEND),
+      `${JSON.stringify(tampered, null, 2)}\n`,
+    );
+    commit('Change a fact');
+    expect((await runTools('ci', '--base', 'types')).err).toContain(
+      'snapshots/1.1: inventory changed after Phase 1 work started on this snapshot',
+    );
+    git('checkout', '-q', 'types');
+    git('branch', '-q', '-D', 'facts');
+
+    // A shape that names a type nobody wrote fails validate.
+    after.types[1].schema.properties.status = { $ref: '#/types/Nope' };
+    writeFileSync(join(caps, BACKEND), `${JSON.stringify(after, null, 2)}\n`);
+    const broken = await runTools('validate');
+    expect(broken.code).toBe(1);
+    expect(broken.err).toContain(
+      'types: Invoice refers to #/types/Nope, which is not in types',
+    );
+    git('checkout', '-q', '--', '.');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'types');
   });
 });

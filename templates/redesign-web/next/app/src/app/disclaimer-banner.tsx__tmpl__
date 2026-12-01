@@ -1,0 +1,9 @@
+import { DISCLAIMER } from '../disclaimer';
+
+export function DisclaimerBanner() {
+  return (
+    <p role="note" aria-label="Disclaimer" className="border-b px-6 py-2 text-sm">
+      {DISCLAIMER}
+    </p>
+  );
+}

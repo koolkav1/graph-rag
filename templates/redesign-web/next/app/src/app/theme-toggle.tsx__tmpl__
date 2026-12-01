@@ -1,0 +1,28 @@
+'use client';
+
+import { useEffect, useSyncExternalStore } from 'react';
+import {
+  applyTheme,
+  currentTheme,
+  otherTheme,
+  storedTheme,
+  subscribeTheme,
+} from '../theme';
+
+/** Switches between light and dark; until it is used, the system setting decides. */
+export function ThemeToggle() {
+  // The server cannot know the theme, so the button names it once hydrated.
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => null);
+  useEffect(() => applyTheme(storedTheme()), []);
+  const next = theme ? otherTheme(theme) : null;
+  return (
+    <button
+      type="button"
+      className="rounded-sm border px-3 py-1 text-sm"
+      aria-label={next ? `Switch to the ${next} theme` : 'Switch theme'}
+      onClick={() => next && applyTheme(next)}
+    >
+      {theme === 'dark' ? 'Light theme' : 'Dark theme'}
+    </button>
+  );
+}

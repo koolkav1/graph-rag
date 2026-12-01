@@ -1,0 +1,15 @@
+import type { ReactNode } from 'react';
+import { Start } from './start';
+
+export interface AppRoute {
+  path: string;
+  /** Listed in the navigation when set. */
+  title?: string;
+  element: ReactNode;
+}
+
+/**
+ * One route per approved screen (redesign/screens/decision.json), at
+ * /<screen key>, in the decision's order.
+ */
+export const routes: AppRoute[] = [{ path: '/', element: <Start /> }];

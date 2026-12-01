@@ -75,6 +75,13 @@ Controllers: classes annotated `@RestController`, or `@Controller` with
   (WebSocket/STOMP `HUB`, RSocket `MESSAGE`); `@GrpcService` classes (`GRPC`).
   Property placeholders (`${invoicing.topic}`) resolve from `application.*`;
   unresolved placeholders stay as written.
+- Types and parameters (README, "types and params"): fields and getters of
+  each DTO or record through JavaParser's resolved types; Jackson
+  `@JsonProperty`, `@JsonIgnore` and the configured naming strategy rename
+  or drop; `Optional<T>` and `@Nullable` add `"null"`; `@NotNull` and
+  primitives are required. `LocalDate` is `format: date`, `Instant` and
+  `OffsetDateTime` `date-time`, `UUID` `uuid`. Params from `@PathVariable`,
+  `@RequestParam` (`required`, `defaultValue`) and `@RequestHeader`.
 
 ## 4. Call chain resolution
 
@@ -126,18 +133,19 @@ view names as endpoints; do not parse templates.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                                       | Expected fragment                                  |
-| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `@RestController @RequestMapping("/api/invoices")` + `@GetMapping("/{id}")`, `context-path: /billing`                         | `GET billing/api/invoices/{id}`                    |
-| `@PostMapping({"/a", "/b"})`                                                                                                  | two endpoints, `~2` suffix                         |
-| `@PreAuthorize("hasRole('FINANCE')")`                                                                                         | `auth: ["hasRole('FINANCE')"]`                     |
-| `SecurityFilterChain` with `requestMatchers("/api/public/**").permitAll()`                                                    | matching endpoints get `anonymous`                 |
-| Controller -> `InvoiceService` interface with one `@Service` impl -> `InvoiceRepository extends JpaRepository<Invoice, Long>` | `calls` in order, `db_objects: ["invoice"]`        |
-| Interface with two impls, no `@Primary`                                                                                       | `unresolved_calls` entry                           |
-| `@Query(value = "select * from billing.invoices where ...", nativeQuery = true)`                                              | `db_objects: ["billing.invoices"]`                 |
-| `@Scheduled(cron = "0 0 6 * * *")` in `ReminderJob.run`                                                                       | `JOB job/ReminderJob.run`                          |
-| `@KafkaListener(topics = "${invoicing.topics.created}")`                                                                      | `MESSAGE kafka/<resolved topic>`                   |
-| `@Value("${invoicing.credit-notes.enabled}")` read in the chain                                                               | `flags: ["config:invoicing.credit-notes.enabled"]` |
+| Fixture                                                                                                                       | Expected fragment                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `@RestController @RequestMapping("/api/invoices")` + `@GetMapping("/{id}")`, `context-path: /billing`                         | `GET billing/api/invoices/{id}`                                        |
+| `@PostMapping({"/a", "/b"})`                                                                                                  | two endpoints, `~2` suffix                                             |
+| `@PreAuthorize("hasRole('FINANCE')")`                                                                                         | `auth: ["hasRole('FINANCE')"]`                                         |
+| `SecurityFilterChain` with `requestMatchers("/api/public/**").permitAll()`                                                    | matching endpoints get `anonymous`                                     |
+| Controller -> `InvoiceService` interface with one `@Service` impl -> `InvoiceRepository extends JpaRepository<Invoice, Long>` | `calls` in order, `db_objects: ["invoice"]`                            |
+| Interface with two impls, no `@Primary`                                                                                       | `unresolved_calls` entry                                               |
+| `@Query(value = "select * from billing.invoices where ...", nativeQuery = true)`                                              | `db_objects: ["billing.invoices"]`                                     |
+| `@Scheduled(cron = "0 0 6 * * *")` in `ReminderJob.run`                                                                       | `JOB job/ReminderJob.run`                                              |
+| `@KafkaListener(topics = "${invoicing.topics.created}")`                                                                      | `MESSAGE kafka/<resolved topic>`                                       |
+| `@Value("${invoicing.credit-notes.enabled}")` read in the chain                                                               | `flags: ["config:invoicing.credit-notes.enabled"]`                     |
+| `@GetMapping("/{id}") InvoiceDto get(@PathVariable long id)` with a `record InvoiceDto(String number, BigDecimal total)`      | `types` InvoiceDto with both fields required, `params` id as `integer` |
 
 ## 9. Done when
 

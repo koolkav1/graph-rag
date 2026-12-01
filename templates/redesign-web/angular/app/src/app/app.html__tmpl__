@@ -1,0 +1,33 @@
+<div class="flex min-h-screen flex-col">
+  @if (showBanner) {
+    <app-disclaimer-banner />
+  }
+  <header class="flex items-center justify-between gap-4 border-b px-6 py-3">
+    <a routerLink="/" class="font-semibold">{{ title }}</a>
+    <app-theme-toggle />
+  </header>
+  <div class="flex flex-1">
+    <nav aria-label="Screens" class="w-56 border-r p-4">
+      @if (navigation.length) {
+        <ul class="flex flex-col gap-1">
+          @for (item of navigation; track item.path) {
+            <li>
+              <a
+                [routerLink]="item.path"
+                routerLinkActive="font-semibold"
+                ariaCurrentWhenActive="page"
+                class="block px-2 py-1"
+                >{{ item.title }}</a
+              >
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="text-sm">No screens yet.</p>
+      }
+    </nav>
+    <main class="flex-1 p-6">
+      <router-outlet />
+    </main>
+  </div>
+</div>

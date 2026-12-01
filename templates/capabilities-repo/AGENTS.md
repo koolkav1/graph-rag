@@ -36,8 +36,16 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `redesign/tokens.provisional.json`, `redesign/*/stitch.json`,
    `redesign/*/designs/**`, `redesign/conventions/**`,
    `redesign/chat/pull-request.json`, `redesign/chat/pull-request.md`,
-   `redesign/jobs/inputs.json` and `redesign/screens/inputs.json`. Change
-   the data and run the tool again.
+   `redesign/jobs/inputs.json`, `redesign/screens/inputs.json`, and in
+   `apps/redesign-web` the kit's wiring (`src/redesign-base.css`,
+   `.postcssrc.json` or `postcss.config.mjs`, the first imports of the
+   stylesheet, the marked block in `eslint.config.mjs`, the Tailwind plugin
+   in `vite.config.mts`, the `redesign-env` target and the targets that
+   depend on it), with the pinned Tailwind and lint versions in
+   `package.json`, the `REDESIGN_*` inputs in `nx.json` and the
+   `.gitignore` line for the settings module `src/redesign-env.ts`, which
+   the `redesign-env` target writes. Change the data and run the tool
+   again; for the app's wiring a person runs the generator again.
 4. **Copy evidence snippets from the source file.** Never retype, tidy, shorten
    or merge lines. A check re-reads every snippet from git.
 5. **`ids/` is append-only.** Never change, reorder or reuse an id.
@@ -48,9 +56,12 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `skills-lock.json`, this file, `CLAUDE.md` and
    `.github/workflows/capabilities-*.yml`. `kit-tools ci` fails when the
    prompts, schemas, this file, `CLAUDE.md` or the workflows differ from the
-   installed kit, or a skill differs from `skills-lock.json`. Never run
-   `nx add`, `nx g @graph-rag-kit/nx:init` or `nx migrate` yourself:
-   installing and upgrading the kit is a person's pull request.
+   installed kit, a skill differs from `skills-lock.json`, or the redesign
+   app's wiring differs from the kit's. Never run a generator (`nx add`,
+   `nx g ...`, including `nx g @graph-rag-kit/nx:init` and
+   `nx g @graph-rag-kit/nx:redesign-web`) or `nx migrate` yourself, and
+   never add or upgrade packages: installing and upgrading the kit and
+   the redesign app is a person's pull request.
 8. **Check before you commit**: `npx --no kit-tools validate`. Pull
    requests also run `kit-tools ci`, which you cannot skip.
 9. **When something is not covered by your prompt, stop.** Open the pull
@@ -61,9 +72,11 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
     `inputs/traffic.json` (requests per endpoint, exported from logs),
     `inputs/design/tokens.json` (the company theme),
     `redesign/inputs/claude-design/` (screens exported from Claude Design),
-    the `decision` of every item in `roadmap/roadmap.json`, and
+    the `decision` of every item in `roadmap/roadmap.json`,
     `redesign/screens/decision.json` (the screens a person approved for the
-    redesign). Never write or change them, except that
+    redesign), and the installation of `apps/redesign-web` (a person runs
+    the `redesign-web` generator; the settings in `.env`, `REDESIGN_*`, are
+    theirs too). Never write or change them, except that
     `kit-graph propose-projection` creates the projection for a person to
     decide. A person sets roadmap decisions in a pull request of their own
     that changes nothing else under `roadmap/`, and approves the screens in
@@ -108,6 +121,7 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `redesign/screens/decision.json`                    | Phase 7: the screens a person approved (a person's)             |
 | `redesign/screens/brief.json`, `designs/<screen>/`  | Phase 7: what to draw per screen, and each design               |
 | `redesign/screens/stitch.json`                      | Phase 7: the Stitch project and each screen (written by tool)   |
+| `apps/redesign-web`, `apps/redesign-web-e2e`        | Phase 7: the sample app and its smoke test (a person installs)  |
 | `history/`, `jira/`                                 | Git history, Jira issues and ticket links                       |
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)               |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                        |
@@ -127,8 +141,9 @@ Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
 `roadmap-report`, for Phase 5.5 `design-theme`, `check-brief` and
 `normalize-design`, and for Phase 6 `detect-conventions`, `chat-scaffold`,
 `check-chat`, `chat-pr`, `job-inputs` and `check-jobs`, and for Phase 7
-`screen-inputs`, `check-screens`, `screens-report` and
-`check-screens-brief`.
+`screen-inputs`, `check-screens`, `screens-report`,
+`check-screens-brief`, `extract-types`, `check-redesign-web` and
+`redesign-env` (which the app's `redesign-env` target runs).
 
 `npx --no kit-graph help` lists the Phase 3 to 7 commands: `ping`,
 `load`, `serve`, `propose-projection`, `eval-plan`, `eval-context`,

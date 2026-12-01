@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "GraphRagKitRedesignWeb",
+  "title": "Create the redesign sample app",
+  "description": "Creates apps/redesign-web (Phase 7, D30 to D37) with the framework's official Nx plugin, then writes the kit's wiring (Tailwind v4, the redesign theme, token-only lint rules, the build-time settings target) and the app shell (navigation, light/dark toggle, disclaimer banner, Playwright smoke test in both themes). A person runs it once the screen designs are normalized; agents never do. Run it again to put the wiring back: it never touches the rest of an existing app.",
+  "type": "object",
+  "properties": {
+    "framework": {
+      "type": "string",
+      "enum": ["angular", "react", "next", "vue"],
+      "description": "The app's framework. Default: what kit-install.json records, else REDESIGN_FRAMEWORK from the environment or .env."
+    },
+    "state": {
+      "type": "string",
+      "description": "State management (D32). Default: what kit-install.json records, else REDESIGN_STATE, else the framework's default (angular: ngrx-signalstore, react: tanstack-query, next: server-components, vue: pinia). angular, react and vue also accept none."
+    },
+    "title": {
+      "type": "string",
+      "description": "The name in the app's top bar.",
+      "default": "Redesign sample"
+    },
+    "skills": {
+      "type": "boolean",
+      "description": "Also install the framework's skill set (framework-<framework>) for every harness, through init.",
+      "default": true
+    }
+  },
+  "required": []
+}

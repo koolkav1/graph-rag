@@ -1,0 +1,48 @@
+import { mount } from '@vue/test-utils';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { redesignEnv } from '../redesign-env';
+import router from '../router';
+import App from './App.vue';
+
+/** Node 25 and later have a localStorage of their own that hides the test DOM's: use one in memory. */
+function useMemoryStorage(): void {
+  const items = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+      clear: () => items.clear(),
+    },
+  });
+}
+
+describe('App', () => {
+  beforeEach(() => {
+    useMemoryStorage();
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('shows the disclaimer banner unless REDESIGN_SHOW_DISCLAIMER_BANNER is false', async () => {
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    await router.isReady();
+    expect(wrapper.find('[role="note"]').exists()).toBe(
+      redesignEnv.showDisclaimerBanner,
+    );
+  });
+
+  it('follows the system until the toggle is used, then remembers the choice', async () => {
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    await router.isReady();
+    const root = document.documentElement;
+    expect(root.getAttribute('data-theme')).toBeNull();
+    const button = wrapper.find('header button');
+    await button.trigger('click');
+    const chosen = root.getAttribute('data-theme');
+    expect(['light', 'dark']).toContain(chosen);
+    expect(globalThis.localStorage.getItem('redesign-theme')).toBe(chosen);
+    await button.trigger('click');
+    expect(root.getAttribute('data-theme')).not.toBe(chosen);
+  });
+});

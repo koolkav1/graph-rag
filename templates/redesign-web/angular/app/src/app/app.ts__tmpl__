@@ -1,0 +1,29 @@
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { redesignEnv } from '../redesign-env';
+import { appRoutes } from './app.routes';
+import { DisclaimerBanner } from './disclaimer-banner';
+import { ThemeToggle } from './theme-toggle';
+
+/** One navigation entry per route that has a title, in the order of app.routes.ts. */
+export const navigation = appRoutes
+  .filter((route) => route.path && typeof route.title === 'string')
+  .map((route) => ({ path: `/${route.path}`, title: route.title as string }));
+
+@Component({
+  selector: 'app-root',
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    DisclaimerBanner,
+    ThemeToggle,
+  ],
+  templateUrl: './app.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class App {
+  protected readonly title = <%- titleLiteral %>;
+  protected readonly showBanner = redesignEnv.showDisclaimerBanner;
+  protected readonly navigation = navigation;
+}
