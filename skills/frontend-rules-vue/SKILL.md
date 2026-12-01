@@ -1,6 +1,6 @@
 ---
 name: frontend-rules-vue
-description: Rules for the Vue redesign app in apps/redesign-web - where views, stores and the API client live, script setup in TypeScript, Pinia, specs and marble tests, and which rules lint enforces. Use when writing, converting or reviewing code in apps/redesign-web while kit-install.json records redesignWeb.framework vue.
+description: Rules for the Vue redesign app in apps/redesign-web, and which of them lint enforces. Use when writing, converting or reviewing code in apps/redesign-web while kit-install.json records redesignWeb.framework vue.
 ---
 
 # Vue rules for apps/redesign-web
@@ -14,36 +14,35 @@ They add to `vue-best-practices`, `vue-pinia-best-practices`,
 `apps/redesign-web` this skill wins where they differ:
 
 - Their examples are mostly JavaScript, some in the Options API with
-  runtime `defineProps`. Here every component is `<script setup
-lang="ts">` with type-based props and emits (rule 3); read their
-  examples for the idea, not the syntax.
-- They call `fetch`, or provide an HTTP client to components, from
-  components and store actions. Here only the API client does (rule 1).
+  runtime `defineProps`. Here every component is
+  `<script setup lang="ts">` with type-based props and emits (rule 3):
+  read their examples for the idea, not the syntax.
+- Their examples call `fetch` from components and store actions, and inject
+  an `apiClient` into composables. Here only the API client reaches the
+  network (rule 1).
 - They style with `<style scoped>`, `:style` and CSS. Here rule 8 replaces
   that.
-- They suggest packages (`@vueuse/*`, virtual scrollers, MSW) and global
-  state through `createGlobalState`. Packages are a person's change:
-  use what the app has, and report the need.
-- They keep tests in a `tests/` tree as `*.test.js`. Here specs sit beside
-  what they test (rule 10), and stand-ins replace the API client instead
-  of mocking HTTP.
-- Commands: this is an Nx workspace without `npm run` scripts for Vue;
-  check with the commands under "Done when".
+- They suggest packages (`@vueuse/*`, virtual scrollers, MSW,
+  `@pinia/testing`, `@testing-library/vue`) and global state through
+  `createGlobalState`. Packages are a person's change: use what the app
+  has, and report the need.
+- `vue-best-practices` treats slots as optional. Here every component in
+  `src/app/ui/` takes its content through `<slot>` (rule 9).
 - `vue-best-practices` treats file length as a review signal. Here 200
   lines is a lint limit (rule 6).
-
-`redesignWeb.state` in `kit-install.json` is `pinia` or `none` (see
-"State").
+- They keep tests in a `tests/` tree as `*.test.js`, and run them with
+  `npm` scripts. Here specs sit beside what they test (rule 10), and the
+  commands are under "Done when".
 
 ## Where code lives
 
 | Path                                        | Holds                                                                                                                                                  |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/app/<screen>/`                         | One folder per approved screen, named by its key in `redesign/screens/decision.json`: `<Screen>View.vue`, child components, `<screen>.store.ts`, specs |
-| `src/app/ui/`                               | Reusable components: generic, styled with tokens, content through `<slot>`                                                                             |
+| `src/app/ui/`                               | Reusable components that take content through `<slot>` (rule 9)                                                                                        |
 | `src/app/api/`                              | The typed API client, entered through `index.ts`. Code generated for a transport is in `src/app/api/generated/`                                        |
 | `src/router/index.ts`                       | One lazy route per approved screen, at `/<screen>`, with `meta.title` so it shows in the navigation                                                    |
-| `src/main.ts`                               | Plugins (Pinia, the router)                                                                                                                            |
+| `src/main.ts`                               | Plugins (Pinia, the router) and the one stylesheet import                                                                                              |
 | `src/redesign-env.ts`                       | Build-time settings, rewritten before every build and gitignored; read it                                                                              |
 | `src/app/App.vue` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner                                                                  |
 
@@ -53,26 +52,28 @@ transport (mock, REST or gRPC).
 
 ## Rules
 
-`lint: <id>` means `npx nx run redesign-web:lint` fails on a violation.
-`advice` means no tool fails: check it yourself before you finish. The
-kit's lint block sets `noInlineConfig`, so an `eslint-disable` comment is
-ignored: fix the code.
+`lint: <id>` means `npx nx run redesign-web:lint` fails on a violation;
+`advice` means no tool checks it. The kit's lint block sets
+`noInlineConfig` and turns `vue/comment-directive` off, so an
+`eslint-disable` comment, in script or template, is ignored: fix the code.
 
 1. **Views and stores reach the backend through the API client**, by
    importing `src/app/api/index.ts`. Only `src/app/api/` uses a transport.
-   - An HTTP, realtime or gRPC package, a generated stub (`*_pb`,
+   - An HTTP, realtime, Node network or gRPC package, VueUse's `useFetch`,
+     `useWebSocket` and `useEventSource`, a generated stub (`*_pb`,
      `*_connect`, `*_connectquery`, `*ServiceClientPb`, `*.client`,
      `*.pb`), or a file inside `src/app/api/` other than its entry: lint:
      `no-restricted-imports`. The kit's block in `eslint.config.mjs` has
      the exact list.
    - The network globals (`fetch`, `XMLHttpRequest`, `WebSocket`,
      `EventSource`, `WebTransport`): lint: `no-restricted-globals`. A member
-     with one of those names or `sendBeacon`, on any object, a declaration
-     with one of those names, `require()`, `import()` of a package and an
-     `import('…')` type: lint: `no-restricted-syntax`. So name no function
-     of your own `fetch`.
-   - Inside `src/app/api/`: no components, and no re-export of a
-     transport: lint: `no-restricted-syntax`.
+     with one of those names or `sendBeacon` on any object, a declaration
+     or import with one of those names, `require()`, `import()` of a
+     package and an `import('…')` type: lint: `no-restricted-syntax`. Name
+     your own functions for what they do (`loadInvoices`): one called
+     `fetch` fails lint.
+   - Inside `src/app/api/`: no components or stores, no re-export of a
+     transport or of `generated/`: lint: `no-restricted-syntax`.
    - When `src/app/api/` is missing, or lacks an endpoint a view needs,
      stop and report it. The client is generated from the inventory's
      types, never written by hand.
@@ -82,69 +83,66 @@ ignored: fix the code.
 3. **`<script setup lang="ts">`**, with type-based `defineProps<…>()` and
    `defineEmits<…>()`: lint: `vue/block-lang`, lint:
    `vue/component-api-style`, lint: `vue/define-props-declaration` and
-   lint: `vue/define-emits-declaration`.
-4. **TypeScript only**: the app is `.ts` and `.vue` files: lint:
+   lint: `vue/define-emits-declaration`. A component is a `.vue` file:
+   `defineComponent` fails lint: `no-restricted-syntax`.
+4. **TypeScript under `src/`**: the app is `.ts` and `.vue` files there;
+   any other script, or code outside `src/`, fails lint:
    `no-restricted-syntax`.
 5. **Every value is typed**, with `unknown` where the type is not known:
    lint: `no-restricted-syntax` (`any`) and lint: `no-warning-comments`
-   (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`).
-6. **At most 200 lines per file** (a `.vue` file counts whole), blank lines
-   and comments not counted: lint: `max-lines`. Specs and `src/app/api/`
-   are exempt. A view that grows splits into child components and
-   composables in its folder.
-7. **Vue reactivity first**: `ref`, `computed` and composables. RxJS only
-   for streams (typeahead, live updates), inside a store or composable
-   (advice).
+   (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, in any comment form).
+6. **At most 200 lines per file** (a `.vue` file counts whole, template
+   comments included), blank lines and script comments not counted: lint:
+   `max-lines`. Specs and `src/app/api/` are exempt. A view that grows
+   splits into child components and composables in its folder.
+7. **Vue reactivity**: `ref`, `computed` and composables. This app does not
+   install RxJS; a stream that needs it is a person's change: report the
+   need (advice).
 8. **Style with theme tokens as Tailwind classes** (`tailwind-v4-tokens`
    has the tokens).
    - A colour outside the theme, or any unknown class: lint:
-     `better-tailwindcss/no-unknown-classes`.
+     `better-tailwindcss/no-unknown-classes`; conflicting, duplicate or
+     deprecated classes: lint: `better-tailwindcss/no-conflicting-classes`,
+     lint: `better-tailwindcss/no-duplicate-classes`, lint:
+     `better-tailwindcss/no-deprecated-classes`.
    - An arbitrary value (`[...]`, `(...)`): lint:
      `better-tailwindcss/no-restricted-classes`; in another binding: lint:
      `vue/no-restricted-syntax`; in a string in code: lint:
      `no-restricted-syntax`.
    - A `style` attribute: lint: `vue/no-static-inline-styles`; a `:style`
-     binding: lint: `vue/no-restricted-v-bind`; a `<style>` block: lint:
-     `vue/no-restricted-block`; a CSS module: lint: `no-restricted-imports`.
+     binding: lint: `vue/no-restricted-v-bind`; `style` in an object
+     `v-bind`: lint: `vue/no-restricted-syntax`; a `<style>` block: lint:
+     `vue/no-restricted-block`; a stylesheet import outside `src/main.ts`,
+     a CSS module included: lint: `no-restricted-imports`; writing
+     `element.style` or a `style` in `h()`: lint: `no-restricted-syntax`.
    - Fonts, radii and shadows from the tokens: advice.
-9. **Reusable components in `src/app/ui/` are generic**: data comes in
-   through props, content through `<slot>` (named and scoped slots typed
-   with `defineSlots`): lint: `graph-rag-kit/ui-projection`. They know no
-   view, store or API client (advice).
-10. **A spec beside every unit**: each component, store, composable or
-    other file with behaviour has `<Name>.spec.ts` next to it: lint:
-    `graph-rag-kit/spec-file`. Specs run on Vitest with Vue Test Utils; a
-    stand-in replaces the API client.
-11. **Marble tests for RxJS streams**: the spec of a file that uses RxJS
-    operators tests them with `TestScheduler` from `rxjs/testing`: lint:
-    `graph-rag-kit/marble-tests`.
-
-    ```ts
-    const scheduler = new TestScheduler((actual, expected) =>
-      expect(actual).toEqual(expected),
-    );
-    scheduler.run(({ cold, expectObservable }) => {
-      expectObservable(cold('a-b|').pipe(map((n) => n * 2))).toBe('a-b|', {
-        a: 2,
-        b: 4,
-      });
-    });
-    ```
-
-12. **Loading, empty and error states** for every call a view makes,
-    from its store (advice).
+9. **Reusable components in `src/app/ui/` take content through `<slot>`**
+   (named and scoped slots typed with `defineSlots`): lint:
+   `graph-rag-kit/ui-projection`. A component with nothing to project (a
+   spinner, an input) lives in the screen folder that uses it. They depend
+   only on their props and slots (advice).
+10. **A spec beside every unit**: each component, and each file with a
+    function or a class (arrow functions included), has `<Name>.spec.ts`
+    next to it, and the spec has a test with an assertion: lint:
+    `graph-rag-kit/spec-file`. Entry points, `src/router/index.ts` and
+    `src/testing/` helpers need none. Specs run on Vitest with Vue Test
+    Utils; a stand-in replaces the API client. Each spec drives its unit
+    through its public surface: every prop, emit and slot, and the
+    loading, empty and error states it shows (advice).
+11. **Loading, empty and error states** for every call a view makes, from
+    its store (advice).
 
 ## State
 
-- `pinia`: one setup store per screen, `defineStore('<screen>', () => {
-… })` in `<screen>.store.ts`, returning every ref it holds; actions are
-  async functions that call the API client. Components read it with
-  `storeToRefs`. Tests use `setActivePinia(createPinia())`.
+`redesignWeb.state` in `kit-install.json` is `pinia` or `none`:
+
+- `pinia`: one setup store per screen, `defineStore('<screen>', () => { … })`
+  in `<screen>.store.ts`; its actions call the API client. Store and
+  component specs use `setActivePinia(createPinia())`, since
+  `@pinia/testing` is not installed.
 - `none`: Vue's refs, `computed` and composables only, and `pinia` fails
   lint. `<screen>.store.ts` holds a composable, `use<Screen>()`, with the
   screen's refs and async functions that call the API client.
-
-Everything else in this skill holds for both.
 
 ## The lint configuration
 
@@ -159,6 +157,7 @@ replaces the team's. A person puts the block back with
 ## Done when
 
 - `npx nx run-many -t build lint test -p redesign-web` passes.
-- `npx nx run redesign-web-e2e:e2e` passes.
+- `npx nx run redesign-web-e2e:e2e` passes (once per machine:
+  `npx playwright install chromium`).
 - `npx --no kit-tools ci` reports `ok    check-redesign-web`.
 - Every advice rule above holds in the files you changed.

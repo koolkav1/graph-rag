@@ -94,8 +94,9 @@ export const InvoiceListStore = signalStore(
   in `withProps`): `(store, api = inject(InvoicesApi))`.
 - `withHooks({ onInit })` loads data when the store is created.
 - `withDevtools('<store name>')` from `@angular-architects/ngrx-toolkit`
-  shows the store in the Redux DevTools; development builds only (in
-  `apps/redesign-web`, `frontend-rules-angular` says where it comes from).
+  shows the store in the Redux DevTools, in development builds: production
+  builds swap it for the toolkit's `withDevToolsStub` (a file replacement
+  does this; in `apps/redesign-web`, `frontend-rules-angular` says where).
 - Members whose names start with `_` are private to the store.
 
 ## Streams: rxMethod
@@ -214,21 +215,29 @@ it('loads invoices and totals the open ones', async () => {
 - `unprotected(store)` lets a test set state directly.
 - An `onInit` hook runs at `TestBed.inject`; a stand-in that resolves
   makes its call harmless.
-- Test an `rxMethod` with marble diagrams: in `TestScheduler.run`,
-  `debounceTime` and the other time operators run on virtual time.
+- Test an `rxMethod` on virtual time: in `TestScheduler.run`,
+  `debounceTime` and the other time operators run on virtual time. Pass an
+  injector, since the test calls it outside an injection context.
 
 ```ts
+import { Injector } from '@angular/core';
 import { TestScheduler } from 'rxjs/testing';
 
 it('searches once the user stops typing', async () => {
-  const api = { searchInvoices: vi.fn().mockResolvedValue([]) };
+  const api = {
+    listInvoices: vi.fn().mockResolvedValue([]),
+    searchInvoices: vi.fn().mockResolvedValue([]),
+  };
   TestBed.configureTestingModule({
     providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
   });
   const store = TestBed.inject(InvoiceListStore);
+  const injector = TestBed.inject(Injector);
   new TestScheduler((actual, expected) => expect(actual).toEqual(expected)).run(
     ({ cold, flush }) => {
-      store.search(cold('a 100ms b 400ms |', { a: 'inv', b: 'invo' }));
+      store.search(cold('a 100ms b 400ms |', { a: 'inv', b: 'invo' }), {
+        injector,
+      });
       flush();
     },
   );
@@ -244,4 +253,7 @@ it('searches once the user stops typing', async () => {
 - Each store changes state only in `withMethods`.
 - Each store has a spec covering every method, every computed value and
   one failed call.
-- Each `rxMethod` is tested with marble diagrams (`TestScheduler`).
+- Each `rxMethod` is tested on virtual time: marble diagrams
+  (`TestScheduler`), or `vi.useFakeTimers()` where the app's specs use
+  them. In `apps/redesign-web`, `frontend-rules-angular` requires marble
+  diagrams.

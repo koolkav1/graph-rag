@@ -8,7 +8,13 @@
 // Plain Node, no dependencies: the generator loads it from the installed
 // kit, and kit-tools imports it at run time.
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -41,6 +47,7 @@ export const VERSIONS = {
   '@ngrx/signals': '22.0.1',
   '@angular-architects/ngrx-toolkit': '22.0.0',
   '@tanstack/react-query': '5.108.4',
+  rxjs: '7.8.2',
   pinia: '4.1.0',
 };
 
@@ -91,7 +98,11 @@ export function packages(framework, state) {
     Object.fromEntries(names.sort().map((n) => [n, VERSIONS[n]]));
   return {
     devDependencies: pick(dev),
-    dependencies: pick([...(STATES[framework]?.options[state] ?? [])]),
+    // React may use RxJS for streams (D32); Angular has it from Nx.
+    dependencies: pick([
+      ...(STATES[framework]?.options[state] ?? []),
+      ...(framework === 'react' ? ['rxjs'] : []),
+    ]),
   };
 }
 
@@ -118,14 +129,17 @@ export const ENV_SETTINGS = {
 export const ENV_INPUTS = Object.keys(ENV_SETTINGS).map((name) => ({
   env: name,
 }));
+/** The kit's version is an input too: a kit release can change what its lint rules find. */
+export const KIT_INPUT = { externalDependencies: ['@graph-rag-kit/nx'] };
+const sameInput = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** nx.json with the settings as shared inputs. */
 export function withEnvInputs(nxJson) {
   const out = structuredClone(nxJson);
   const named = (out.namedInputs ??= {});
   const shared = (named.sharedGlobals ??= []);
-  for (const input of ENV_INPUTS)
-    if (!shared.some((i) => i?.env === input.env)) shared.push(input);
+  for (const input of [...ENV_INPUTS, KIT_INPUT])
+    if (!shared.some((i) => sameInput(i, input))) shared.push(input);
   const def = (named.default ??= ['{projectRoot}/**/*']);
   if (!def.includes('sharedGlobals')) def.push('sharedGlobals');
   return out;
@@ -143,6 +157,22 @@ function envInputProblems(nxJson) {
     problems.push(
       `nx.json: namedInputs.sharedGlobals lacks ${missing.map((m) => `{ "env": "${m}" }`).join(', ')}, so a changed setting would be served from the cache`,
     );
+  if (!shared.some((i) => sameInput(i, KIT_INPUT)))
+    problems.push(
+      `nx.json: namedInputs.sharedGlobals lacks ${JSON.stringify(KIT_INPUT)}, so lint would replay results from before a kit upgrade`,
+    );
+  // Nx infers lint as `eslint .` in the app; defaults could lint less.
+  for (const name of ['lint', '@nx/eslint:lint']) {
+    const target = nxJson?.targetDefaults?.[name] ?? {};
+    if (
+      ['options', 'configurations', 'command', 'executor'].some(
+        (k) => k in target,
+      )
+    )
+      problems.push(
+        `nx.json: targetDefaults.${name} changes how lint runs, so lint could read less than the whole app (D31)`,
+      );
+  }
   if (!(named.default ?? []).includes('sharedGlobals'))
     problems.push(
       'nx.json: namedInputs.default does not include sharedGlobals',
@@ -260,8 +290,9 @@ export const MAX_LINES = 200;
  * Imports that reach the backend, as no-restricted-imports regexes over the
  * import path. Packages are a person's change (agents add none), so the list
  * holds what a new workspace has installed (Angular's HTTP client, rxjs's
- * ajax, fetch and webSocket) and the common HTTP, GraphQL, realtime and gRPC
- * clients. Generated gRPC stubs by the file names their generators write:
+ * ajax, fetch and webSocket, Node's network modules and the HTTP clients Nx
+ * brings along) and the common HTTP, GraphQL, realtime and gRPC clients.
+ * Generated gRPC stubs by the file names their generators write:
  * protoc-gen-es 2.17.0 and grpc-web 2.1.1 `_pb` (which covers
  * `_grpc_web_pb`), connect-es 1.7.0 `_connect`, connect-query 2.3.1
  * `_connectquery`, grpc-web `ServiceClientPb`, protobuf-ts 2.11.1 `.client`,
@@ -270,12 +301,16 @@ export const MAX_LINES = 200;
 const TRANSPORT_IMPORTS = [
   {
     regex:
-      '^(.*/node_modules/)?(@angular/common/http|rxjs/(ajax|fetch|webSocket|internal)|axios|ky|ofetch|wretch|superagent|openapi-fetch|graphql-request|apollo-angular|@apollo/client|@microsoft/signalr|socket\\.io-client)(/.*)?$',
+      '^(@angular/common/http|rxjs/(ajax|fetch|webSocket|internal)|axios|ky|ofetch|wretch|superagent|got|undici|ws|node-fetch|cross-fetch|isomorphic-fetch|openapi-fetch|graphql-request|apollo-angular|@apollo/client|urql|@urql/[^/]+|@trpc/client|@microsoft/signalr|socket\\.io-client)(/.*)?$',
     message: 'An HTTP or realtime client',
   },
   {
+    regex: '^(node:)?(http|https|http2|net|tls|dgram|child_process)$',
+    message: 'A Node network module',
+  },
+  {
     regex:
-      '^(.*/node_modules/)?(@connectrpc/[^/]+|@bufbuild/[^/]+|@protobuf-ts/[^/]+|grpc-web|google-protobuf|@improbable-eng/grpc-web|nice-grpc-web|@ngx-grpc/[^/]+|protobufjs|@grpc/[^/]+)(/.*)?$',
+      '^(@connectrpc/[^/]+|@bufbuild/[^/]+|@protobuf-ts/[^/]+|grpc-web|google-protobuf|@improbable-eng/grpc-web|nice-grpc-web|@ngx-grpc/[^/]+|protobufjs|@grpc/[^/]+)(/.*)?$',
     message: 'A gRPC transport',
   },
   {
@@ -284,6 +319,7 @@ const TRANSPORT_IMPORTS = [
     message: 'Generated gRPC code',
   },
 ];
+const STUBS = TRANSPORT_IMPORTS[3].regex;
 const TRANSPORT_REGEX = TRANSPORT_IMPORTS.map((t) => `(${t.regex})`).join('|');
 
 /**
@@ -365,54 +401,65 @@ function js(value, depth) {
   return `{\n${keys.map((k) => `${inner}${key(k)}: ${js(value[k], depth + 1)},`).join('\n')}\n${pad}}`;
 }
 
+/** Every script and component file, wherever it is in the app. */
+const ALL_SCRIPTS = '**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,vue}';
+
 /**
  * The files the app is written in, per framework: the source files lint
- * reads, the markup files, and the source extensions it refuses.
+ * reads, the markup files, the source extensions it refuses, and the entry
+ * file that loads the stylesheet.
  */
 const SOURCES = {
   angular: {
     code: ['src/**/*.ts'],
     markup: ['src/**/*.html'],
-    refused: 'src/**/*.{mts,cts,js,mjs,cjs,jsx,tsx}',
-    written: '.ts and .html',
+    refused: 'src/**/*.{mts,cts,js,mjs,cjs,jsx,tsx,vue}',
+    written: '.ts, with .html templates',
+    entry: null,
   },
   react: {
     code: ['src/**/*.ts', 'src/**/*.tsx'],
     markup: [],
-    refused: 'src/**/*.{mts,cts,js,mjs,cjs,jsx}',
+    refused: 'src/**/*.{mts,cts,js,mjs,cjs,jsx,vue}',
     written: '.ts and .tsx',
+    entry: 'src/main.tsx',
   },
   next: {
     code: ['src/**/*.ts', 'src/**/*.tsx'],
     markup: [],
-    refused: 'src/**/*.{mts,cts,js,mjs,cjs,jsx}',
+    refused: 'src/**/*.{mts,cts,js,mjs,cjs,jsx,vue}',
     written: '.ts and .tsx',
+    entry: 'src/app/layout.tsx',
   },
   vue: {
     code: ['src/**/*.ts', 'src/**/*.vue'],
     markup: [],
     refused: 'src/**/*.{mts,cts,js,mjs,cjs,jsx,tsx}',
     written: '.ts and .vue',
+    entry: 'src/main.ts',
   },
 };
 
-/** Files with behaviour that need no spec of their own: entry points and wiring. */
+/**
+ * Files with behaviour that need no spec of their own: entry points and
+ * wiring. Paths from the app's folder.
+ */
 const SPEC_EXEMPT = {
   common: [
-    '(^|/)src/main\\.tsx?$',
-    '(^|/)src/redesign-env\\.ts$',
+    '^src/main\\.tsx?$',
+    '^src/redesign-env\\.ts$',
     '\\.d\\.ts$',
-    '(^|/)src/app/api/generated/',
-    '(^|/)src/testing/',
+    '^src/app/api/generated/',
+    '^src/testing/',
   ],
   angular: [
-    '\\.routes\\.ts$',
-    '(^|/)src/app/app\\.config\\.ts$',
-    '(^|/)src/app/devtools(\\.prod)?\\.ts$',
+    '^src/app/(.+/)?[\\w-]+\\.routes\\.ts$',
+    '^src/app/app\\.config\\.ts$',
+    '^src/app/devtools(\\.prod)?\\.ts$',
   ],
-  react: [],
+  react: ['^src/app/routes\\.tsx$'],
   next: [],
-  vue: [],
+  vue: ['^src/router/index\\.ts$'],
 };
 
 /** Where the NgRx DevTools come from (D32): connected in development, stubbed out of production builds. */
@@ -428,25 +475,43 @@ export function devtoolsReplacement(framework, state) {
     : null;
 }
 
-/** project.json's build target with the DevTools replacement in its production configuration. */
+/** project.json's build target with the DevTools replacement in its production configuration, once. */
 export function withDevtoolsReplacement(project, framework, state) {
   const replacement = devtoolsReplacement(framework, state);
   if (!replacement) return project;
   const out = structuredClone(project);
   const production = ((((out.targets ??= {}).build ??= {}).configurations ??=
     {}).production ??= {});
-  const list = (production.fileReplacements ??= []);
-  if (!list.some((r) => r?.replace === replacement.replace))
-    list.push(replacement);
-  else
-    for (const r of list)
-      if (r?.replace === replacement.replace) r.with = replacement.with;
+  production.fileReplacements = [
+    ...(production.fileReplacements ?? []).filter(
+      (r) => r?.replace !== replacement.replace,
+    ),
+    replacement,
+  ];
   return out;
 }
+
+/** Names the kit's selectors look for, which an import alias would hide. */
+const UNALIASED = [
+  'Component',
+  'Directive',
+  'Pipe',
+  'Injectable',
+  'Service',
+  'Input',
+  'Output',
+  'HostBinding',
+  'PureComponent',
+  'signalStore',
+  'withDevtools',
+  'defineComponent',
+  'createElement',
+];
 
 /** D31's rules lint can check, and the API client seam (D36), as config entries after the Tailwind one. */
 function kitLintEntries(framework, state) {
   const src = SOURCES[framework];
+  const root = { raw: 'import.meta.dirname' };
   const seam = `use the API client in ${API_CLIENT} (D36)`;
   const network = `Network access: ${seam}.`;
   const names = (list) => `^(${list.join('|')})$`;
@@ -457,11 +522,16 @@ function kitLintEntries(framework, state) {
   ];
   const arbitrary =
     'Arbitrary values ([...] or (...)) are not allowed: use a theme token (D31).';
+  const styled =
+    'Style with the theme tokens as Tailwind classes in the markup (D31).';
   const anyType = {
     selector: 'TSAnyKeyword',
     message: 'Type it, or use unknown (D31).',
   };
   const devtools = framework === 'angular' && state === 'ngrx-signalstore';
+  const store = devtools
+    ? ":matches(CallExpression[callee.name='signalStore'], CallExpression[callee.property.name='signalStore'])"
+    : null;
   const syntax = [
     {
       selector: 'ImportExpression:not([source.value=/^\\./])',
@@ -469,11 +539,12 @@ function kitLintEntries(framework, state) {
         'import() takes a relative path, so lint reads every package import (D31).',
     },
     {
-      selector: `ImportExpression[source.value=/${esq(TRANSPORT_IMPORTS[2].regex)}/]`,
+      selector: `ImportExpression[source.value=/${esq(STUBS)}/]`,
       message: `Generated gRPC code: ${seam}.`,
     },
     {
-      selector: ':matches(TSImportType, TSImportEqualsDeclaration)',
+      selector:
+        ":matches(TSImportType, TSImportEqualsDeclaration, CallExpression[callee.object.type='MetaProperty'][callee.property.name=/^glob/])",
       message: 'Import with import or import type, so lint reads it (D31).',
     },
     {
@@ -481,52 +552,51 @@ function kitLintEntries(framework, state) {
       message: 'The app imports with import, so lint reads it (D31).',
     },
     {
-      selector: `:matches(VariableDeclarator, FunctionDeclaration, TSDeclareFunction, ClassDeclaration)[id.name=/${names([...NETWORK_GLOBALS, 'require'])}/]`,
-      message: `A declaration named after a network global hides it from lint. ${network}`,
+      selector: `:matches(VariableDeclarator, FunctionDeclaration, TSDeclareFunction, ClassDeclaration)[id.name=/${names([...NETWORK_GLOBALS, 'require'])}/], :matches(ImportSpecifier, ImportDefaultSpecifier, ImportNamespaceSpecifier)[local.name=/${names(NETWORK_GLOBALS)}/]`,
+      message: `A name that hides a network global from lint. ${network}`,
     },
     {
-      selector: `MemberExpression[property.name=/${names(NETWORK_MEMBERS)}/]`,
+      selector: `MemberExpression[property.name=/${names(NETWORK_MEMBERS)}/], MemberExpression[computed=true][property.value=/${names(NETWORK_MEMBERS)}/], MemberExpression[computed=true][property.quasis.0.value.raw=/${names(NETWORK_MEMBERS)}/], ObjectPattern > Property[key.name=/${names(NETWORK_MEMBERS)}/], ObjectPattern > Property[computed=true][key.value=/${names(NETWORK_MEMBERS)}/]`,
       message: network,
     },
     {
-      selector: `MemberExpression[computed=true][property.value=/${names(NETWORK_MEMBERS)}/]`,
-      message: network,
-    },
-    {
-      selector: `ObjectPattern > Property[key.name=/${names(NETWORK_MEMBERS)}/]`,
-      message: network,
+      selector: UNALIASED.map(
+        (n) => `ImportSpecifier[imported.name='${n}']:not([local.name='${n}'])`,
+      ).join(', '),
+      message: 'Import this under its own name, so lint reads it (D31).',
     },
     anyType,
     // Strings in JSX attributes are the Tailwind rules' (no double report).
     {
-      selector: `Literal[value=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute Literal)`,
+      selector: `Literal[value=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute Literal), TemplateElement[value.raw=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute TemplateElement)`,
       message: arbitrary,
     },
     {
-      selector: `TemplateElement[value.raw=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute TemplateElement)`,
-      message: arbitrary,
+      selector:
+        "AssignmentExpression[left.object.property.name='style'], CallExpression[callee.object.property.name='style'], :matches(CallExpression[callee.name=/^(createElement|h)$/], CallExpression[callee.property.name='createElement']) > ObjectExpression > Property[key.name='style'], JSXSpreadAttribute ObjectExpression > Property[key.name='style']",
+      message: styled,
     },
     ...(framework === 'angular'
       ? [
           {
-            selector: "Decorator Property[key.name='template']",
+            selector:
+              "Decorator Property[key.name='template'], Decorator Property[key.name='templateUrl']:not([value.value=/^\\.\\x2F[\\w.-]+\\.html$/])",
             message:
-              "A component's template is its own .html file, named in templateUrl (D31).",
+              "A component's template is an .html file beside it, named in templateUrl (D31).",
           },
           {
             selector:
-              "Decorator Property[key.name='templateUrl']:not([value.value=/\\.html$/])",
-            message: 'A template is an .html file, so lint reads it (D31).',
+              'Decorator ObjectExpression > :matches(SpreadElement, Property[computed=true])',
+            message: 'Write decorator metadata out, so lint reads it (D31).',
           },
           {
             selector:
-              'Decorator Property[key.name=/^(styles|styleUrl|styleUrls)$/]',
-            message:
-              'Style with the theme tokens as Tailwind classes in the template (D31).',
+              "Decorator Property[key.name=/^(styles|styleUrl|styleUrls)$/], Decorator Property[key.name='host'] > ObjectExpression > Property:matches([key.name='style'], [key.value=/^(style|\\[style|\\[attr\\.style)/]), Decorator[expression.callee.name='HostBinding'][expression.arguments.0.value=/^(style|attr\\.style)/]",
+            message: styled,
           },
           {
             selector:
-              "Program:has(Decorator[expression.callee.name='Component']) > ImportDeclaration[source.value=/^rxjs(\\x2F|$)/]",
+              "Program:has(Decorator[expression.callee.name='Component']) > ImportDeclaration[source.value=/^rxjs(\\x2F|$)/], Program:has(Decorator[expression.callee.name='Component']) CallExpression[callee.property.name='subscribe']",
             message:
               'Components read signals; RxJS belongs in stores and services (D31: signals first).',
           },
@@ -535,9 +605,13 @@ function kitLintEntries(framework, state) {
     ...(devtools
       ? [
           {
+            selector: `${store}:not(:has(CallExpression[callee.name='withDevtools']))`,
+            message: `Every store connects to the Redux DevTools in development: add withDevtools('<store name>') from ${DEVTOOLS.dev} (D32).`,
+          },
+          {
             selector:
-              "CallExpression[callee.name='signalStore']:not(:has(CallExpression[callee.name='withDevtools']))",
-            message: `Every store connects to the Redux DevTools in development: add withDevtools('<store name>') from ${DEVTOOLS.dev.replace(/^src\/app\//, './').replace(/\.ts$/, '')} (D32).`,
+              ":matches(VariableDeclarator, FunctionDeclaration)[id.name='withDevtools']",
+            message: `withDevtools comes from ${DEVTOOLS.dev} (D32).`,
           },
         ]
       : []),
@@ -545,235 +619,343 @@ function kitLintEntries(framework, state) {
       ? [
           {
             selector:
-              ':matches(ClassDeclaration, ClassExpression):matches([superClass.name=/^(Component|PureComponent)$/], [superClass.property.name=/^(Component|PureComponent)$/])',
-            message: 'Components are functions (D31).',
-          },
-          {
-            selector: "JSXAttribute[name.name='style']",
+              ':matches(ClassDeclaration, ClassExpression):matches([superClass.name=/^(Component|PureComponent)$/], [superClass.property.name=/^(Component|PureComponent)$/]):not([id.name=/ErrorBoundary$/])',
             message:
-              'Style with the theme tokens as Tailwind classes, not a style prop (D31).',
+              'Components are functions; only an error boundary is a class, named <Name>ErrorBoundary (D31).',
+          },
+          { selector: "JSXAttribute[name.name='style']", message: styled },
+        ]
+      : []),
+    ...(framework === 'vue'
+      ? [
+          {
+            selector: "CallExpression[callee.name='defineComponent']",
+            message:
+              'A component is a .vue file with <script setup lang="ts"> (D31).',
           },
         ]
       : []),
   ];
-  const imports = {
-    paths: [
-      ...(framework === 'angular'
-        ? [
-            {
-              name: '@angular/common',
-              importNames: ['XhrFactory'],
-              message: `An HTTP client: ${seam}.`,
-            },
-          ]
-        : []),
-      ...(devtools
-        ? [
-            {
-              name: '@angular-architects/ngrx-toolkit',
-              importNames: ['withDevtools', 'withDevToolsStub'],
-              message: `Import withDevtools from ${DEVTOOLS.dev}, which production builds replace with a stub (D32).`,
-            },
-            {
-              name: '@angular-architects/ngrx-toolkit',
-              importNames: ['httpMutation'],
-              message: `httpMutation calls HttpClient itself: ${seam}.`,
-            },
-          ]
-        : []),
-    ],
+  const paths = [
+    {
+      name: '@vueuse/core',
+      importNames: [
+        'useFetch',
+        'createFetch',
+        'useWebSocket',
+        'useEventSource',
+      ],
+      message: `Network access: ${seam}.`,
+    },
+    ...(framework === 'angular'
+      ? [
+          {
+            name: '@angular/common',
+            importNames: ['XhrFactory'],
+            message: `An HTTP client: ${seam}.`,
+          },
+        ]
+      : []),
+    ...(devtools
+      ? [
+          {
+            name: '@angular-architects/ngrx-toolkit',
+            importNames: [
+              'withDevtools',
+              'withDevToolsStub',
+              'renameDevtoolsName',
+            ],
+            message: `Import withDevtools from ${DEVTOOLS.dev}, which production builds replace with a stub (D32).`,
+          },
+          {
+            name: '@angular-architects/ngrx-toolkit',
+            importNames: ['httpMutation'],
+            message: `httpMutation calls HttpClient itself: ${seam}.`,
+          },
+        ]
+      : []),
+  ];
+  const imports = (stylesheets) => ({
+    paths,
     patterns: [
       ...TRANSPORT_IMPORTS.map((t) => ({
         regex: t.regex,
         message: `${t.message}: ${seam}.`,
       })),
       {
+        regex: '(^|/)node_modules/',
+        message: 'Import a package by its name, so lint reads it (D31).',
+      },
+      {
         regex: '^\\.{1,2}/(.*/)?api/.+',
         message: `Import the API client from its entry, ${API_CLIENT}/index.ts (D36).`,
       },
-      {
-        regex: '\\.module\\.(css|scss|sass|less)$',
-        message:
-          'Style with the theme tokens as Tailwind classes, not CSS modules (D31).',
-      },
+      ...(stylesheets
+        ? []
+        : [
+            {
+              regex: '\\.(css|scss|sass|less)$',
+              message: `${styled.replace(' (D31).', '')}; the app's one stylesheet loads in ${src.entry ?? 'project.json'} (D31).`,
+            },
+          ]),
       stateRule,
     ],
-  };
-  if (!imports.paths.length) delete imports.paths;
+  });
   const kitRules = {
     'graph-rag-kit/spec-file': [
       'error',
-      { ignore: [...SPEC_EXEMPT.common, ...SPEC_EXEMPT[framework]] },
+      { root, ignore: [...SPEC_EXEMPT.common, ...SPEC_EXEMPT[framework]] },
     ],
-    'graph-rag-kit/marble-tests': 'error',
-    'graph-rag-kit/ui-projection': ['error', { folder: 'src/app/ui/' }],
+    'graph-rag-kit/marble-tests': ['error', { root }],
+    'graph-rag-kit/ui-projection': ['error', { root, folder: 'src/app/ui/' }],
   };
-  const sourceFiles = [...src.code, ...src.markup];
-  const code = {
-    files: src.code,
-    rules: {
-      'max-lines': size,
-      'no-restricted-imports': ['error', imports],
-      'no-restricted-globals': [
-        'error',
-        ...NETWORK_GLOBALS.map((name) => ({ name, message: network })),
-      ],
-      'no-restricted-syntax': ['error', ...syntax],
-      'no-warning-comments': [
-        'error',
-        {
-          terms: ['@ts-ignore', '@ts-expect-error', '@ts-nocheck'],
-          location: 'start',
-        },
-      ],
-      ...kitRules,
+  const tsComments = [
+    'error',
+    {
+      terms: ['@ts-ignore', '@ts-expect-error', '@ts-nocheck'],
+      location: 'start',
+      decoration: ['/', '*'],
     },
+  ];
+  const codeRules = {
+    'max-lines': size,
+    'no-restricted-imports': ['error', imports(false)],
+    'no-restricted-globals': [
+      'error',
+      ...NETWORK_GLOBALS.map((name) => ({ name, message: network })),
+    ],
+    'no-restricted-syntax': ['error', ...syntax],
+    'no-warning-comments': tsComments,
+    ...kitRules,
   };
+  const entry = (comment, config) => [
+    ...(comment ? [`  // ${comment}`] : []),
+    `  ${js({ basePath: root, ...config }, 1)},`,
+  ];
+  const program = (message) => ['error', { selector: 'Program', message }];
   const entries = [
     '  // D31: the rules lint can check, and the API client seam (D36).',
-    '  // Code the API client generates for a transport is not linted.',
-    `  ${js({ ignores: [`${API_CLIENT}/generated/**`] }, 1)},`,
-    "  // The kit's own rules; a comment in the code cannot turn a rule off.",
-    `  ${js({ files: [...sourceFiles, src.refused], plugins: { 'graph-rag-kit': { raw: 'graphRagKit' } }, linterOptions: { noInlineConfig: true } }, 1)},`,
-    `  // The app is written in ${src.written} files only, which the rules below read.`,
-    `  ${js({ files: [src.refused], rules: { 'no-restricted-syntax': ['error', { selector: 'Program', message: `The app is written in ${src.written} files, which lint reads (D31).` }] } }, 1)},`,
-    `  ${js(code, 1)},`,
-  ];
-  if (framework === 'angular') {
-    entries.push(
-      `  ${js(
-        {
-          files: ['src/**/*.ts'],
-          rules: {
-            // No options before angular-eslint 22.8; its later option is stricter only.
-            '@angular-eslint/prefer-standalone': 'error',
-            '@angular-eslint/prefer-on-push-component-change-detection': [
-              'error',
-              { allowExplicitOnPush: true },
-            ],
-            '@angular-eslint/prefer-signals': [
-              'error',
-              {
-                preferReadonlySignalProperties: true,
-                preferInputSignals: true,
-                preferQuerySignals: true,
-                useTypeChecking: false,
-                additionalSignalCreationFunctions: [],
-              },
-            ],
-            '@angular-eslint/no-inputs-metadata-property': 'error',
-            '@angular-eslint/no-queries-metadata-property': 'error',
-          },
-        },
-        1,
-      )},`,
-      `  ${js(
-        {
-          files: ['src/**/*.html'],
-          rules: {
-            '@angular-eslint/template/prefer-control-flow': 'error',
-            '@angular-eslint/template/no-any': 'error',
-            '@angular-eslint/template/no-inline-styles': [
-              'error',
-              { allowNgStyle: false, allowBindToStyle: false },
-            ],
-            'max-lines': size,
-            'no-restricted-syntax': [
-              'error',
-              {
-                selector: `LiteralPrimitive[value=/${esq(ARBITRARY_CLASS)}/]`,
-                message: arbitrary,
-              },
-              {
-                selector: "BindingPipe[name='async']",
-                message:
-                  'Templates read signals, not observables through the async pipe (D31: signals first).',
-              },
-            ],
-            ...kitRules,
-          },
-        },
-        1,
-      )},`,
-    );
-  }
-  if (framework === 'react' || framework === 'next')
-    entries.push(
-      `  ${js({ files: src.code, rules: { 'react-hooks/rules-of-hooks': 'error' } }, 1)},`,
-    );
-  if (framework === 'vue')
-    entries.push(
-      `  ${js(
-        {
-          files: ['src/**/*.vue'],
-          rules: {
-            'vue/block-lang': ['error', { script: { lang: 'ts' } }],
-            'vue/component-api-style': ['error', ['script-setup']],
-            'vue/define-props-declaration': ['error', 'type-based'],
-            'vue/define-emits-declaration': ['error', 'type-based'],
-            'vue/no-static-inline-styles': ['error', { allowBinding: false }],
-            'vue/no-restricted-v-bind': [
-              'error',
-              {
-                argument: 'style',
-                message:
-                  'Style with the theme tokens as Tailwind classes, not a style binding (D31).',
-              },
-            ],
-            'vue/no-restricted-block': [
-              'error',
-              {
-                element: 'style',
-                message:
-                  'Style with the theme tokens as Tailwind classes in the template (D31).',
-              },
-            ],
-            'vue/no-restricted-syntax': [
-              'error',
-              {
-                selector: `Literal[value=/${esq(ARBITRARY_CLASS)}/]:not(VAttribute[key.argument.name='class'] Literal)`,
-                message: arbitrary,
-              },
-            ],
-          },
-        },
-        1,
-      )},`,
-    );
-  const seamFiles = [
-    `${API_CLIENT}/**/*.{ts,tsx,vue}`,
-    ...(framework === 'angular' ? [APP_CONFIG] : []),
-    ...(devtools ? [DEVTOOLS.dev, DEVTOOLS.prod] : []),
-  ];
-  entries.push(
-    `  // The API client${framework === 'angular' ? ', the app config that provides its transport' : ''}${devtools ? ' and the DevTools switch' : ''}.`,
-    `  ${js(
+    ...entry('Code the API client generates for a transport is not linted.', {
+      ignores: [`${API_CLIENT}/generated/**`],
+    }),
+    ...entry(
+      "The kit's own rules; a comment in the code cannot turn a rule off.",
       {
-        files: seamFiles,
+        files: [ALL_SCRIPTS, ...src.markup],
+        plugins: { 'graph-rag-kit': { raw: 'graphRagKit' } },
+        linterOptions: { noInlineConfig: true },
+      },
+    ),
+    ...entry(
+      `The app is written in ${src.written} files under src/, which the rules below read.`,
+      {
+        files: [ALL_SCRIPTS],
+        ignores: ['src/**', '*.config.{js,mjs,cjs,ts,mts,cts}', '**/*.d.ts'],
         rules: {
-          'no-restricted-imports': ['error', { patterns: [stateRule] }],
-          'no-restricted-globals': 'off',
+          'no-restricted-syntax': program(
+            'App code lives under src/, where lint reads it (D31).',
+          ),
+        },
+      },
+    ),
+    ...entry(null, {
+      files: [src.refused],
+      rules: {
+        'no-restricted-syntax': program(
+          `The app is written in ${src.written} files, which lint reads (D31).`,
+        ),
+      },
+    }),
+    ...entry(null, { files: src.code, rules: codeRules }),
+  ];
+  if (src.entry)
+    entries.push(
+      ...entry('The entry file loads the stylesheet.', {
+        files: [src.entry],
+        rules: { 'no-restricted-imports': ['error', imports(true)] },
+      }),
+    );
+  if (framework === 'angular')
+    entries.push(
+      ...entry(null, {
+        files: ['src/**/*.ts'],
+        rules: {
+          // No options before angular-eslint 22.8; its later option is stricter only.
+          '@angular-eslint/prefer-standalone': 'error',
+          '@angular-eslint/prefer-on-push-component-change-detection': [
+            'error',
+            { allowExplicitOnPush: true },
+          ],
+          '@angular-eslint/prefer-signals': [
+            'error',
+            {
+              preferReadonlySignalProperties: true,
+              preferInputSignals: true,
+              preferQuerySignals: true,
+              useTypeChecking: false,
+              additionalSignalCreationFunctions: [],
+            },
+          ],
+          '@angular-eslint/prefer-output-emitter-ref': 'error',
+          '@angular-eslint/no-inputs-metadata-property': 'error',
+          '@angular-eslint/no-queries-metadata-property': 'error',
+        },
+      }),
+      ...entry(null, {
+        files: ['src/**/*.html'],
+        rules: {
+          '@angular-eslint/template/prefer-control-flow': 'error',
+          '@angular-eslint/template/no-any': 'error',
+          '@angular-eslint/template/no-inline-styles': [
+            'error',
+            { allowNgStyle: false, allowBindToStyle: false },
+          ],
+          'max-lines': size,
           'no-restricted-syntax': [
             'error',
             {
-              selector: `:matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/${esq(TRANSPORT_REGEX)}/]`,
+              selector: `LiteralPrimitive[value=/${esq(ARBITRARY_CLASS)}/]`,
+              message: arbitrary,
+            },
+            {
+              selector: "BindingPipe[name='async']",
               message:
-                'The API client hands out the app types, never a transport (D36).',
+                'Templates read signals, not observables through the async pipe (D31: signals first).',
+            },
+          ],
+          ...kitRules,
+        },
+      }),
+    );
+  if (framework === 'react' || framework === 'next')
+    entries.push(
+      ...entry(null, {
+        files: src.code,
+        rules: { 'react-hooks/rules-of-hooks': 'error' },
+      }),
+    );
+  if (framework === 'vue')
+    entries.push(
+      ...entry(null, {
+        files: ['src/**/*.vue'],
+        rules: {
+          // eslint-plugin-vue reads <!-- eslint-disable --> itself, whatever noInlineConfig says.
+          'vue/comment-directive': 'off',
+          'vue/block-lang': ['error', { script: { lang: 'ts' } }],
+          'vue/component-api-style': ['error', ['script-setup']],
+          'vue/define-props-declaration': ['error', 'type-based'],
+          'vue/define-emits-declaration': ['error', 'type-based'],
+          'vue/no-static-inline-styles': ['error', { allowBinding: false }],
+          'vue/no-restricted-v-bind': [
+            'error',
+            { argument: 'style', message: styled },
+          ],
+          'vue/no-restricted-block': [
+            'error',
+            { element: 'style', message: styled },
+          ],
+          'vue/no-restricted-syntax': [
+            'error',
+            {
+              selector: `Literal[value=/${esq(ARBITRARY_CLASS)}/]:not(VAttribute[key.argument.name='class'] Literal)`,
+              message: arbitrary,
             },
             {
               selector:
-                ':matches(Decorator[expression.callee.name=/^(Component|Directive|Pipe)$/], JSXElement)',
-              message: `Screens live in src/app/<screen>/; ${API_CLIENT} holds the API client only (D36).`,
+                "VAttribute[directive=true][key.argument=null] ObjectExpression > Property[key.name='style']",
+              message: styled,
             },
-            anyType,
           ],
         },
+      }),
+    );
+  const notHere = `Screens and stores live in src/app/<screen>/; ${API_CLIENT} holds the API client only (D36).`;
+  entries.push(
+    ...entry('The API client: the one folder that reaches the backend.', {
+      files: [`${API_CLIENT}/**/*.{ts,tsx,vue}`],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: paths.filter((p) => !p.importNames.includes('XhrFactory')),
+            patterns: [stateRule],
+          },
+        ],
+        'no-restricted-globals': 'off',
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector: `:matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/${esq(TRANSPORT_REGEX)}/]`,
+            message:
+              'The API client hands out the app types, never a transport (D36).',
+          },
+          {
+            selector:
+              ':matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/(^|\\x2F)generated(\\x2F|$)/]',
+            message:
+              "The API client hands out the inventory's types; generated code stays inside it (D36).",
+          },
+          {
+            selector:
+              ":matches(Decorator[expression.callee.name=/^(Component|Directive|Pipe)$/], JSXElement, CallExpression[callee.name=/^(signalStore|defineStore)$/], CallExpression[callee.property.name='signalStore'])",
+            message: notHere,
+          },
+          anyType,
+        ],
       },
-      1,
-    )},`,
-    `  ${js({ files: [`${API_CLIENT}/**/*.vue`], rules: { 'no-restricted-syntax': ['error', { selector: 'Program', message: `Screens live in src/app/<screen>/; ${API_CLIENT} holds the API client only (D36).` }] } }, 1)},`,
-    '  // Tests, and the API client, which is generated from the inventory types.',
-    `  ${js({ files: ['**/*.spec.{ts,tsx}', `${API_CLIENT}/**/*`], rules: { 'max-lines': 'off' } }, 1)},`,
+    }),
+    ...entry(null, {
+      files: [
+        `${API_CLIENT}/**/*.vue`,
+        ...(framework === 'next'
+          ? [`${API_CLIENT}/**/{route,page,layout}.{ts,tsx}`]
+          : []),
+      ],
+      rules: { 'no-restricted-syntax': program(notHere) },
+    }),
+  );
+  if (framework === 'angular')
+    entries.push(
+      ...entry(
+        'The app config provides the transport, and exports only appConfig.',
+        {
+          files: [APP_CONFIG],
+          rules: {
+            'no-restricted-imports': [
+              'error',
+              { paths, patterns: [stateRule] },
+            ],
+            'no-restricted-syntax': [
+              'error',
+              ...syntax,
+              {
+                selector:
+                  "ExportNamedDeclaration:not(:has(VariableDeclarator[id.name='appConfig'])), ExportDefaultDeclaration, ExportAllDeclaration",
+                message:
+                  'The app config exports appConfig only; the API client hands out the rest (D36).',
+              },
+            ],
+          },
+        },
+      ),
+    );
+  if (devtools)
+    entries.push(
+      ...entry('The DevTools switch, which production builds replace.', {
+        files: [DEVTOOLS.dev, DEVTOOLS.prod],
+        rules: {
+          'no-restricted-imports': ['error', { patterns: [stateRule] }],
+        },
+      }),
+    );
+  entries.push(
+    ...entry(
+      'Tests, and the API client, which is generated from the inventory types.',
+      {
+        files: ['**/*.{spec,test}.{ts,tsx}', `${API_CLIENT}/**/*`],
+        rules: { 'max-lines': 'off' },
+      },
+    ),
   );
   return entries;
 }
@@ -838,32 +1020,61 @@ export const LINT_SAMPLES = {
     `${API_CLIENT}/index.ts`,
     APP_CONFIG,
     'src/main.ts',
+    'lib/screen.ts',
   ],
   react: [
     'src/app/screen/screen.tsx',
     'src/app/screen/use-screen.ts',
     'src/app/screen/screen.spec.tsx',
     'src/app/screen/screen.mjs',
+    'src/app/ui/card.tsx',
     `${API_CLIENT}/index.ts`,
     'src/main.tsx',
+    'lib/screen.ts',
   ],
   next: [
     'src/app/screen/page.tsx',
     'src/app/screen/screen.ts',
     'src/app/screen/page.spec.tsx',
     'src/app/screen/screen.mjs',
+    'src/app/ui/card.tsx',
     `${API_CLIENT}/index.ts`,
     'src/app/layout.tsx',
+    'lib/screen.ts',
   ],
   vue: [
     'src/app/screen/ScreenView.vue',
     'src/app/screen/screen.ts',
     'src/app/screen/ScreenView.spec.ts',
     'src/app/screen/screen.tsx',
+    'src/app/ui/Card.vue',
     `${API_CLIENT}/index.ts`,
     'src/main.ts',
+    'lib/screen.ts',
   ],
 };
+
+/** The app's own source files (not node_modules or build output), relative to the app. */
+function sourceFiles(appDir) {
+  const out = [];
+  const walk = (rel) => {
+    for (const e of readdirSync(join(appDir, rel), { withFileTypes: true })) {
+      const path = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (
+          !['node_modules', 'dist', '.next', 'out-tsc', 'coverage'].includes(
+            e.name,
+          ) &&
+          !e.name.startsWith('.')
+        )
+          walk(path);
+      } else if (/\.(ts|tsx|vue|html|js|jsx|mjs|cjs|mts|cts)$/.test(e.name))
+        out.push(path);
+    }
+  };
+  walk('');
+  return out;
+}
 
 /**
  * A module exporting the app's own ESLint config with the kit's block
@@ -939,6 +1150,26 @@ export async function effectiveLintProblems({ framework, state, root }) {
       'better-tailwindcss'
     ];
     const problems = [];
+    // Every real file: none ignored, none read through another config.
+    const generated = new RegExp(`^${API_CLIENT}/generated/`);
+    for (const rel of sourceFiles(appDir).filter((r) => !generated.test(r))) {
+      const file = join(appDir, rel);
+      if (await real.isPathIgnored(file)) {
+        // Declarations and config files outside src/ may be ignored.
+        const code =
+          rel.startsWith('src/') ||
+          (/\.(ts|tsx|vue|[cm]?js|jsx)$/.test(rel) &&
+            !/\.d\.ts$|(^|\/)[^/]+\.config\.[cm]?[jt]s$/.test(rel));
+        if (code) problems.push(`${where}: lint ignores ${APP}/${rel}; ${fix}`);
+      } else {
+        const config = await real.findConfigFile(file);
+        if (config !== configPath)
+          problems.push(
+            `ESLint reads ${config ? relative(root, config) : 'no config'} for ${APP}/${rel}, not ${where}; ${fix}`,
+          );
+      }
+      if (problems.length >= 5) return problems;
+    }
     for (const rel of samples) {
       const file = join(appDir, rel);
       if (await real.isPathIgnored(file)) {
@@ -1208,9 +1439,14 @@ export function wiringProblems({ framework, state, read }) {
       );
     // Colours come only from the theme: nothing after the header may add
     // theme values or import Tailwind again (its full theme has the palette).
-    else if (/@theme|--color-|tailwindcss/.test(code.slice(header.length)))
+    // Nor add utilities, layers, plugins or colour values of its own.
+    else if (
+      /@theme|--color-|tailwindcss|@utility|@layer|@plugin|@config|@custom-variant|:#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i.test(
+        code.slice(header.length),
+      )
+    )
       problems.push(
-        `${at(styleEntry(framework))} adds theme values or imports Tailwind again after the kit's imports; colours come only from redesign/theme.css (D31, D33)`,
+        `${at(styleEntry(framework))} adds theme values, utilities, plugins or colours, or imports Tailwind again after the kit's imports; colours come only from redesign/theme.css (D31, D33)`,
       );
   }
   const lint = read(at('eslint.config.mjs'));
@@ -1252,19 +1488,23 @@ export function wiringProblems({ framework, state, read }) {
       problems.push(`${at('project.json')} is not JSON`);
     }
     const replacement = devtoolsReplacement(framework, state);
+    const replacing = (
+      targets.build?.configurations?.production?.fileReplacements ?? []
+    ).filter((r) => r?.replace === replacement?.replace);
     if (
       replacement &&
-      !(targets.build?.configurations?.production?.fileReplacements ?? []).some(
-        (r) =>
-          r?.replace === replacement.replace && r?.with === replacement.with,
-      )
+      (replacing.length !== 1 || replacing[0]?.with !== replacement.with)
     )
       problems.push(
         `${at('project.json')}: the production build does not replace ${DEVTOOLS.dev} with ${DEVTOOLS.prod}, so the DevTools would ship (D32); ${fix}`,
       );
     // Nx infers lint as `eslint .`; a target written here could lint less.
     const lintTarget = targets.lint ?? {};
-    if (['command', 'executor', 'options'].some((k) => k in lintTarget))
+    if (
+      Object.keys(lintTarget).some(
+        (k) => !['cache', 'inputs', 'outputs', 'dependsOn'].includes(k),
+      )
+    )
       problems.push(
         `${at('project.json')}: the lint target is set by hand; Nx infers it from eslint.config.mjs, so lint reads the whole app (D31)`,
       );

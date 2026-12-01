@@ -39,7 +39,9 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `redesign/jobs/inputs.json`, `redesign/screens/inputs.json`, and in
    `apps/redesign-web` the kit's wiring (`src/redesign-base.css`,
    `.postcssrc.json` or `postcss.config.mjs`, the first imports of the
-   stylesheet, the marked block in `eslint.config.mjs`, the Tailwind plugin
+   stylesheet, the marked block in `eslint.config.mjs`, for Angular with
+   NgRx SignalStore `src/app/devtools.ts`, `src/app/devtools.prod.ts` and
+   the production build's file replacement, the Tailwind plugin
    in `vite.config.mts`, the `redesign-env` target and the targets that
    depend on it), with the pinned Tailwind and lint versions in
    `package.json`, the `REDESIGN_*` inputs in `nx.json` and the

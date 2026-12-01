@@ -128,9 +128,8 @@ describe('redesign-web', () => {
     // D31's Angular rules, and only the API client and the app config reach
     // a transport (D36).
     expect(lint).toContain("'@angular-eslint/prefer-standalone': 'error',");
-    expect(lint).toContain(
-      "files: ['src/app/api/**/*.{ts,tsx,vue}', 'src/app/app.config.ts',",
-    );
+    expect(lint).toContain("files: ['src/app/api/**/*.{ts,tsx,vue}'],");
+    expect(lint).toContain("files: ['src/app/app.config.ts'],");
     expect(lint).toContain(
       "import graphRagKit from '@graph-rag-kit/nx/eslint-plugin';",
     );
@@ -217,12 +216,17 @@ describe('redesign-web', () => {
   ] as const)(
     'creates a %s app (state %s) that passes the ci check',
     async (framework, state, tailwind, stateLib) => {
+      const plugin = fakePlugin();
       await redesignWebGenerator(
         tree,
         { framework, skills: false },
-        fakePlugin().load,
+        plugin.load,
       );
       expect(ciProblems(tree)).toEqual([]);
+      // Every framework's unit tests run on Vitest (D30).
+      expect(plugin.calls[0]?.options).toMatchObject({
+        unitTestRunner: 'vitest',
+      });
       const pkg = json(tree, 'package.json');
       expect(pkg.devDependencies[tailwind]).toBe('4.3.5');
       if (stateLib) expect(pkg.dependencies[stateLib]).toBeTruthy();
@@ -250,6 +254,10 @@ describe('redesign-web', () => {
           'plugins: [tailwindcss(), ',
         );
       }
+      // React may use RxJS for streams (D32); the others install none.
+      expect(pkg.dependencies.rxjs).toBe(
+        framework === 'react' ? '7.8.2' : undefined,
+      );
       if (framework === 'react')
         expect(text(tree, `${APP}/src/main.tsx`)).toContain(
           '<QueryClientProvider client={queryClient}>',

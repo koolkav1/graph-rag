@@ -234,9 +234,13 @@ function ngComponent(
   { body = '', html = '<p>probe</p>\n', htmlRules = [] as string[] } = {},
 ) {
   const name = rel.replace(/^.*\//, '').replace(/\.ts$/, '');
-  const used = ['ChangeDetectionStrategy', 'Input'].filter((n) =>
-    `${metadata}${body}`.includes(n),
-  );
+  const used = [
+    'ChangeDetectionStrategy',
+    'EventEmitter',
+    'HostBinding',
+    'Input',
+    'Output',
+  ].filter((n) => `${metadata}${body}`.includes(n));
   probes[rel] = [
     [
       `import { ${['Component', ...used].join(', ')} } from '@angular/core';`,
@@ -355,6 +359,43 @@ function probesFor(framework: string): Probes {
       'export const value = 1;\n',
       ['no-restricted-syntax'],
     ],
+    // Found by the review of the fourth pull request: each passed before.
+    'src/app/probe/node-http.ts': [
+      "import { get } from 'node:https';\n\nexport const load = (url: string) => get(url);\n",
+      ['no-restricted-imports'],
+    ],
+    'src/app/probe/undici.ts': [
+      "import { fetch } from 'undici';\n\nexport const load = () => fetch('/api/invoices');\n",
+      ['no-restricted-imports', 'no-restricted-syntax'],
+    ],
+    'src/app/probe/doc-comment.ts': [
+      '/// @ts-expect-error: untyped\nexport const parse = (value) => value;\n',
+      ['no-warning-comments'],
+    ],
+    'src/app/probe/stylesheet.ts': [
+      "import './probe.css';\n\nexport const value = 1;\n",
+      ['no-restricted-imports'],
+    ],
+    'src/app/probe/style-assignment.ts': [
+      "export const paint = (el: HTMLElement) => {\n  el.style.display = 'block';\n};\n",
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/alias.ts': [
+      `import { ${{ angular: "Component as Cmp } from '@angular/core'", react: "createElement as ce } from 'react'", next: "createElement as ce } from 'react'", vue: "defineComponent as dc } from 'vue'" }[framework]};\n\nexport const made = ${{ angular: 'Cmp', react: 'ce', next: 'ce', vue: 'dc' }[framework]};\n`,
+      ['no-restricted-syntax'],
+    ],
+    'lib/outside.ts': [
+      'export const load = () => 1;\n',
+      ['no-restricted-syntax'],
+    ],
+    'src/app/probe/untested.ts': [
+      'export const total = (a: number, b: number) => a + b;\n',
+      [],
+    ],
+    'src/app/probe/untested.spec.ts': [
+      'export {};\n',
+      ['graph-rag-kit/spec-file'],
+    ],
     // A spec per unit, and marble tests for code with RxJS streams.
     'src/app/probe/no-spec.ts': [
       'export const total = (a: number, b: number) => a + b;\n',
@@ -442,6 +483,67 @@ function probesFor(framework: string): Probes {
       html: `${Array.from({ length: 201 }, (_, i) => `<p>Line ${i}</p>`).join('\n')}\n`,
       htmlRules: ['max-lines'],
     });
+    ngComponent(
+      probes,
+      'src/app/probe/decorator-output.ts',
+      '',
+      ['@angular-eslint/prefer-output-emitter-ref'],
+      { body: ' @Output() readonly changed = new EventEmitter<number>(); ' },
+    );
+    ngComponent(
+      probes,
+      'src/app/probe/subscribe.ts',
+      '',
+      ['no-restricted-syntax'],
+      {
+        body: ' private readonly feed = { subscribe: () => undefined }; constructor() { this.feed.subscribe(); } ',
+      },
+    );
+    ngComponent(
+      probes,
+      'src/app/probe/host-style.ts',
+      "host: { style: 'display: block' }",
+      ['no-restricted-syntax'],
+    );
+    ngComponent(
+      probes,
+      'src/app/probe/host-binding.ts',
+      '',
+      ['no-restricted-syntax'],
+      {
+        body: " @HostBinding('style.display') protected readonly display = 'block'; ",
+      },
+    );
+    ngComponent(
+      probes,
+      'src/app/probe/metadata-spread.ts',
+      '...{ standalone: true }',
+      ['no-restricted-syntax'],
+    );
+    probes['src/app/probe/far-template.ts'] = [
+      "import { Component } from '@angular/core';\n\n@Component({ selector: 'app-far', templateUrl: '../ui/far.html' })\nexport class Far {}\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/namespace.store.ts'] = [
+      "import * as ngrx from '@ngrx/signals';\n\nexport const InvoicesStore = ngrx.signalStore(ngrx.withState({ ids: [] as string[] }));\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/own-devtools.store.ts'] = [
+      "import { signalStore, withState } from '@ngrx/signals';\n\nconst withDevtools = (name: string) => withState({ name });\n\nexport const InvoicesStore = signalStore(withDevtools('invoices'));\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/api/store.ts'] = [
+      "import { signalStore, withState } from '@ngrx/signals';\n\nexport const ApiStore = signalStore(withState({}));\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/api/devtools.ts'] = [
+      "export { withDevtools } from '@angular-architects/ngrx-toolkit';\n",
+      ['no-restricted-imports'],
+    ];
+    probes['src/app/api/types.ts'] = [
+      "export * from './generated/types';\n",
+      ['no-restricted-syntax'],
+    ];
     probes['src/app/probe/inline-template.ts'] = [
       "import { Component } from '@angular/core';\n\n@Component({ selector: 'app-inline', template: '<p>x</p>' })\nexport class Inline {}\n",
       ['no-restricted-syntax'],
@@ -494,6 +596,18 @@ function probesFor(framework: string): Probes {
       "import styles from './card.module.css';\n\nexport function Styled() {\n  return <p className={styles['card']}>s</p>;\n}\n",
       ['no-restricted-imports'],
     ];
+    probes['src/app/probe/spread-style.tsx'] = [
+      "export const Spread = () => <p {...{ style: { display: 'block' } }}>s</p>;\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/element-style.ts'] = [
+      "import { createElement } from 'react';\n\nexport const Made = () => createElement('p', { style: { display: 'block' } });\n",
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/invoice-error-boundary.tsx'] = [
+      "import { Component, type ReactNode } from 'react';\n\nexport class InvoiceErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {\n  override state = { failed: false };\n\n  static getDerivedStateFromError() {\n    return { failed: true };\n  }\n\n  override render() {\n    return this.state.failed ? <p>Something went wrong.</p> : this.props.children;\n  }\n}\n",
+      [],
+    ];
     probes['src/app/probe/module.jsx'] = [
       'export const value = 1;\n',
       ['no-restricted-syntax'],
@@ -536,6 +650,18 @@ function probesFor(framework: string): Probes {
       '<script setup lang="ts"></script>\n\n<template>\n  <p :data-tone="\'p-[13px]\'">\n    a\n  </p>\n</template>\n',
       ['vue/no-restricted-syntax'],
     ];
+    probes['src/app/probe/Escaped.vue'] = [
+      '<!-- eslint-disable -->\n<script setup lang="ts">\nconst raw: any = 1;\n</script>\n\n<template>\n  <p>{{ raw }}</p>\n</template>\n',
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/BoundObject.vue'] = [
+      '<script setup lang="ts"></script>\n\n<template>\n  <p v-bind="{ style: \'display: block\' }">\n    o\n  </p>\n</template>\n',
+      ['vue/no-restricted-syntax'],
+    ];
+    probes['src/app/probe/legacy.ts'] = [
+      "import { defineComponent } from 'vue';\n\nexport const Legacy = defineComponent({});\n",
+      ['no-restricted-syntax'],
+    ];
     probes['src/app/probe/module.tsx'] = [
       'export const value = 1;\n',
       ['no-restricted-syntax'],
@@ -550,7 +676,7 @@ function probesFor(framework: string): Probes {
 
 /** The spec every probe with behaviour gets, unless it is itself a probe: marble tests included. */
 const PROBE_SPEC =
-  "import { TestScheduler } from 'rxjs/testing';\n\nexport const scheduler = new TestScheduler((a, b) => a === b);\n";
+  "import { TestScheduler } from 'rxjs/testing';\nimport { expect, it } from 'vitest';\n\nit('runs', () => {\n  new TestScheduler((a, b) => expect(a).toEqual(b)).run(() => undefined);\n});\n";
 
 /**
  * D31's rules and the API client seam (D36) in the real app: with a team
@@ -568,7 +694,8 @@ function rulesProbe(repo: string, framework: string) {
     expect(config).toContain('providers: [');
     writeFileSync(
       configPath,
-      `import { provideHttpClient } from '@angular/common/http';\n${config.replace('providers: [', 'providers: [provideHttpClient(), ')}`,
+      // It may provide the HTTP client, and exports appConfig only.
+      `import { provideHttpClient } from '@angular/common/http';\n${config.replace('providers: [', 'providers: [provideHttpClient(), ')}\nexport const extra = 1;\n`,
     );
   }
   const written = new Set<string>();
@@ -581,6 +708,7 @@ function rulesProbe(repo: string, framework: string) {
   for (const rel of Object.keys(probes)) {
     if (!/\.(ts|tsx|vue)$/.test(rel) || /\.spec\.tsx?$/.test(rel)) continue;
     if (rel.includes('/generated/') || rel.endsWith('no-spec.ts')) continue;
+    if (!rel.startsWith('src/')) continue;
     const spec = rel.replace(/\.(ts|tsx|vue)$/, '.spec.ts');
     if (!(spec in probes)) write(spec, PROBE_SPEC);
   }
@@ -607,21 +735,65 @@ function rulesProbe(repo: string, framework: string) {
   const found = lintErrors(lint.out, app);
   for (const [rel, [, rules]] of Object.entries(probes))
     expect(found[rel] ?? [], `${rel}\n${lint.out}`).toEqual(rules);
+  if (config !== null)
+    expect(found['src/app/app.config.ts'], lint.out).toEqual([
+      'no-restricted-syntax',
+    ]);
   // Nothing else fails: not the shell, not a probe's spec.
   for (const rel of Object.keys(found))
-    expect(rel in probes, `${rel}\n${lint.out}`).toBe(true);
+    if (rel !== 'src/app/app.config.ts')
+      expect(rel in probes, `${rel}\n${lint.out}`).toBe(true);
   for (const rel of written) rmSync(join(app, rel), { force: true });
   for (const dir of [
     'src/app/invoices',
     'src/app/api',
     'src/app/probe',
     'src/app/ui',
+    'lib',
   ])
     rmSync(join(app, dir), { recursive: true, force: true });
   if (config !== null) writeFileSync(configPath, config);
 
   // ci reads the lint settings in effect, not only the text (review of 5f).
+  const stylePath = join(
+    app,
+    framework === 'next' ? 'src/app/global.css' : 'src/styles.css',
+  );
+  const style = readFileSync(stylePath, 'utf8');
+  const projectPath = join(app, 'project.json');
+  const project = readFileSync(projectPath, 'utf8');
+  const nested = join(app, 'src', 'app', 'nested');
   const drifts: [string, () => void, string][] = [
+    [
+      'a utility of its own in the stylesheet',
+      () =>
+        writeFileSync(
+          stylePath,
+          `${style}\n@utility brand-card {\n  padding: 1rem;\n}\n`,
+        ),
+      'adds theme values, utilities, plugins or colours',
+    ],
+    [
+      'lint options in project.json',
+      () => {
+        const json = JSON.parse(project);
+        json.targets.lint = { options: { args: ['--quiet'] } };
+        writeFileSync(projectPath, JSON.stringify(json, null, 2));
+      },
+      'the lint target is set by hand',
+    ],
+    [
+      'a nested config',
+      () => {
+        mkdirSync(nested, { recursive: true });
+        writeFileSync(
+          join(nested, 'eslint.config.mjs'),
+          'export default [];\n',
+        );
+        writeFileSync(join(nested, 'loose.ts'), 'export const loose = 1;\n');
+      },
+      'ESLint reads apps/redesign-web/src/app/nested/eslint.config.mjs',
+    ],
     [
       'an ignores entry',
       () =>
@@ -659,7 +831,10 @@ function rulesProbe(repo: string, framework: string) {
     expect(ci.code, what).toBe(1);
     expect(ci.out, what).toContain(problem);
     writeFileSync(lintConfigPath, lintConfig);
+    writeFileSync(stylePath, style);
+    writeFileSync(projectPath, project);
     rmSync(join(app, 'eslint.config.js'), { force: true });
+    rmSync(nested, { recursive: true, force: true });
   }
   expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
 }
@@ -791,7 +966,8 @@ export const InvoiceListStore = signalStore(
   }),
 );
 `,
-    'src/app/invoices/invoices.store.spec.ts': `import { TestBed } from '@angular/core/testing';
+    'src/app/invoices/invoices.store.spec.ts': `import { Injector } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { TestScheduler } from 'rxjs/testing';
@@ -827,10 +1003,13 @@ describe('InvoiceListStore', () => {
       providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
     });
     const store = TestBed.inject(InvoiceListStore);
+    const injector = TestBed.inject(Injector);
     new TestScheduler((actual, expected) =>
       expect(actual).toEqual(expected),
     ).run(({ cold, flush }) => {
-      store.search(cold('a 100ms b 400ms |', { a: 'inv', b: 'invo' }));
+      store.search(cold('a 100ms b 400ms |', { a: 'inv', b: 'invo' }), {
+        injector,
+      });
       flush();
     });
     await Promise.resolve();

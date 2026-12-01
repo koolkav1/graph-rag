@@ -1,6 +1,6 @@
 ---
 name: frontend-rules-react
-description: Rules for the React redesign app in apps/redesign-web - where screens, hooks and the API client live, TanStack Query for server data, specs and marble tests, and which rules lint enforces. Use when writing, converting or reviewing code in apps/redesign-web while kit-install.json records redesignWeb.framework react.
+description: Rules for the React redesign app in apps/redesign-web, and which of them lint enforces. Use when writing, converting or reviewing code in apps/redesign-web while kit-install.json records redesignWeb.framework react.
 ---
 
 # React rules for apps/redesign-web
@@ -14,30 +14,30 @@ and `web-design-guidelines`. Inside `apps/redesign-web` this skill wins
 where they differ:
 
 - They fetch with SWR, `useSWRSubscription`, module-level `fetch` or a
-  database client. Here screens get server data through TanStack Query
-  hooks over the API client (rules 1 and 2).
+  database client. Here a screen's `use-<screen>.ts` gets server data from
+  the API client (rule 1), through TanStack Query under `tanstack-query`
+  (see "State").
 - They suggest packages (`better-all`, `nuqs`, `virtua`, `lru-cache`).
   Packages are a person's change: use what the app has, and report the
   need.
 - Their examples style with `style={{ }}`, CSS files and raw CSS
-  properties. Here rule 8 replaces that.
-- They use `next/dynamic`. This app is Vite and React Router: lazy screens
-  use `React.lazy`.
-- `vercel-composition-patterns` allows render props for passing data to a
-  child. Reusable components in `src/app/ui/` take content as `children`
-  (rule 9).
-- Commands: this is an Nx workspace; check with the commands under "Done
-  when".
-
-`redesignWeb.state` in `kit-install.json` is `tanstack-query` or `none`
-(see "State").
+  properties. Here rule 8 replaces that; a property with no Tailwind
+  utility is a theme change: report it.
+- Their `server-*` and hydration rules, `next/dynamic` and `after()` are
+  for Next.js. This app is a Vite single-page app with React Router: lazy
+  screens use `React.lazy`.
+- `bundle-barrel-imports` imports past barrel files. Here the API client is
+  imported only through `src/app/api/index.ts` (rule 1).
+- In `src/app/ui/`, content comes through `children`, as a function when
+  the component hands it data (`children: (row: Invoice) => ReactNode`),
+  where `vercel-composition-patterns` uses render props (rule 9).
 
 ## Where code lives
 
 | Path                                        | Holds                                                                                                                                                         |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app/<screen>/`                         | One folder per approved screen, named by its key in `redesign/screens/decision.json`: `<screen>.tsx`, child components, `use-<screen>.ts` for its data, specs |
-| `src/app/ui/`                               | Reusable components: generic, styled with tokens, content passed as `children`                                                                                |
+| `src/app/ui/`                               | Reusable components that take content through `children` (rule 9)                                                                                             |
 | `src/app/api/`                              | The typed API client, entered through `index.ts`. Code generated for a transport is in `src/app/api/generated/`                                               |
 | `src/app/routes.tsx`                        | One route per approved screen, at `/<screen>`, lazy with `React.lazy`, with a `title` so it shows in the navigation                                           |
 | `src/main.tsx`                              | Providers (`QueryClientProvider`, the router)                                                                                                                 |
@@ -50,79 +50,88 @@ transport (mock, REST or gRPC).
 
 ## Rules
 
-`lint: <id>` means `npx nx run redesign-web:lint` fails on a violation.
-`advice` means no tool fails: check it yourself before you finish. The
-kit's lint block sets `noInlineConfig`, so an `eslint-disable` comment is
-ignored: fix the code.
+`lint: <id>` means `npx nx run redesign-web:lint` fails on a violation;
+`advice` means no tool checks it. The kit's lint block sets
+`noInlineConfig`, so an `eslint-disable` comment is ignored: fix the code.
 
 1. **Screens and hooks reach the backend through the API client**, by
    importing `src/app/api/index.ts`. Only `src/app/api/` uses a transport.
-   - An HTTP, realtime or gRPC package, a generated stub (`*_pb`,
-     `*_connect`, `*_connectquery`, `*ServiceClientPb`, `*.client`,
-     `*.pb`), or a file inside `src/app/api/` other than its entry: lint:
-     `no-restricted-imports`. The kit's block in `eslint.config.mjs` has
-     the exact list.
+   - An HTTP, realtime, Node network or gRPC package, a generated stub
+     (`*_pb`, `*_connect`, `*_connectquery`, `*ServiceClientPb`,
+     `*.client`, `*.pb`), or a file inside `src/app/api/` other than its
+     entry: lint: `no-restricted-imports`. The kit's block in
+     `eslint.config.mjs` has the exact list.
    - The network globals (`fetch`, `XMLHttpRequest`, `WebSocket`,
      `EventSource`, `WebTransport`): lint: `no-restricted-globals`. A member
-     with one of those names or `sendBeacon`, on any object, a declaration
-     with one of those names, `require()`, `import()` of a package and an
-     `import('…')` type: lint: `no-restricted-syntax`. So name no function
-     of your own `fetch`.
-   - Inside `src/app/api/`: no JSX, and no re-export of a transport: lint:
-     `no-restricted-syntax`.
+     with one of those names or `sendBeacon` on any object, a declaration
+     or import with one of those names, `require()`, `import()` of a
+     package and an `import('…')` type: lint: `no-restricted-syntax`. Name
+     your own functions for what they do (`loadInvoices`): one called
+     `fetch` fails lint.
+   - Inside `src/app/api/`: no JSX, no re-export of a transport or of
+     `generated/`: lint: `no-restricted-syntax`.
    - When `src/app/api/` is missing, or lacks an endpoint a screen needs,
      stop and report it. The client is generated from the inventory's
      types, never written by hand.
-2. **Server data goes through TanStack Query** (under `tanstack-query`): a
-   screen's `use-<screen>.ts` calls `useQuery({ queryKey, queryFn: () =>
-api.listInvoices() })` and `useMutation` over the API client (advice).
-   Other state libraries (Redux, Zustand, MobX, Jotai, SWR and the like):
-   lint: `no-restricted-imports`. Everything else is React state.
-3. **Function components and hooks**: a class component fails: lint:
-   `no-restricted-syntax`; hooks follow the rules of hooks: lint:
-   `react-hooks/rules-of-hooks`.
-4. **TypeScript only**: the app is `.ts` and `.tsx` files: lint:
+2. **State follows `redesignWeb.state`** (see "State"). Other state
+   libraries (Redux, Zustand, MobX, Jotai, SWR and the like): lint:
+   `no-restricted-imports`.
+3. **Function components and hooks**: a class component fails, except an
+   error boundary named `<Name>ErrorBoundary`; React's names are imported
+   as they are: lint: `no-restricted-syntax`. Hooks follow the rules of
+   hooks: lint: `react-hooks/rules-of-hooks`.
+4. **TypeScript under `src/`**: the app is `.ts` and `.tsx` files there;
+   any other script, or code outside `src/`, fails lint:
    `no-restricted-syntax`.
 5. **Every value is typed**, with `unknown` where the type is not known:
    lint: `no-restricted-syntax` (`any`) and lint: `no-warning-comments`
-   (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`).
+   (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, in any comment form).
 6. **At most 200 lines per file**, blank lines and comments not counted:
    lint: `max-lines`. Specs and `src/app/api/` are exempt. A screen that
    grows splits into child components and hooks in its folder.
-7. **RxJS only for streams** (typeahead, live updates), inside a hook; the
-   component reads plain values. Prefer React state and TanStack Query
-   (advice).
+7. **RxJS for streams only** (typeahead, live updates), inside a hook that
+   hands the component plain values; React state and TanStack Query come
+   first (advice). `rxjs` is installed for this.
 8. **Style with theme tokens as Tailwind classes** (`tailwind-v4-tokens`
    has the tokens).
    - A colour outside the theme, or any unknown class: lint:
-     `better-tailwindcss/no-unknown-classes`.
+     `better-tailwindcss/no-unknown-classes`; conflicting, duplicate or
+     deprecated classes: lint: `better-tailwindcss/no-conflicting-classes`,
+     lint: `better-tailwindcss/no-duplicate-classes`, lint:
+     `better-tailwindcss/no-deprecated-classes`.
    - An arbitrary value (`[...]`, `(...)`): lint:
      `better-tailwindcss/no-restricted-classes`, and in a string in code:
      lint: `no-restricted-syntax`.
-   - A `style` prop: lint: `no-restricted-syntax`; a CSS module: lint:
+   - A `style` prop (also spread, or through `createElement`), or writing
+     `element.style`: lint: `no-restricted-syntax`; a stylesheet import
+     outside `src/main.tsx`, a CSS module included: lint:
      `no-restricted-imports`.
    - Fonts, radii and shadows from the tokens: advice.
-9. **Reusable components in `src/app/ui/` are generic**: data comes in
-   through props, content as `children`: lint:
-   `graph-rag-kit/ui-projection`. They know no screen, hook or API client;
-   `vercel-composition-patterns` has the patterns (advice).
-10. **A spec beside every unit**: each component, hook or other file with
-    behaviour has `<name>.spec.ts(x)` next to it: lint:
-    `graph-rag-kit/spec-file`. Specs run on Vitest with React Testing
-    Library; a stand-in replaces the API client.
-11. **Marble tests for RxJS streams**: the spec of a file that uses RxJS
-    operators tests them with `TestScheduler` from `rxjs/testing`: lint:
+9. **Reusable components in `src/app/ui/` take content through
+   `children`**: lint: `graph-rag-kit/ui-projection`. A component with
+   nothing to pass through (a spinner, an input) lives in the screen
+   folder that uses it. They depend only on their props and children
+   (advice).
+10. **A spec beside every unit**: each file with a function or a class
+    (arrow functions included) has `<name>.spec.ts(x)` next to it, and the
+    spec has a test with an assertion: lint: `graph-rag-kit/spec-file`.
+    Entry points, `src/app/routes.tsx` and `src/testing/` helpers need
+    none. Specs run on Vitest with React Testing Library; a stand-in
+    replaces the API client. Each spec drives its unit through its public
+    surface: every prop and callback, and the loading, empty and error
+    states it shows (advice).
+11. **Marble tests for RxJS**: the spec of a file that imports anything
+    from `rxjs` other than `firstValueFrom`, `lastValueFrom` or a type
+    (also through a local module that re-exports it) creates a
+    `TestScheduler` from `rxjs/testing` itself: lint:
     `graph-rag-kit/marble-tests`.
 
     ```ts
-    const scheduler = new TestScheduler((actual, expected) =>
+    new TestScheduler((actual, expected) =>
       expect(actual).toEqual(expected),
-    );
-    scheduler.run(({ cold, expectObservable }) => {
-      expectObservable(cold('a-b|').pipe(map((n) => n * 2))).toBe('a-b|', {
-        a: 2,
-        b: 4,
-      });
+    ).run(({ cold, expectObservable }) => {
+      const doubled = cold('a-b|', { a: 1, b: 2 }).pipe(map((n) => n * 2));
+      expectObservable(doubled).toBe('a-b|', { a: 2, b: 4 });
     });
     ```
 
@@ -131,14 +140,15 @@ api.listInvoices() })` and `useMutation` over the API client (advice).
 
 ## State
 
-- `tanstack-query`: rule 2. The `QueryClient` is provided in
-  `src/main.tsx`.
+`redesignWeb.state` in `kit-install.json` is `tanstack-query` or `none`:
+
+- `tanstack-query`: a screen's `use-<screen>.ts` calls
+  `useQuery({ queryKey, queryFn: () => api.listInvoices() })` and
+  `useMutation` over the API client; everything else is React state.
 - `none`: React state and context only, and `@tanstack/react-query` fails
   lint. `use-<screen>.ts` holds the screen's data with `useState` and an
   effect (or `use()` of a promise under `Suspense`) that calls the API
   client.
-
-Everything else in this skill holds for both.
 
 ## The lint configuration
 
@@ -153,6 +163,7 @@ replaces the team's. A person puts the block back with
 ## Done when
 
 - `npx nx run-many -t build lint test -p redesign-web` passes.
-- `npx nx run redesign-web-e2e:e2e` passes.
+- `npx nx run redesign-web-e2e:e2e` passes (once per machine:
+  `npx playwright install chromium`).
 - `npx --no kit-tools ci` reports `ok    check-redesign-web`.
 - Every advice rule above holds in the files you changed.

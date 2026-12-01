@@ -389,6 +389,7 @@ interface Wiring {
   styleEntry(f: string): string;
   withStyleHeader(t: string, f: string): string;
   withLintBlock(t: string, f: string, s?: string): string;
+  styleHeader(f: string): string;
   lintBlock(f: string, s?: string): string;
   withVitePlugin(t: string): string;
   withEnvInputs<T>(nx: T): T;
@@ -668,10 +669,13 @@ describe('the redesign app', () => {
 
     // Only the API client, the app config and the DevTools switch may
     // reach a transport.
-    expect(
-      w.lintBlock('angular', 'ngrx-signalstore').replace(/\s/g, ''),
-    ).toContain(
-      "files:['src/app/api/**/*.{ts,tsx,vue}','src/app/app.config.ts','src/app/devtools.ts','src/app/devtools.prod.ts']",
+    const angularBlock = w
+      .lintBlock('angular', 'ngrx-signalstore')
+      .replace(/\s/g, '');
+    expect(angularBlock).toContain("files:['src/app/api/**/*.{ts,tsx,vue}']");
+    expect(angularBlock).toContain("files:['src/app/app.config.ts']");
+    expect(angularBlock).toContain(
+      "files:['src/app/devtools.ts','src/app/devtools.prod.ts']",
     );
 
     const edits: [string, string][] = [
@@ -688,9 +692,11 @@ describe('the redesign app', () => {
       ["'@angular-eslint/no-queries-metadata-property': 'error',", ''],
       ['max: 200', 'max: 400'],
       [
-        "files: ['src/app/api/**/*.{ts,tsx,vue}'",
-        "files: ['src/app/**/*.{ts,tsx,vue}'",
+        "files: ['src/app/api/**/*.{ts,tsx,vue}']",
+        "files: ['src/app/**/*.{ts,tsx,vue}']",
       ],
+      // Anchored to the app's folder wherever ESLint runs (review of 5f).
+      ['basePath: import.meta.dirname,\n    files', 'files'],
       ['|axios|ky|ofetch', ''],
       ["'no-restricted-globals': [", "'no-restricted-globals': ['off',"],
       ["'@angular-eslint/template/prefer-control-flow': 'error',", ''],
@@ -748,6 +754,71 @@ describe('the redesign app', () => {
         })
         .join('\n'),
     ).toContain('so the DevTools would ship');
+    // Found by the review of the fourth pull request.
+    const projectWith = (targets: unknown) => (rel: string) =>
+      rel.endsWith('project.json') ? JSON.stringify({ targets }) : null;
+    const angularProblems = (read: (rel: string) => string | null) =>
+      w
+        .wiringProblems({
+          framework: 'angular',
+          state: 'ngrx-signalstore',
+          read,
+        })
+        .join('\n');
+    const replace = {
+      replace: 'apps/redesign-web/src/app/devtools.ts',
+      with: 'apps/redesign-web/src/app/devtools.prod.ts',
+    };
+    expect(
+      angularProblems(
+        projectWith({
+          build: {
+            configurations: {
+              production: {
+                fileReplacements: [
+                  replace,
+                  { ...replace, with: replace.replace },
+                ],
+              },
+            },
+          },
+        }),
+      ),
+    ).toContain('so the DevTools would ship');
+    expect(
+      angularProblems(
+        projectWith({
+          lint: { configurations: { ci: { args: ['--quiet'] } } },
+        }),
+      ),
+    ).toContain('the lint target is set by hand');
+    expect(
+      angularProblems((rel) =>
+        rel === 'nx.json'
+          ? JSON.stringify({
+              targetDefaults: { lint: { options: { args: ['--quiet'] } } },
+            })
+          : null,
+      ),
+    ).toContain('targetDefaults.lint changes how lint runs');
+    expect(
+      angularProblems((rel) =>
+        rel === 'nx.json' ? JSON.stringify({ namedInputs: {} }) : null,
+      ),
+    ).toContain('so lint would replay results from before a kit upgrade');
+    for (const css of [
+      '@utility brand-card { padding: 1rem; }',
+      '.brand { background-color: #ff0000; }',
+      '.brand { color: oklch(0.6 0.2 30); }',
+    ])
+      expect(
+        angularProblems((rel) =>
+          rel.endsWith('src/styles.css')
+            ? `${w.styleHeader('angular')}\n${css}\n`
+            : null,
+        ),
+        css,
+      ).toContain('adds theme values, utilities, plugins or colours');
   });
 
   it.each(['angular', 'react', 'next', 'vue'])(

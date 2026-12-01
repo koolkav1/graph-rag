@@ -74,7 +74,11 @@ describe('graph-rag-kit/spec-file', () => {
       [],
     );
     assert.deepEqual(
-      lint('src/app/x.spec.ts', 'export const f = () => 1;\n', rules),
+      lint(
+        'src/app/x.spec.ts',
+        "it('runs', () => expect(1).toBe(1));\n",
+        rules,
+      ),
       [],
     );
     assert.deepEqual(
@@ -155,5 +159,118 @@ describe('graph-rag-kit/ui-projection', () => {
 
   it('leaves components outside the folder', () => {
     assert.deepEqual(lint('src/app/invoices/list.html', '<p>x</p>', rules), []);
+  });
+});
+
+describe('the kit rules after the review of the fourth pull request', () => {
+  it('asks a spec to test something', () => {
+    const rules = { 'graph-rag-kit/spec-file': 'error' };
+    assert.deepEqual(lint('src/app/a/x.spec.ts', 'export {};\n', rules), [
+      'graph-rag-kit/spec-file',
+    ]);
+    assert.deepEqual(
+      lint('src/app/a/x.spec.ts', "it.todo('later');\n// expect(1)\n", rules),
+      ['graph-rag-kit/spec-file'],
+    );
+    assert.deepEqual(
+      lint(
+        'src/app/a/x.spec.ts',
+        "it('adds', () => expect(1).toBe(1));\n",
+        rules,
+      ),
+      [],
+    );
+  });
+
+  it('reads paths from the root it is given, wherever ESLint runs', () => {
+    const app = join(root, 'apps', 'web');
+    write('apps/web/src/app/ui/card.html', '<div>Fixed</div>');
+    const linter = new Linter({ cwd: root });
+    const ids = linter
+      .verify(
+        '<div>Fixed</div>',
+        [
+          {
+            files: ['**/*.html'],
+            plugins: { 'graph-rag-kit': plugin },
+            languageOptions: { parser: textParser },
+            rules: { 'graph-rag-kit/ui-projection': ['error', { root: app }] },
+          },
+        ],
+        { filename: join(app, 'src/app/ui/card.html') },
+      )
+      .map((m) => m.ruleId);
+    assert.deepEqual(ids, ['graph-rag-kit/ui-projection']);
+  });
+
+  it('follows one local re-export of RxJS, and counts toObservable', () => {
+    const rules = { 'graph-rag-kit/marble-tests': 'error' };
+    const spec = "import { it } from 'vitest';\nit('runs', () => {});\n";
+    write('src/app/b/ops.ts', "export { debounceTime } from 'rxjs';\n");
+    write(
+      'src/app/b/search.ts',
+      "import{debounceTime}from'./ops';\nexport const d = debounceTime;\n",
+    );
+    assert.deepEqual(lint('src/app/b/search.spec.ts', spec, rules), [
+      'graph-rag-kit/marble-tests',
+    ]);
+    write(
+      'src/app/b/bridge.ts',
+      "import { toObservable } from '@angular/core/rxjs-interop';\nexport const b = toObservable;\n",
+    );
+    assert.deepEqual(lint('src/app/b/bridge.spec.ts', spec, rules), [
+      'graph-rag-kit/marble-tests',
+    ]);
+    // A scheduler named only in a comment does not count.
+    assert.deepEqual(
+      lint(
+        'src/app/b/bridge.spec.ts',
+        "// from 'rxjs/testing' new TestScheduler(\nit('runs', () => {});\n",
+        rules,
+      ),
+      ['graph-rag-kit/marble-tests'],
+    );
+  });
+
+  it('counts no projection that sits in a comment', () => {
+    const rules = { 'graph-rag-kit/ui-projection': 'error' };
+    assert.deepEqual(
+      lint(
+        'src/app/ui/later.html',
+        '<!-- <ng-content /> later -->\n<p>x</p>',
+        rules,
+      ),
+      ['graph-rag-kit/ui-projection'],
+    );
+  });
+
+  it('works in a checkout under a folder named like a file', () => {
+    const rules = { 'graph-rag-kit/spec-file': 'error' };
+    assert.deepEqual(
+      lint('billing.ts/src/app/total.ts', 'export const t = () => 1;\n', rules),
+      ['graph-rag-kit/spec-file'],
+    );
+  });
+});
+
+describe('graph-rag-kit/marble-tests through local modules', () => {
+  it('asks nothing of a component whose store uses RxJS (review of the fourth pull request)', () => {
+    const rules = { 'graph-rag-kit/marble-tests': 'error' };
+    write(
+      'src/app/c/list.store.ts',
+      "import { rxMethod } from '@ngrx/signals/rxjs-interop';\nexport const s = rxMethod;\n",
+    );
+    write(
+      'src/app/c/list.ts',
+      "import { s } from './list.store';\nexport const c = () => s;\n",
+    );
+    assert.deepEqual(
+      lint(
+        'src/app/c/list.spec.ts',
+        "it('runs', () => expect(1).toBe(1));\n",
+        rules,
+      ),
+      [],
+    );
   });
 });

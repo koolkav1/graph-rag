@@ -1,6 +1,6 @@
 ---
 name: frontend-rules-angular
-description: Rules for the Angular redesign app in apps/redesign-web - where screens, stores and the API client live, signals first, specs and marble tests, and which rules lint enforces. Use when writing, converting or reviewing code in apps/redesign-web while kit-install.json records redesignWeb.framework angular.
+description: Rules for the Angular redesign app in apps/redesign-web, and which of them lint enforces. Use when writing, converting or reviewing code in apps/redesign-web while kit-install.json records redesignWeb.framework angular.
 ---
 
 # Angular rules for apps/redesign-web
@@ -12,29 +12,30 @@ frontend included, the code's own conventions hold.
 They add to `angular-developer` (Angular itself) and `ngrx-signalstore`
 (stores). Inside `apps/redesign-web` this skill wins where they differ:
 
-- `angular-developer` calls the backend with `HttpClient` and
-  `httpResource`; here rule 1 replaces that.
+- `angular-developer` reaches the backend with `HttpClient`,
+  `httpResource`, or `fetch` in a `resource()` loader, and reads
+  observables with the `async` pipe. Here rules 1 and 3 replace that.
 - `angular-developer` runs the Angular CLI (`ng build`, `ng generate`,
-  `ng add`, `ng test`). This is an Nx workspace without `angular.json`:
-  write the files yourself and check with the commands under "Done when".
+  `ng test`). This is an Nx workspace without `angular.json`: write the
+  files yourself and check with the commands under "Done when".
+- `angular-developer` adds packages (`ng add`, `npm install`,
+  `@angular/cdk` for harnesses). Packages are a person's change: use what
+  the app has, and report the need.
 - `angular-developer` keeps build-time settings in `src/environments/`;
   here they come from `src/redesign-env.ts`.
 - `angular-developer` allows inline templates and component styles; here
   rules 6 and 11 replace that.
-
-`redesignWeb.state` in `kit-install.json` is `ngrx-signalstore` or `none`,
-and decides how a screen holds its data (see "State").
 
 ## Where code lives
 
 | Path                                       | Holds                                                                                                                                                                              |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app/<screen>/`                        | One folder per approved screen, named by its key in `redesign/screens/decision.json`: the routed component `<screen>.ts` and `.html`, child components, `<screen>.store.ts`, specs |
-| `src/app/ui/`                              | Reusable components: generic, styled with tokens, content projected by the caller                                                                                                  |
+| `src/app/ui/`                              | Reusable components that take projected content (rule 12)                                                                                                                          |
 | `src/app/api/`                             | The typed API client, entered through `index.ts`. Code generated for a transport is in `src/app/api/generated/`                                                                    |
-| `src/app/app.config.ts`                    | Providers, including the client's transport (`provideHttpClient()`, a gRPC transport)                                                                                              |
+| `src/app/app.config.ts`                    | Providers, including the client's transport (`provideHttpClient()`, a gRPC transport); it exports `appConfig` only                                                                 |
 | `src/app/app.routes.ts`                    | One lazy route per approved screen, at `/<screen>`, with a `title` so it shows in the navigation                                                                                   |
-| `src/app/devtools.ts`                      | The kit's switch for the Redux DevTools (see rule 2); production builds replace it with `devtools.prod.ts`                                                                         |
+| `src/app/devtools.ts`                      | Under `ngrx-signalstore`: the kit's DevTools switch (rule 2); `ci` fails when it is edited                                                                                         |
 | `src/redesign-env.ts`                      | Build-time settings, rewritten before every build and gitignored; read it                                                                                                          |
 | `src/app/app.ts` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner. Screens render in its `<router-outlet />`                                                   |
 
@@ -44,29 +45,29 @@ transport (mock, REST or gRPC).
 
 ## Rules
 
-`lint: <id>` means `npx nx run redesign-web:lint` fails on a violation.
-`advice` means no tool fails: check it yourself before you finish. The
-kit's lint block sets `noInlineConfig`, so an `eslint-disable` comment is
-ignored: fix the code.
+`lint: <id>` means `npx nx run redesign-web:lint` fails on a violation;
+`advice` means no tool checks it. The kit's lint block sets
+`noInlineConfig`, so an `eslint-disable` comment is ignored: fix the code.
 
 1. **Screens and stores reach the backend through the API client**, by
    importing `src/app/api/index.ts`. Only `src/app/api/` and
    `src/app/app.config.ts` use a transport.
-   - An HTTP, realtime or gRPC package, `XhrFactory`, the toolkit's
-     `httpMutation`, a generated stub (`*_pb`, `*_connect`,
+   - An HTTP, realtime, Node network or gRPC package, `XhrFactory`, the
+     toolkit's `httpMutation`, a generated stub (`*_pb`, `*_connect`,
      `*_connectquery`, `*ServiceClientPb`, `*.client`, `*.pb`), or a file
      inside `src/app/api/` other than its entry: lint:
      `no-restricted-imports`. The kit's block in `eslint.config.mjs` has
      the exact list.
    - The network globals (`fetch`, `XMLHttpRequest`, `WebSocket`,
      `EventSource`, `WebTransport`): lint: `no-restricted-globals`. A member
-     with one of those names or `sendBeacon`, on any object, a declaration
-     with one of those names, `require()`, `import()` of a package and an
-     `import('…')` type: lint: `no-restricted-syntax`. So name no method of
-     your own `fetch`.
-   - Inside `src/app/api/`: no components, and no re-export of a
-     transport, since the client hands out the app's types: lint:
-     `no-restricted-syntax`.
+     with one of those names or `sendBeacon` on any object, a declaration
+     or import with one of those names, `require()`, `import()` of a
+     package and an `import('…')` type: lint: `no-restricted-syntax`. Name
+     your own methods for what they do (`loadInvoices`): one called `fetch`
+     fails lint.
+   - Inside `src/app/api/`: no components or stores, no re-export of a
+     transport or of `generated/`, since the client hands out the
+     inventory's types: lint: `no-restricted-syntax`.
    - When `src/app/api/` is missing, or lacks an endpoint a screen needs,
      stop and report it. The client is generated from the inventory's
      types, never written by hand.
@@ -76,24 +77,29 @@ ignored: fix the code.
    imported from `src/app/devtools.ts`: lint: `no-restricted-syntax` (a
    store without it) and lint: `no-restricted-imports` (from the toolkit
    directly). The DevTools are for development only: the production build
-   replaces that file with a stub, and `ci` checks the replacement.
-3. **Signals first.** Components read signals: no RxJS import in a
-   component file and no `async` pipe in a template: lint:
-   `no-restricted-syntax`. RxJS belongs in stores and services, for
-   streams only (`rxMethod`, debounced input); `toSignal()` bridges one
-   into a component. A component that reads without a store uses Angular's
-   `resource()` with a loader that calls the API client (advice).
+   replaces that file with a stub.
+3. **Signals first.** Components read signals; an RxJS import or a
+   `.subscribe()` in a component file, or the `async` pipe in a template,
+   fails lint: `no-restricted-syntax`. RxJS belongs in stores and
+   services, for streams only (`rxMethod`, debounced input); `toSignal()`
+   bridges one into a component. A read that belongs to one child
+   component, not to the screen's store, uses Angular's `resource()` with
+   a loader that calls the API client (advice).
 4. **Standalone components, directives and pipes**: lint:
    `@angular-eslint/prefer-standalone`.
-5. **Signal inputs and queries, held in `readonly` properties**
-   (`readonly total = input.required<number>()`); every `signal()` and
-   `computed()` property is `readonly` too: lint:
-   `@angular-eslint/prefer-signals`, lint:
+5. **Signal inputs, outputs and queries, held in `readonly` properties**
+   (`readonly total = input.required<number>()`,
+   `readonly saved = output<Invoice>()`); every `signal()` and `computed()`
+   property is `readonly` too: lint: `@angular-eslint/prefer-signals`,
+   lint: `@angular-eslint/prefer-output-emitter-ref`, lint:
    `@angular-eslint/no-inputs-metadata-property` and lint:
    `@angular-eslint/no-queries-metadata-property`.
-6. **Every template is its own `.html` file**, named in `templateUrl`:
-   lint: `no-restricted-syntax`. The app is `.ts` and `.html` files only:
-   lint: `no-restricted-syntax`.
+6. **Every template is an `.html` file beside its component**
+   (`templateUrl: './invoices.html'`), and decorator metadata is written
+   out, with Angular's names imported as they are: lint:
+   `no-restricted-syntax`. Code under `src/` is `.ts`, with `.html`
+   templates; any other script, or code outside `src/`, fails lint:
+   `no-restricted-syntax`.
 7. **Built-in control flow** (`@if`, `@for`, `@switch`): lint:
    `@angular-eslint/template/prefer-control-flow`.
 8. **OnPush**: leave `changeDetection` unset (OnPush is Angular 22's
@@ -102,9 +108,9 @@ ignored: fix the code.
 9. **Every value is typed**, with `unknown` where the type is not known:
    lint: `no-restricted-syntax` (`any`), lint:
    `@angular-eslint/template/no-any` (`$any()`) and lint:
-   `no-warning-comments` (`@ts-expect-error`, `@ts-ignore`,
-   `@ts-nocheck`). Implicit `any` fails the build, since the app compiles
-   in strict mode.
+   `no-warning-comments` (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`,
+   in any comment form). Implicit `any` fails the build, since the app
+   compiles in strict mode.
 10. **At most 200 lines per `.ts` file and per template** (stores and
     services included), blank lines and comments not counted: lint:
     `max-lines`. Specs and `src/app/api/` are exempt. A screen that grows
@@ -112,35 +118,43 @@ ignored: fix the code.
 11. **Style with theme tokens as Tailwind classes in templates**
     (`tailwind-v4-tokens` has the tokens).
     - A colour outside the theme, or any unknown class: lint:
-      `better-tailwindcss/no-unknown-classes`.
+      `better-tailwindcss/no-unknown-classes`; conflicting, duplicate or
+      deprecated classes: lint: `better-tailwindcss/no-conflicting-classes`,
+      lint: `better-tailwindcss/no-duplicate-classes`, lint:
+      `better-tailwindcss/no-deprecated-classes`.
     - An arbitrary value (`[...]`, `(...)`): lint:
       `better-tailwindcss/no-restricted-classes`, and in a string in code
       (`host`, a computed class): lint: `no-restricted-syntax`.
     - Inline styles (`style="…"`, `[style.x]`, `[ngStyle]`): lint:
       `@angular-eslint/template/no-inline-styles`; component `styles` and
-      `styleUrl`: lint: `no-restricted-syntax`.
+      `styleUrl`, a `style` host binding, `@HostBinding('style…')` and
+      writing `element.style`: lint: `no-restricted-syntax`.
     - Fonts, radii and shadows from the tokens: advice.
-12. **Reusable components in `src/app/ui/` are generic**: data comes in
-    through inputs, content through `<ng-content>` (named slots with
-    `select`): lint: `graph-rag-kit/ui-projection`. They know no screen,
-    store or API client (advice).
-13. **A spec beside every unit**: each component, service, store or other
-    file with behaviour has `<name>.spec.ts` next to it: lint:
-    `graph-rag-kit/spec-file`. Specs run on Vitest with `TestBed`; stand-ins
-    replace the API client.
-14. **Marble tests for RxJS streams**: the spec of a file that uses RxJS
-    operators or `rxMethod` tests them with `TestScheduler` from
-    `rxjs/testing`: lint: `graph-rag-kit/marble-tests`.
+12. **Reusable components in `src/app/ui/` take projected content**: every
+    template there has `<ng-content>` (named slots with `select`): lint:
+    `graph-rag-kit/ui-projection`. A component with nothing to project (a
+    spinner, an input) lives in the screen folder that uses it. They depend
+    only on their inputs and projected content (advice).
+13. **A spec beside every unit**: each file with a function or a class
+    (arrow functions included) has `<name>.spec.ts` next to it, and the
+    spec has a test with an assertion: lint: `graph-rag-kit/spec-file`.
+    Entry points, routes, the app config and `src/testing/` helpers need
+    none. Specs run on Vitest with `TestBed`; a stand-in replaces the API
+    client. Each spec drives its unit through its public surface: every
+    input and output, and the loading, empty and error states it shows
+    (advice).
+14. **Marble tests for RxJS**: the spec of a file that imports anything
+    from `rxjs` other than `firstValueFrom`, `lastValueFrom` or a type, or
+    imports `rxMethod` or `toObservable` (also through a local module that
+    re-exports it), creates a `TestScheduler` from `rxjs/testing` itself:
+    lint: `graph-rag-kit/marble-tests`.
 
     ```ts
-    const scheduler = new TestScheduler((actual, expected) =>
+    new TestScheduler((actual, expected) =>
       expect(actual).toEqual(expected),
-    );
-    scheduler.run(({ cold, expectObservable }) => {
-      expectObservable(cold('a-b|').pipe(map((n) => n * 2))).toBe('a-b|', {
-        a: 2,
-        b: 4,
-      });
+    ).run(({ cold, expectObservable }) => {
+      const doubled = cold('a-b|', { a: 1, b: 2 }).pipe(map((n) => n * 2));
+      expectObservable(doubled).toBe('a-b|', { a: 2, b: 4 });
     });
     ```
 
@@ -151,6 +165,8 @@ ignored: fix the code.
 
 ## State
 
+`redesignWeb.state` in `kit-install.json` is `ngrx-signalstore` or `none`:
+
 - `ngrx-signalstore`: each store is a `signalStore`; follow the
   `ngrx-signalstore` skill, and rule 2 for the DevTools.
 - `none`: Angular's signals and services only, and `@ngrx/signals` fails
@@ -158,8 +174,6 @@ ignored: fix the code.
   describes (creating services), with `@Service({ autoProvided: false })`
   so the screen's routed component provides it; its async methods call
   the API client.
-
-Everything else in this skill holds for both.
 
 ## The lint configuration
 
@@ -174,6 +188,7 @@ replaces the team's. A person puts the block back with
 ## Done when
 
 - `npx nx run-many -t build lint test -p redesign-web` passes.
-- `npx nx run redesign-web-e2e:e2e` passes.
+- `npx nx run redesign-web-e2e:e2e` passes (once per machine:
+  `npx playwright install chromium`).
 - `npx --no kit-tools ci` reports `ok    check-redesign-web`.
 - Every advice rule above holds in the files you changed.

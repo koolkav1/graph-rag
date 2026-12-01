@@ -79,7 +79,7 @@ only `src/app/api/` (and Angular's `app.config.ts`) reaching the network;
 plus each framework's own (Angular: standalone, signal inputs, control
 flow, OnPush, templates in `.html` files, signals first, the Redux
 DevTools in development builds only; React and Next.js: function
-components; Vue: `<script setup lang="ts">`, no styles). The kit's own
+components; Vue: `<script setup lang="ts">`, no `<style>` blocks or inline styles). The kit's own
 rules come from `@graph-rag-kit/nx/eslint-plugin`. The block sets
 `noInlineConfig`, so `eslint-disable` comments in the app are ignored,
 and its settings for the rules it sets replace the team's. Every
@@ -88,8 +88,8 @@ Versions are pinned. Build-time
 settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`) reach the app through a
 `redesign-env` target that runs before every build, serve and test. The
 shell has the navigation, a light/dark toggle that follows the system
-setting until it is used, the disclaimer banner, and a Playwright smoke
-test with the browser in light and in dark. `kit-tools ci` fails when the
+setting until it is used, the disclaimer banner, a spec beside each of its
+units, and a Playwright smoke test with the browser in light and in dark. `kit-tools ci` fails when the
 wiring differs from the installed kit; running the generator again, or the
 migration an upgrade runs, puts it back without touching the rest of the
 app. `--framework`, `--state` and the `REDESIGN_FRAMEWORK` and

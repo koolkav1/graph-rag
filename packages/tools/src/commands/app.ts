@@ -49,7 +49,7 @@ export const redesignEnvCommand: Command = {
 export const checkRedesignWebCommand: Command = {
   name: 'check-redesign-web',
   summary:
-    "Check the redesign app's wiring (Tailwind, theme import, the lint block as written and as ESLint applies it, pinned versions) against the installed kit",
+    "Check the redesign app's wiring (Tailwind, theme import, the lint block as written and as ESLint applies it, the Angular DevTools switch, pinned versions) against the installed kit",
   usage: '',
   async run(ctx) {
     return report(

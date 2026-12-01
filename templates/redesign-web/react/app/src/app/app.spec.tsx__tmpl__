@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { redesignEnv } from '../redesign-env';
 import App from './app';
+import { useMemoryStorage } from '../testing/memory-storage';
 
 const renderApp = () =>
   render(
@@ -9,20 +10,6 @@ const renderApp = () =>
       <App />
     </BrowserRouter>,
   );
-
-/** Node 25 and later have a localStorage of their own that hides the test DOM's: use one in memory. */
-function useMemoryStorage(): void {
-  const items = new Map<string, string>();
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key: string) => items.get(key) ?? null,
-      setItem: (key: string, value: string) => void items.set(key, value),
-      removeItem: (key: string) => void items.delete(key),
-      clear: () => items.clear(),
-    },
-  });
-}
 
 describe('App', () => {
   beforeEach(() => {
