@@ -1,4 +1,5 @@
-// The Stitch runner (D35): the design brief's prompts go to Google Stitch
+// The Stitch runner (D35): a design brief's prompts (the Phase 5.5 chat
+// panel, or the Phase 7 screens once a person approved them) go to Google Stitch
 // through the Apache-2.0 stitch-sdk. Generation takes minutes and an MCP
 // connection drops sooner, so a dropped call is not a failure: the runner
 // polls the project for the screen it asked for. Rate limits back off and
@@ -13,11 +14,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type DesignDevice,
+  designSubject,
   exists,
   listFiles,
   loadBrief,
   loadOptional,
   type Paths,
+  requireApprovedScreens,
   type StitchProject,
   UserError,
   validate,
@@ -148,7 +151,16 @@ export async function runStitch(
     o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = o.now ?? (() => new Date());
   const log = o.log ?? (() => undefined);
-  const brief = loadBrief(paths, o.subject);
+  const brief = loadBrief(paths, designSubject(o.subject));
+  // Phase 7: nothing is designed until a person approves the screens (D36).
+  if (o.subject === 'screens') {
+    const approved = requireApprovedScreens(paths);
+    const other = brief.screens.filter((s) => !approved.includes(s.key));
+    if (other.length)
+      throw new UserError(
+        `the screens brief has screens no person approved (${other.map((s) => s.key).join(', ')}); run kit-tools check-screens-brief`,
+      );
+  }
   const screens = brief.screens.filter(
     (s) => !o.only?.length || o.only.includes(s.key),
   );
@@ -187,7 +199,7 @@ export async function runStitch(
     writeJson(recordPath, record);
   };
   if (!record) {
-    const title = `${o.subject === 'chat' ? 'Chat panel' : o.subject} (graph-rag kit)`;
+    const title = `${o.subject === 'chat' ? 'Chat panel' : 'Redesign screens'} (graph-rag kit)`;
     record = {
       project_id: await api.createProject(title),
       title,

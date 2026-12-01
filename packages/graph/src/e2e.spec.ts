@@ -1,9 +1,10 @@
-// End to end, Phases 3 to 6, over the invented invoicing example: the
+// End to end, Phases 3 to 7, over the invented invoicing example: the
 // kit-tools pipeline up to the end of Phase 2, then the graph load, MCP tools
 // (internal and client), triage, the HTTP server with OIDC, the triage
 // evaluation against Jira history, the gap analysis and roadmap, the chat
 // design (Stitch stood in by recorded screens), the chat panel's draft pull
-// request and the user jobs. Recorded judgements stand in for the model
+// request, the user jobs, and the first screens of the redesign (ranked,
+// approved by a person, designed). Recorded judgements stand in for the model
 // and a hashing embedder for the embedding model (D38); the store is the
 // in-memory one. neo4j.spec.ts runs the store contract against a real Neo4j.
 
@@ -45,7 +46,7 @@ import { MemoryStore } from './memory-store.js';
 import { Neo4jStore } from './neo4j-store.js';
 import type { GraphStore } from './store.js';
 import { loadProjection } from './projection.js';
-import { approvedRoadmap, Paths } from '@graph-rag-kit/tools/lib';
+import { approvedRoadmap, Paths, screensState } from '@graph-rag-kit/tools/lib';
 import type { ChatModel } from './providers.js';
 import { createHttpServer, retrieverFor, type ServeDeps } from './server.js';
 import type { StitchApi } from './stitch.js';
@@ -1691,7 +1692,10 @@ describe('Phase 6: use cases and user jobs', () => {
     jobs.jobs[0].role = 'Finance.Admin';
     jobs.jobs[0].use_cases[1].quotes[0].quote = 'Issue a refund';
     jobs.jobs[0].use_cases[1].scenarios.push('invoicing.locking.c23d');
-    jobs.jobs.pop();
+    jobs.jobs = jobs.jobs.filter(
+      (j: { capabilities: string[] }) =>
+        !j.capabilities.includes('invoicing.locking'),
+    );
     writeCaps('redesign/jobs/jobs.json', jobs);
     const r = await runTools('check-jobs');
     expect(r.code).toBe(1);
@@ -1739,14 +1743,18 @@ describe('Phase 6: use cases and user jobs', () => {
     git('checkout', '-q', '--', 'roadmap/roadmap.json');
   });
 
-  it('passes ci, and then a person reviews the draft pull request and the jobs', async () => {
+  it('passes ci, and status moves on to Phase 7 while a person reviews the draft pull request', async () => {
     expect(await ok(runTools('ci'))).toContain('ci: all gates passed');
     const out = await ok(runTools('status'));
     expect(out).toContain(
-      'Phase 6 complete: chat panel draft pull request opened, use cases and user jobs proposed',
+      'Phase 6 complete: chat panel draft pull request opened, use cases and user jobs proposed; Phase 7',
+    );
+    expect(out).toContain('next (agent): Follow prompts/phase7-screens.md');
+    expect(out).toContain(
+      'also pending: Review the chat panel draft pull request https://github.com/example-org/invoicing-frontend/pull/12',
     );
     expect(out).toContain(
-      'next (person): Review the chat panel draft pull request https://github.com/example-org/invoicing-frontend/pull/12',
+      'also pending: Check redesign/jobs/jobs.json with two or three users or support staff before approving the screens',
     );
     expect(readdirSync(join(caps, 'redesign')).sort()).toEqual([
       'DESIGN.md',
@@ -1756,5 +1764,457 @@ describe('Phase 6: use cases and user jobs', () => {
       'jobs',
       'theme.css',
     ]);
+  });
+});
+
+describe('Phase 7: the first screens of the redesign', () => {
+  const RECORDED7 = join(EXAMPLE, 'recorded', 'redesign', 'screens');
+  const git = (...args: string[]) => exampleGit(caps, args);
+  const commit = (message: string) => {
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+  };
+  const writeCaps = (rel: string, data: unknown) =>
+    writeFileSync(join(caps, rel), JSON.stringify(data, null, 2) + '\n');
+  const recorded = (name: string) =>
+    JSON.parse(readFileSync(join(RECORDED7, name), 'utf8'));
+  const APPROVED = [
+    'close-the-month',
+    'correct-a-closed-month',
+    'resolve-a-billing-query',
+    'check-an-invoice',
+    'explain-a-rejected-credit-note',
+  ];
+
+  /** Stitch, stood in by the recorded screens. */
+  function fakeStitch() {
+    const calls: string[] = [];
+    const ids: string[] = [];
+    const keyOf = (prompt: string) =>
+      readJson('redesign/screens/brief.json').screens.find(
+        (s: { prompt: string }) => prompt.startsWith(s.prompt),
+      ).key as string;
+    const api: StitchApi & { calls: string[] } = {
+      calls,
+      createProject: async () => 'project-7',
+      createDesignSystem: async () => 'ds-7',
+      async generate(_p, prompt) {
+        const key = keyOf(prompt);
+        calls.push(key);
+        ids.push(key);
+        return {
+          screenId: key,
+          htmlUrl: `html:${key}`,
+          imageUrl: `png:${key}`,
+        };
+      },
+      screenIds: async () => [...ids],
+      screen: async (_p, id) => ({
+        screenId: id,
+        htmlUrl: `html:${id}`,
+        imageUrl: `png:${id}`,
+      }),
+      download: async (url) => {
+        const [kind, key] = url.split(':');
+        return readFileSync(
+          join(
+            RECORDED7,
+            'stitch',
+            key,
+            kind === 'html' ? 'source.html' : 'screenshot.png',
+          ),
+        );
+      },
+      close: async () => undefined,
+    };
+    return api;
+  }
+  async function runStitch(api: StitchApi, ...args: string[]) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await graph(
+      ['stitch', '--subject', 'screens', ...args, '--root', caps],
+      graphEnv,
+      { out: (l: string) => out.push(l), err: (l: string) => err.push(l) },
+      {
+        store,
+        embedder,
+        chat: null,
+        stitch: api,
+        sleep: async () => undefined,
+      },
+    );
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  }
+
+  it('starts from the jobs once Phase 6 is done; preflight waits for no person yet', async () => {
+    // What Phase 6 left is the main branch from here on.
+    git('checkout', '-q', '-B', 'main');
+    const r = await runTools('preflight', '--phase', 'redesign');
+    expect(r.code).toBe(0);
+    for (const line of [
+      'ok    theme: redesign/theme.css exists',
+      'ok    jobs: user jobs pass check-jobs',
+      'warn  screens: no approval counts yet (the jobs are not ranked yet)',
+    ])
+      expect(r.out).toContain(line);
+  });
+
+  it("gathers each job's ticket volume, clients and entry points by script", async () => {
+    git('checkout', '-q', '-b', 'rank');
+    expect(await ok(runTools('screen-inputs'))).toContain(
+      '6 jobs for the screen-ranker; 5 screens to propose',
+    );
+    const inputs = readJson('redesign/screens/inputs.json');
+    expect(
+      Object.fromEntries(
+        inputs.jobs.map(
+          (j: { key: string; measures: Record<string, number> }) => [
+            j.key,
+            Object.values(j.measures),
+          ],
+        ),
+      ),
+    ).toEqual({
+      'check-an-invoice': [1, 1, 1],
+      'close-the-month': [4, 2, 1],
+      'correct-a-closed-month': [5, 2, 2],
+      'explain-a-rejected-credit-note': [1, 1, 1],
+      'issue-a-credit-note': [1, 1, 1],
+      'resolve-a-billing-query': [2, 2, 2],
+    });
+    expect(
+      inputs.jobs[2].entry_points.map((e: { id: string }) => e.id),
+    ).toEqual(['EP-0002', 'EP-0004']);
+    // The recorded approval was made on exactly this evidence.
+    expect(inputs.evidence_hash).toBe(recorded('decision.json').evidence_hash);
+  });
+
+  it('checks the ranking: every job once, against the numbers only with a reason', async () => {
+    cpSync(
+      join(RECORDED7, 'ranking.json'),
+      join(caps, 'redesign', 'screens', 'ranking.json'),
+    );
+    expect(await ok(runTools('check-screens'))).toBe('check-screens: ok');
+    const ranking = recorded('ranking.json');
+    ranking.ranking[0].reason = 'Closing the month comes first for finance.';
+    ranking.ranking.pop();
+    ranking.ranking.push({ ...ranking.ranking[1] });
+    writeCaps('redesign/screens/ranking.json', ranking);
+    const r = await runTools('check-screens');
+    expect(r.code).toBe(1);
+    for (const p of [
+      '"close-the-month" (4 tickets, 2 clients, 1 entry points) is ranked above "correct-a-closed-month" (5 tickets, 2 clients, 2 entry points), which has as many or more of each; its reason must name correct-a-closed-month',
+      '"correct-a-closed-month" is ranked twice',
+      'job "explain-a-rejected-credit-note" is not ranked',
+    ])
+      expect(r.err).toContain(p);
+    cpSync(
+      join(RECORDED7, 'ranking.json'),
+      join(caps, 'redesign', 'screens', 'ranking.json'),
+    );
+    const report = await ok(runTools('screens-report'));
+    expect(report).toContain(
+      '| 1 | Close the month (`close-the-month`) | Finance.Admin | 4 | 2 | 1 | yes |',
+    );
+    expect(report).toContain(
+      '| 6 | Explain a rejected credit note (`explain-a-rejected-credit-note`) | Finance.Write | 1 | 1 | 1 |  |',
+    );
+    expect(report).toContain(
+      `"evidence_hash": "${readJson('redesign/screens/inputs.json').evidence_hash}"`,
+    );
+  });
+
+  it('designs nothing until a person approves the screens', async () => {
+    commit('Phase 7: screen ranking');
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
+    ).toContain('ci: all gates passed');
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 7: the first 5 screens wait for a person (no person has approved the screens yet)',
+    );
+    expect(status).toContain('next (person): Read the ranking');
+    const gated = await runTools('check-screens', '--approved');
+    expect(gated.code).toBe(1);
+    expect(gated.err).toContain('nothing is designed until a person approves');
+    // Even with a brief in place, Stitch is never called.
+    cpSync(
+      join(RECORDED7, 'brief.json'),
+      join(caps, 'redesign', 'screens', 'brief.json'),
+    );
+    const api = fakeStitch();
+    const r = await runStitch(api);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('no approval of the screens counts');
+    expect(api.calls).toEqual([]);
+    expect((await runTools('check-screens-brief')).code).toBe(1);
+    // Ranking never waits for a design tool, even with a brief and no
+    // designs and no Stitch credentials (review of build step 5d).
+    const pre = await runTools('preflight', '--phase', 'redesign');
+    expect(pre.code).toBe(0);
+    expect(pre.out).not.toContain('stitch');
+    rmSync(join(caps, 'redesign', 'screens', 'brief.json'));
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'rank');
+  });
+
+  it('takes the approval only from a pull request of its own, signed by its author', async () => {
+    git('checkout', '-q', '-b', 'approve');
+    // The person keeps four proposed screens and swaps the sixth job in.
+    cpSync(
+      join(RECORDED7, 'decision.json'),
+      join(caps, 'redesign', 'screens', 'decision.json'),
+    );
+    commit('Approve the screens');
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'pat-doe')),
+    ).toContain('ci: all gates passed');
+    const signedByOther = await runTools(
+      'check-pr',
+      '--base',
+      'main',
+      '--author',
+      'agent-bot',
+    );
+    expect(signedByOther.code).toBe(1);
+    expect(signedByOther.err).toContain(
+      'redesign/screens/decision.json is signed "pat-doe" but the pull request is by agent-bot',
+    );
+    // SCREEN_DECIDERS names who may approve; ROADMAP_DECIDERS when unset.
+    for (const env of [
+      { SCREEN_DECIDERS: 'lee-roe' },
+      { ROADMAP_DECIDERS: 'lee-roe' },
+    ]) {
+      const out: string[] = [];
+      const err: string[] = [];
+      const code = await tools(
+        ['check-pr', '--base', 'main', '--author', 'pat-doe', '--root', caps],
+        { ...graphEnv, ...env },
+        { out: (l) => out.push(l), err: (l) => err.push(l) },
+      );
+      expect(code).toBe(1);
+      expect(err.join('\n')).toContain(
+        'pat-doe is not one of the screen deciders',
+      );
+    }
+    // An approval on other evidence does not count.
+    const stale = recorded('decision.json');
+    stale.evidence_hash = `sha256:${'0'.repeat(64)}`;
+    writeCaps('redesign/screens/decision.json', stale);
+    commit('Approve on other evidence');
+    const wrongHash = await runTools('check-pr', '--base', 'main');
+    expect(wrongHash.code).toBe(1);
+    expect(wrongHash.err).toContain(
+      'copy evidence_hash from redesign/screens/inputs.json',
+    );
+    git('reset', '-q', '--hard', 'HEAD~1');
+    // An agent cannot approve its own ranking in the same pull request.
+    const ranking = readJson('redesign/screens/ranking.json');
+    ranking.model = 'recorded-screen-ranker-2';
+    writeCaps('redesign/screens/ranking.json', ranking);
+    commit('Rank again and approve');
+    const mixed = await runTools('check-pr', '--base', 'main');
+    expect(mixed.code).toBe(1);
+    expect(mixed.err).toContain(
+      'is set in a pull request that also changes redesign/screens/ranking.json',
+    );
+    git('reset', '-q', '--hard', 'HEAD~1');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'approve');
+    // Removing the approval is a person's change too.
+    git('checkout', '-q', '-b', 'unapprove');
+    rmSync(join(caps, 'redesign', 'screens', 'decision.json'));
+    commit('Remove the approval');
+    const removed = await runTools('check-pr', '--base', 'main');
+    expect(removed.code).toBe(1);
+    expect(removed.err).toContain('decision.json was deleted');
+    // Moving it away is removing it (review of build step 5d).
+    git('reset', '-q', '--hard', 'HEAD~1');
+    git('mv', 'redesign/screens/decision.json', 'redesign/notes.json');
+    commit('Move the approval');
+    const moved = await runTools('check-pr', '--base', 'main');
+    expect(moved.code).toBe(1);
+    expect(moved.err).toContain('decision.json was deleted');
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'unapprove');
+
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 7: screens approved (close-the-month, correct-a-closed-month, resolve-a-billing-query, check-an-invoice, explain-a-rejected-credit-note); designs',
+    );
+    expect(status).toContain('next (agent): Follow prompts/phase7-design.md');
+  });
+
+  it('designs only the approved screens: the brief checked, Stitch, then normalized onto the tokens', async () => {
+    git('checkout', '-q', '-b', 'design-screens');
+    expect(await ok(runTools('check-screens', '--approved'))).toBe(
+      `check-screens: ok; approved: ${APPROVED.join(', ')}`,
+    );
+    const brief = recorded('brief.json');
+    const good = JSON.stringify(brief);
+    brief.screens.push({
+      ...brief.screens[0],
+      key: 'issue-a-credit-note',
+    });
+    brief.screens[3].endpoints = ['EP-0004'];
+    brief.screens[4].examples[0].quote = 'Reject every credit note';
+    brief.screens[1].examples.push({ source: 'INV-13', quote: 'Missing' });
+    writeCaps('redesign/screens/brief.json', brief);
+    const r = await runTools('check-screens-brief');
+    expect(r.code).toBe(1);
+    for (const p of [
+      'screen "issue-a-credit-note": not one of the screens a person approved',
+      'screen "check-an-invoice": endpoint EP-0004 is not an entry point of the job\'s capabilities (EP-0001)',
+      'screen "explain-a-rejected-credit-note": "Reject every credit note" is not in scenario invoicing.credit-notes.394d',
+      'screen "correct-a-closed-month": INV-13 is neither a scenario nor a ticket of the job\'s capabilities',
+    ])
+      expect(r.err).toContain(p);
+    // Stitch refuses a brief with a screen no person approved.
+    const refused = await runStitch(fakeStitch());
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain(
+      'the screens brief has screens no person approved (issue-a-credit-note)',
+    );
+    writeCaps('redesign/screens/brief.json', JSON.parse(good));
+    expect(await ok(runTools('check-screens-brief'))).toBe(
+      'check-screens-brief: ok',
+    );
+
+    const api = fakeStitch();
+    expect(await ok(runStitch(api))).toContain(
+      'stitch: 5 generated, 0 already done or exported, 0 failed',
+    );
+    expect(api.calls).toEqual(APPROVED);
+    expect(readJson('redesign/screens/stitch.json').title).toBe(
+      'Redesign screens (graph-rag kit)',
+    );
+    const out = await ok(runTools('normalize-design'));
+    expect(out).toContain('normalize-design: 17 screens normalized');
+    expect(out).toContain(
+      'screens/close-the-month (stitch): 15 classes renamed',
+    );
+    const normalized = readFileSync(
+      join(
+        caps,
+        'redesign',
+        'screens',
+        'designs',
+        'check-an-invoice',
+        'normalized.html',
+      ),
+      'utf8',
+    );
+    expect(normalized).not.toContain('cdn.tailwindcss.com');
+    expect(normalized).toContain('../../../theme.css');
+    commit('Phase 7: screen designs');
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
+    ).toContain('ci: all gates passed');
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 7: the 5 approved screens are designed and normalized',
+    );
+    expect(status).toContain(
+      'The sample app (apps/redesign-web) arrives in a later kit release',
+    );
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'design-screens');
+  });
+
+  it('lets a person swap a screen after the designs exist; status sends the brief back to design (review of build step 5d)', async () => {
+    git('checkout', '-q', '-b', 'swap');
+    const d = recorded('decision.json');
+    d.screens[4] = 'issue-a-credit-note';
+    d.date = '2026-04-07';
+    writeCaps('redesign/screens/decision.json', d);
+    commit('Swap a screen');
+    // The person's own pull request passes, though the brief is now stale.
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'pat-doe')),
+    ).toContain('ci: all gates passed');
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 7: the screens brief or designs do not match the approved screens',
+    );
+    expect(status).toContain('next (agent): Follow prompts/phase7-design.md');
+    const stale = await runTools('check-screens-brief');
+    expect(stale.code).toBe(1);
+    expect(stale.err).toContain(
+      'approved screen "issue-a-credit-note" has no entry in the brief',
+    );
+    // Stitch will not draw from the old brief.
+    const api = fakeStitch();
+    expect((await runStitch(api)).err).toContain(
+      'the screens brief has screens no person approved (explain-a-rejected-credit-note)',
+    );
+    expect(api.calls).toEqual([]);
+    // A broken decision or hand-edited inputs never count, and never stop status.
+    writeCaps('redesign/screens/decision.json', { ...d, date: '7 April' });
+    expect(await ok(runTools('status'))).toContain(
+      'Phase 7: the first 5 screens wait for a person',
+    );
+    git('checkout', '-q', '--', '.');
+    const inputs = readJson('redesign/screens/inputs.json');
+    inputs.jobs[0].measures.tickets = 99;
+    writeCaps('redesign/screens/inputs.json', inputs);
+    expect(screensState(new Paths(caps)).approved).toBeNull();
+    git('checkout', '-q', '--', '.');
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'swap');
+  });
+
+  it('lets the approval lapse when the jobs change, without failing pull requests that do not touch the screens', async () => {
+    git('checkout', '-q', '-b', 'jobs-again');
+    const jobs = readJson('redesign/jobs/jobs.json');
+    jobs.jobs[1].goal =
+      'Stop invoices of a finished month from changing, every month.';
+    writeCaps('redesign/jobs/jobs.json', jobs);
+    commit('Phase 6: user jobs again');
+    // The jobs' own pull request passes, though the approval no longer counts.
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
+    ).toContain('ci: all gates passed');
+    const status = await ok(runTools('status'));
+    expect(status).toContain(
+      'Phase 7: the screen ranking is behind the user jobs',
+    );
+    expect(status).toContain('next (agent): Follow prompts/phase7-screens.md');
+    const api = fakeStitch();
+    const r = await runStitch(api, '--screens', 'check-an-invoice');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(
+      'the user jobs changed since the screens were ranked',
+    );
+    expect(api.calls).toEqual([]);
+    // A theme change regenerates the screens' normalized files, and still
+    // passes while the approval has lapsed (review of build step 5d).
+    const tokens = readJson('inputs/design/tokens.json');
+    tokens.color.status.info = {
+      $value: '#0369a1',
+      $extensions: { mode: { dark: '#38bdf8' } },
+    };
+    writeCaps('inputs/design/tokens.json', tokens);
+    await ok(runTools('design-theme'));
+    await ok(runTools('normalize-design'));
+    commit('Add an info colour');
+    expect(git('diff', '--name-only', 'HEAD~1').split('\n')).toContain(
+      'redesign/screens/designs/check-an-invoice/normalize.json',
+    );
+    expect(
+      await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
+    ).toContain('ci: all gates passed');
+    // A pull request that changes the brief then fails until a person approves again.
+    const brief = readJson('redesign/screens/brief.json');
+    brief.screens[0].title = 'Month end';
+    writeCaps('redesign/screens/brief.json', brief);
+    commit('Rename a screen');
+    const touched = await runTools('ci', '--base', 'main');
+    expect(touched.code).toBe(1);
+    expect(touched.err).toContain(
+      'check-screens-brief: no approval of the screens counts',
+    );
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'jobs-again');
   });
 });

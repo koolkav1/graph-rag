@@ -32,6 +32,10 @@ import roadmapProposals from '../schemas/roadmap-proposals.schema.json' with { t
 import pullRequests from '../schemas/pull-requests.schema.json' with { type: 'json' };
 import runConfig from '../schemas/run-config.schema.json' with { type: 'json' };
 import scenarios from '../schemas/scenarios.schema.json' with { type: 'json' };
+import screenDecision from '../schemas/screen-decision.schema.json' with { type: 'json' };
+import screenInputs from '../schemas/screen-inputs.schema.json' with { type: 'json' };
+import screenRanking from '../schemas/screen-ranking.schema.json' with { type: 'json' };
+import screensBrief from '../schemas/screens-brief.schema.json' with { type: 'json' };
 import stitchProject from '../schemas/stitch-project.schema.json' with { type: 'json' };
 import taxonomy from '../schemas/taxonomy.schema.json' with { type: 'json' };
 import ticketLinks from '../schemas/ticket-links.schema.json' with { type: 'json' };
@@ -73,6 +77,10 @@ export const SCHEMAS = {
   'roadmap-proposals': roadmapProposals,
   'run-config': runConfig,
   scenarios,
+  'screen-decision': screenDecision,
+  'screen-inputs': screenInputs,
+  'screen-ranking': screenRanking,
+  'screens-brief': screensBrief,
   'stitch-project': stitchProject,
   taxonomy,
   'ticket-links': ticketLinks,

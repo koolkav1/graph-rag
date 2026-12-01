@@ -60,10 +60,14 @@ import {
   checkBriefCommand,
   checkChatCommand,
   checkJobsCommand,
+  checkScreensBriefCommand,
+  checkScreensCommand,
   designThemeCommand,
   detectConventionsCommand,
   jobInputsCommand,
   normalizeDesignCommand,
+  screenInputsCommand,
+  screensReportCommand,
 } from './commands/redesign.js';
 import {
   batchReportCommand,
@@ -151,6 +155,10 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     ],
   },
   {
+    group: 'Phase 7 (the first screens of the redesign)',
+    commands: [screenInputsCommand, screensReportCommand],
+  },
+  {
     group: 'Checks',
     commands: [
       validateCommand,
@@ -165,6 +173,8 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkBriefCommand,
       checkChatCommand,
       checkJobsCommand,
+      checkScreensCommand,
+      checkScreensBriefCommand,
       checkPrCommand,
       ciCommand,
     ],

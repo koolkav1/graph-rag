@@ -15,7 +15,7 @@
     },
     "design": {
       "type": "boolean",
-      "description": "Install the Phase 5.5 and 6 design skills. Default: false, or what the last install chose."
+      "description": "Install the Phases 5.5 to 7 design skills. Default: false, or what the last install chose."
     },
     "packageManager": {
       "type": "string",

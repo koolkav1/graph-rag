@@ -35,7 +35,7 @@ options through `nx add`. To choose, run it again before committing, as
 | ------------------ | ----------------------------- | -------------------------------------------------------------------------- |
 | `--harnesses`      | `agents,claude,cursor,github` | Agent harnesses that get the skills and role wrappers                      |
 | `--frameworks`     | none                          | Framework skill sets: `angular`, `react`, `next`, `vue`, `svelte`, `astro` |
-| `--design`         | `false`                       | The Phase 5.5 and 6 design skills                                          |
+| `--design`         | `false`                       | The Phases 5.5 to 7 design skills                                          |
 | `--packageManager` | the workspace's               | What the CI workflows install with                                         |
 | `--force`          | `false`                       | Replace skills or role files of the same name the kit did not write        |
 

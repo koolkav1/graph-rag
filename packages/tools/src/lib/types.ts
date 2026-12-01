@@ -983,3 +983,71 @@ export interface Jobs {
   set_aside: { capability: string; why: string }[];
   model: string;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 7
+// ---------------------------------------------------------------------------
+
+/** What the screen-ranker reads (D36): every user job with its ranking facts. */
+export interface ScreenInputs {
+  snapshot: string;
+  /** How many screens Phase 7 designs: 5, or every job when there are fewer. */
+  count: number;
+  jobs: {
+    key: string;
+    title: string;
+    role: string;
+    goal: string;
+    capabilities: string[];
+    use_cases: { key: string; title: string }[];
+    /** Jira tickets on the job's capabilities. */
+    tickets: string[];
+    /** Clients who asked for or reported on the job's capabilities. */
+    clients: string[];
+    /** The endpoints the job's capabilities cover, with the screens that call them. */
+    entry_points: {
+      id: string;
+      call: string;
+      entry_class: string;
+      screens: string[];
+    }[];
+    measures: { tickets: number; clients: number; entry_points: number };
+  }[];
+  /** What a person's decision is bound to: the hash of everything above. */
+  evidence_hash: string;
+}
+
+/** The screen-ranker's ranking of every job, best first; the first `count` are proposed. */
+export interface ScreenRanking {
+  snapshot: string;
+  ranking: { job: string; reason: string }[];
+  model: string;
+}
+
+/** A person's choice of the first screens (one per job), in navigation order. */
+export interface ScreenDecision {
+  screens: string[];
+  by: string;
+  date: string;
+  note: string | null;
+  evidence_hash: string;
+}
+
+export interface ScreensBriefScreen {
+  /** The job's key: one screen per approved job. */
+  key: string;
+  title: string;
+  device: DesignDevice;
+  prompt: string;
+  /** Endpoints of the job's capabilities the screen calls. */
+  endpoints: string[];
+  examples: Quote[];
+}
+
+/** The design brief for the first screens of the redesign (Phase 7). */
+export interface ScreensBrief {
+  subject: 'screens';
+  snapshot: string;
+  screens: ScreensBriefScreen[];
+  model: string;
+}

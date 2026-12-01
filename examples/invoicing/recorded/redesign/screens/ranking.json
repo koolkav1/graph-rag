@@ -1,0 +1,30 @@
+{
+  "snapshot": "1.1",
+  "ranking": [
+    {
+      "job": "close-the-month",
+      "reason": "Four tickets from two clients. Ranked above correct-a-closed-month on purpose: correcting a closed month starts from a closed month, so this screen comes first."
+    },
+    {
+      "job": "correct-a-closed-month",
+      "reason": "The most tickets (five) from two clients, over both the lock and the credit note entry points."
+    },
+    {
+      "job": "resolve-a-billing-query",
+      "reason": "Two tickets from two clients, and it covers two entry points: the lookup and the credit note."
+    },
+    {
+      "job": "check-an-invoice",
+      "reason": "One ticket from one client, but no role is needed, so every user reaches this screen."
+    },
+    {
+      "job": "issue-a-credit-note",
+      "reason": "One ticket from one client on the credit note entry point; the everyday half of a billing query."
+    },
+    {
+      "job": "explain-a-rejected-credit-note",
+      "reason": "One ticket from one client on the same entry point as issuing a credit note; ranked last as the narrower job."
+    }
+  ],
+  "model": "recorded-screen-ranker"
+}

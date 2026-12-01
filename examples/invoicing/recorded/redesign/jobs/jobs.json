@@ -65,6 +65,179 @@
       "quotes": [
         { "source": "INV-16", "quote": "Lock invoices only after month end" }
       ]
+    },
+  {
+      "key": "correct-a-closed-month",
+      "title": "Correct a closed month",
+      "role": "Finance.Admin",
+      "goal": "Put right an invoice in a month that is already locked.",
+      "capabilities": [
+        "invoicing.locking",
+        "invoicing.credit-notes"
+      ],
+      "use_cases": [
+        {
+          "key": "confirm-the-lock",
+          "title": "Confirm the invoice is locked",
+          "scenarios": [
+            "invoicing.locking.c23d"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.locking.c23d",
+              "quote": "Lock an invoice"
+            }
+          ]
+        },
+        {
+          "key": "credit-the-locked-invoice",
+          "title": "Credit the locked invoice instead of editing it",
+          "scenarios": [
+            "invoicing.credit-notes.b7cc"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.credit-notes.b7cc",
+              "quote": "Issue a credit note against a paid invoice"
+            }
+          ]
+        }
+      ],
+      "quotes": [
+        {
+          "source": "INV-12",
+          "quote": "I expected locking to be possible only after month end"
+        }
+      ]
+    },
+    {
+      "key": "check-an-invoice",
+      "title": "Check an invoice for a customer",
+      "role": "any",
+      "goal": "Tell a customer what an invoice says, or that it does not exist.",
+      "capabilities": [
+        "invoicing.invoices"
+      ],
+      "use_cases": [
+        {
+          "key": "find-the-invoice",
+          "title": "Find the invoice by its id",
+          "scenarios": [
+            "invoicing.invoices.2d9d"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.invoices.2d9d",
+              "quote": "Look up an existing invoice"
+            }
+          ]
+        },
+        {
+          "key": "explain-a-missing-invoice",
+          "title": "Explain that no such invoice exists",
+          "scenarios": [
+            "invoicing.invoices.faed"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.invoices.faed",
+              "quote": "Look up a missing invoice"
+            }
+          ]
+        }
+      ],
+      "quotes": [
+        {
+          "source": "INV-13",
+          "quote": "Missing-invoice message changed"
+        }
+      ]
+    },
+    {
+      "key": "issue-a-credit-note",
+      "title": "Issue a credit note",
+      "role": "Finance.Write",
+      "goal": "Credit what was charged in error on a paid invoice.",
+      "capabilities": [
+        "invoicing.credit-notes"
+      ],
+      "use_cases": [
+        {
+          "key": "credit-a-paid-invoice",
+          "title": "Credit part or all of a paid invoice",
+          "scenarios": [
+            "invoicing.credit-notes.b7cc"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.credit-notes.b7cc",
+              "quote": "Issue a credit note against a paid invoice"
+            }
+          ]
+        },
+        {
+          "key": "stay-within-the-total",
+          "title": "Keep the credit within the invoice total",
+          "scenarios": [
+            "invoicing.credit-notes.1cde"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.credit-notes.1cde",
+              "quote": "Reject a credit note larger than the invoice total"
+            }
+          ]
+        }
+      ],
+      "quotes": [
+        {
+          "source": "INV-14",
+          "quote": "Credit note above the invoice total was accepted"
+        }
+      ]
+    },
+    {
+      "key": "explain-a-rejected-credit-note",
+      "title": "Explain a rejected credit note",
+      "role": "Finance.Write",
+      "goal": "Tell a colleague or customer why a credit note did not go through.",
+      "capabilities": [
+        "invoicing.credit-notes"
+      ],
+      "use_cases": [
+        {
+          "key": "unpaid-invoice",
+          "title": "The invoice is not paid yet",
+          "scenarios": [
+            "invoicing.credit-notes.394d"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.credit-notes.394d",
+              "quote": "Reject a credit note for an unpaid invoice"
+            }
+          ]
+        },
+        {
+          "key": "above-the-total",
+          "title": "The credit is larger than the invoice",
+          "scenarios": [
+            "invoicing.credit-notes.1cde"
+          ],
+          "quotes": [
+            {
+              "source": "invoicing.credit-notes.1cde",
+              "quote": "Reject a credit note larger than the invoice total"
+            }
+          ]
+        }
+      ],
+      "quotes": [
+        {
+          "source": "INV-14",
+          "quote": "A credit note larger than the invoice total went through"
+        }
+      ]
     }
   ],
   "set_aside": [],

@@ -1,0 +1,100 @@
+{
+  "subject": "screens",
+  "snapshot": "1.1",
+  "screens": [
+    {
+      "key": "close-the-month",
+      "title": "Close the month",
+      "device": "DESKTOP",
+      "prompt": "The finance web app for the invented invoicing product: a top bar with the product name and a light and dark toggle, a left navigation with five items (Close the month, Correct a closed month, Billing queries, Check an invoice, Rejected credit notes), and the main area. This screen closes a month: a month picker, the invoices of that month in a table with their status, and a Lock button for each open invoice. A locked invoice shows a Locked badge.",
+      "endpoints": [
+        "EP-0004"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.locking.c23d",
+          "quote": "Lock an invoice"
+        },
+        {
+          "source": "INV-11",
+          "quote": "Its status stayed Open, but it should be Locked"
+        }
+      ]
+    },
+    {
+      "key": "correct-a-closed-month",
+      "title": "Correct a closed month",
+      "device": "DESKTOP",
+      "prompt": "The finance web app for the invented invoicing product: a top bar with the product name and a light and dark toggle, a left navigation with five items (Close the month, Correct a closed month, Billing queries, Check an invoice, Rejected credit notes), and the main area. This screen corrects an invoice in a locked month without editing it: the invoice with its Locked badge, and a form to issue a credit note against it, with the amount and a reason.",
+      "endpoints": [
+        "EP-0004",
+        "EP-0002"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.credit-notes.b7cc",
+          "quote": "Issue a credit note against a paid invoice"
+        },
+        {
+          "source": "INV-12",
+          "quote": "I expected locking to be possible only after month end"
+        }
+      ]
+    },
+    {
+      "key": "resolve-a-billing-query",
+      "title": "Billing queries",
+      "device": "DESKTOP",
+      "prompt": "The finance web app for the invented invoicing product: a top bar with the product name and a light and dark toggle, a left navigation with five items (Close the month, Correct a closed month, Billing queries, Check an invoice, Rejected credit notes), and the main area. This screen resolves a customer's billing query: a search box for an invoice id, the invoice found with its lines and total, and a button to credit part or all of it.",
+      "endpoints": [
+        "EP-0001",
+        "EP-0002"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.invoices.2d9d",
+          "quote": "Look up an existing invoice"
+        },
+        {
+          "source": "INV-14",
+          "quote": "Credit note above the invoice total was accepted"
+        }
+      ]
+    },
+    {
+      "key": "check-an-invoice",
+      "title": "Check an invoice",
+      "device": "DESKTOP",
+      "prompt": "The finance web app for the invented invoicing product: a top bar with the product name and a light and dark toggle, a left navigation with five items (Close the month, Correct a closed month, Billing queries, Check an invoice, Rejected credit notes), and the main area. This screen checks one invoice for a customer on the phone: a search box for an invoice id, the invoice's status, date and total, or a clear message when no invoice has that id.",
+      "endpoints": [
+        "EP-0001"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.invoices.faed",
+          "quote": "Look up a missing invoice"
+        }
+      ]
+    },
+    {
+      "key": "explain-a-rejected-credit-note",
+      "title": "Rejected credit notes",
+      "device": "DESKTOP",
+      "prompt": "The finance web app for the invented invoicing product: a top bar with the product name and a light and dark toggle, a left navigation with five items (Close the month, Correct a closed month, Billing queries, Check an invoice, Rejected credit notes), and the main area. This screen explains why a credit note did not go through: the invoice, the credit note asked for, and the reason in plain words, such as the invoice not being paid yet or the credit being larger than the total.",
+      "endpoints": [
+        "EP-0002"
+      ],
+      "examples": [
+        {
+          "source": "invoicing.credit-notes.394d",
+          "quote": "Reject a credit note for an unpaid invoice"
+        },
+        {
+          "source": "invoicing.credit-notes.1cde",
+          "quote": "Reject a credit note larger than the invoice total"
+        }
+      ]
+    }
+  ],
+  "model": "recorded-design-brief"
+}
