@@ -2354,9 +2354,9 @@ describe('Phase 7: the sample app', () => {
     ]);
     status = await ok(runTools('status'));
     expect(status).toContain(
-      "Phase 7: apps/redesign-web (framework not recorded) is installed and the screens' endpoints have their shapes",
+      "Phase 7: apps/redesign-web (framework not recorded) is installed and the screens' endpoints have their shapes; the API client is not generated yet",
     );
-    expect(status).toContain('arrives in a later kit release');
+    expect(status).toContain('next (agent): Run npx --no kit-tools api-client');
     commit('Phase 7: type shapes');
     expect(
       await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
@@ -2430,5 +2430,53 @@ describe('Phase 7: the sample app', () => {
     git('checkout', '-q', '--', '.');
     git('checkout', '-q', 'main');
     git('merge', '-q', '--ff-only', 'types');
+  });
+
+  it('then asks for the API client, which api-client writes from the shapes and ci holds (5g)', async () => {
+    git('checkout', '-q', '-b', 'api-client');
+    // The framework the person's install recorded.
+    writeFileSync(
+      join(caps, 'kit-install.json'),
+      `${JSON.stringify({ redesignWeb: { framework: 'vue', state: 'pinia' } })}\n`,
+    );
+    const written = await ok(runTools('api-client'));
+    expect(written).toContain(
+      'api-client: apps/redesign-web/src/app/api (vue): 3 methods, 4 types from snapshot 1.1',
+    );
+    const client = readFileSync(
+      join(caps, 'apps/redesign-web/src/app/api/client.ts'),
+      'utf8',
+    );
+    for (const method of ['getInvoice(', 'issueCreditNote(', 'lockInvoice('])
+      expect(client).toContain(method);
+    let status = await ok(runTools('status'));
+    expect(status).toContain(
+      "Phase 7: apps/redesign-web (vue) is installed and the screens' endpoints have their shapes, and the API client is generated",
+    );
+    expect(await ok(runTools('check-api-client'))).toContain(
+      'check-api-client: ok',
+    );
+    // Edited by hand, it is stale: status asks for the run again.
+    const mock = join(caps, 'apps/redesign-web/src/app/api/mock.ts');
+    writeFileSync(
+      mock,
+      readFileSync(mock, 'utf8').replace('total: 100', 'total: 7'),
+    );
+    status = await ok(runTools('status'));
+    expect(status).toContain(
+      'the API client in apps/redesign-web/src/app/api is not what api-client writes now',
+    );
+    const check = await runTools('check-api-client');
+    expect(check.code).toBe(1);
+    expect(check.err).toContain(
+      'apps/redesign-web/src/app/api/mock.ts differs from what api-client writes',
+    );
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'api-client');
+    rmSync(join(caps, 'kit-install.json'), { force: true });
+    rmSync(join(caps, 'apps/redesign-web/src'), {
+      recursive: true,
+      force: true,
+    });
   });
 });

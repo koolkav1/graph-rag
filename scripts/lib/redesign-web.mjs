@@ -119,6 +119,12 @@ export const ENV_SETTINGS = {
     key: 'showDisclaimerBanner',
     default: true,
   },
+  // D36: empty, the API client is the mock; else the backend's base URL
+  // (http or https, or a path on the app's own origin).
+  REDESIGN_API_URL: {
+    key: 'apiUrl',
+    default: '',
+  },
 };
 
 /**
@@ -1565,12 +1571,18 @@ export function envModule(env) {
   for (const [name, s] of Object.entries(ENV_SETTINGS)) {
     const raw = env[name]?.trim();
     let value = s.default;
-    if (raw) {
+    if (raw && typeof s.default === 'boolean') {
       if (raw !== 'true' && raw !== 'false')
         throw new Error(
           `${name} must be true or false, not ${JSON.stringify(raw)}`,
         );
       value = raw === 'true';
+    } else if (raw) {
+      if (!/^(https?:\/\/[^\s"'`\\]+|\/[^\s"'`\\]*)$/.test(raw))
+        throw new Error(
+          `${name} must be an http or https URL, or a path starting with /, not ${JSON.stringify(raw)}`,
+        );
+      value = raw;
     }
     lines.push(`  ${s.key}: ${JSON.stringify(value)},`);
   }

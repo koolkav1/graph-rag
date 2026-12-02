@@ -888,5 +888,22 @@ describe('the redesign app', () => {
     expect(bad.out).toContain(
       'REDESIGN_SHOW_DISCLAIMER_BANNER must be true or false',
     );
+    // D36: the API client's backend; empty means the mock.
+    expect(read(module)).toContain('apiUrl: "",');
+    await run({ REDESIGN_API_URL: 'https://invoices.example.test/api' });
+    expect(read(module)).toContain(
+      'apiUrl: "https://invoices.example.test/api",',
+    );
+    await run({ REDESIGN_API_URL: '/api' });
+    expect(read(module)).toContain('apiUrl: "/api",');
+    const notUrl = await run({ REDESIGN_API_URL: 'invoices.example.test' });
+    expect(notUrl.code).not.toBe(0);
+    expect(notUrl.out).toContain(
+      'REDESIGN_API_URL must be an http or https URL, or a path starting with /',
+    );
+    const quoted = await run({
+      REDESIGN_API_URL: "https://x.test/'+alert(1)+'",
+    });
+    expect(quoted.code).not.toBe(0);
   });
 });

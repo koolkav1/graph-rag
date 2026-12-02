@@ -70,7 +70,12 @@ import {
   screenInputsCommand,
   screensReportCommand,
 } from './commands/redesign.js';
-import { checkRedesignWebCommand, redesignEnvCommand } from './commands/app.js';
+import {
+  apiClientCommand,
+  checkApiClientCommand,
+  checkRedesignWebCommand,
+  redesignEnvCommand,
+} from './commands/app.js';
 import {
   batchReportCommand,
   checkRenderCommand,
@@ -159,7 +164,12 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
   },
   {
     group: 'Phase 7 (the first screens of the redesign, the sample app)',
-    commands: [screenInputsCommand, screensReportCommand, redesignEnvCommand],
+    commands: [
+      screenInputsCommand,
+      screensReportCommand,
+      redesignEnvCommand,
+      apiClientCommand,
+    ],
   },
   {
     group: 'Checks',
@@ -175,6 +185,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkRoadmapCommand,
       checkBriefCommand,
       checkRedesignWebCommand,
+      checkApiClientCommand,
       checkChatCommand,
       checkJobsCommand,
       checkScreensCommand,

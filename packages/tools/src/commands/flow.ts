@@ -1,10 +1,13 @@
 // status: where the pipeline is and which prompt runs next.
 // ci: every gate a pull request must pass, in one command.
 
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { API_DIR, apiClientDrift } from '../lib/api-client.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
+import type { Paths } from '../lib/paths.js';
 import { graphState } from '../lib/graph-inputs.js';
 import { exists, listFiles, UserError } from '../lib/io.js';
 import {
@@ -520,12 +523,37 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
       who: 'agent',
       pending: [...pending, ...unresolved],
     };
+  const shaped = `Phase 7: ${app} is installed and the screens' endpoints have their shapes`;
+  // D36: the API client is generated from those shapes, and must be what
+  // api-client writes now.
+  const client = existsSync(join(p.root, API_DIR))
+    ? apiClientState(p)
+    : 'missing';
+  if (client !== 'current')
+    return {
+      stage:
+        client === 'missing'
+          ? `${shaped}; the API client is not generated yet`
+          : `${shaped}; the API client in ${API_DIR} is not what api-client writes now`,
+      next: `Run npx --no kit-tools api-client, check the app with npx nx run-many -t lint test build -p redesign-web, and commit ${API_DIR}/ in a pull request titled "Phase 7: API client"`,
+      who: 'agent',
+      pending: [...pending, ...unresolved],
+    };
   return {
-    stage: `Phase 7: ${app} is installed and the screens' endpoints have their shapes`,
-    next: 'Nothing more for now: converting the approved screens into the app (the mock API and the acceptance tests) arrives in a later kit release',
+    stage: `${shaped}, and the API client is generated`,
+    next: 'Nothing more for now: converting the approved screens into the app (with the acceptance tests) arrives in a later kit release',
     who: 'person',
     pending: [...pending, ...unresolved],
   };
+}
+
+/** Whether the API client is what api-client writes now. */
+function apiClientState(p: Paths): 'current' | 'stale' {
+  try {
+    return apiClientDrift(p).length ? 'stale' : 'current';
+  } catch {
+    return 'stale';
+  }
 }
 
 export const statusCommand: Command = {
@@ -686,6 +714,14 @@ export const ciCommand: Command = {
         drift = [(err as Error).message];
       }
       step('check-redesign-web', drift);
+      // D36: the API client is generated; nobody edits it by hand.
+      let client: string[];
+      try {
+        client = apiClientDrift(ctx.paths);
+      } catch (err) {
+        client = [(err as Error).message];
+      }
+      step('check-api-client', client);
     }
     if (base)
       step('check-pr', () => checkPr(ctx.paths.root, base, deciderRules(ctx)));

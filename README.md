@@ -248,10 +248,12 @@ follows the system setting,
 the disclaimer banner and a Playwright smoke test in both themes, and
 `kit-tools ci` holds that wiring to the installed kit. The extractors add
 the request and response shapes of every endpoint to the inventory
-(`kit-tools extract-types`), which the app's mock API needs for the
-screens' endpoints. Converting the screens
-into the app, with the mock API and the acceptance tests, comes in the
-next kit release.
+(`kit-tools extract-types`), and `kit-tools api-client` generates the
+app's API client from them: one typed method per endpoint the screens
+call, a mock API inside the app that answers with samples of those types,
+and a REST transport that `REDESIGN_API_URL` switches on; ci holds the
+client to what the command writes. Converting the screens into the app,
+with the acceptance tests, comes in the next kit release.
 
 ## Harness support
 
@@ -298,8 +300,7 @@ says so, and the generated app shows a banner saying so.
 ## Roadmap
 
 - Phase prompts and tools, in phase order (next: the rest of Phase 7, the
-  screens converted into the sample app, its mock API and acceptance
-  tests)
+  screens converted into the sample app and its acceptance tests)
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.

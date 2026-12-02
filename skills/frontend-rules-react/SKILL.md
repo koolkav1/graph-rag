@@ -71,8 +71,9 @@ transport (mock, REST or gRPC).
    - Inside `src/app/api/`: no JSX, no re-export of a transport or of
      `generated/`: lint: `no-restricted-syntax`.
    - When `src/app/api/` is missing, or lacks an endpoint a screen needs,
-     stop and report it. The client is generated from the inventory's
-     types, never written by hand.
+     stop and report it. `npx --no kit-tools api-client` generates it
+     from the inventory's types (see \"The API client\"); nobody writes it
+     by hand.
 2. **State follows `redesignWeb.state`** (see "State"). Other state
    libraries (Redux, Zustand, MobX, Jotai, SWR and the like): lint:
    `no-restricted-imports`.
@@ -138,6 +139,34 @@ transport (mock, REST or gRPC).
 12. **Loading, empty and error states** for every query a screen makes
     (advice).
 
+## The API client
+
+`npx --no kit-tools api-client` writes `src/app/api/` from the endpoints
+`redesign/screens/brief.json` names and their request and response shapes
+in the inventory; `npx --no kit-tools ci` (`check-api-client`) fails when
+a file there is edited or added. Its `index.ts` exports:
+
+- `api`, the app's client. Hooks call it.
+- `ApiClient`: one method per endpoint, named after its action
+  (`getInvoice`), taking one object of its parameters and, for a request
+  body, `body`; it returns a Promise of the response type. Each method's
+  comment names its verb, route and endpoint id.
+- The request and response types (`Invoice`, `InvoiceStatus`).
+- `ApiError`, which a refused call rejects with: `status`, `endpoint` and
+  the answer's `body`.
+- `createMockApi(overrides)`: the mock, with stand-ins for the methods
+  given. Each method of the mock answers with the same sample every time.
+
+The app gets the mock until a person sets `REDESIGN_API_URL` (in `.env`)
+to a backend's URL.
+
+In a spec, replace one method with `vi.spyOn(api,
+'getInvoice').mockResolvedValue(invoice)`, and call `vi.restoreAllMocks()`
+after each test; `createMockApi()` gives sample values to start from.
+
+A method that is not there means the brief or the inventory lacks its
+endpoint: stop and report it (rule 1).
+
 ## State
 
 `redesignWeb.state` in `kit-install.json` is `tanstack-query` or `none`:
@@ -165,5 +194,6 @@ replaces the team's. A person puts the block back with
 - `npx nx run-many -t build lint test -p redesign-web` passes.
 - `npx nx run redesign-web-e2e:e2e` passes (once per machine:
   `npx playwright install chromium`).
-- `npx --no kit-tools ci` reports `ok    check-redesign-web`.
+- `npx --no kit-tools ci` reports `ok    check-redesign-web` and
+  `ok    check-api-client`.
 - Every advice rule above holds in the files you changed.

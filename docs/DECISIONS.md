@@ -504,7 +504,7 @@ generators write and at what they resolved to on 2026-12-01: ESLint
 `eslint-plugin-vue` 10.8.0 and 10.13.0, `eslint-plugin-react-hooks` 7.1.1.
 What lint cannot see stays advice and code review:
 
-- a transport the API client hands out through a variable, and the client's own hand-written code (5g generates it);
+- a transport the API client hands out through a variable (the client itself is generated, and ci compares it with what `api-client` writes, D36);
 - a network global reached through another variable, `Reflect`, `eval`, or the DOM (an image `src`, a script tag);
 - a generated stub outside the app without its generator's suffix;
 - a package outside the lists (packages are a person's change, and agents add none);
@@ -568,7 +568,24 @@ screens have routes and navigation, a light/dark toggle defaulting to the
 system setting, and build, lint, unit tests and a Playwright smoke test pass in
 both themes. Data comes from a mock API generated from the inventory's request
 and response types, behind an API client that one environment flag can point
-at the real backend later. The client lives in
+at the real backend later. `kit-tools api-client` writes the whole client
+(build step 5g): one method per endpoint the screens brief names, named
+after its action, taking one object of its parameters (and `body`) and
+returning a Promise of its response type; `types.ts` from the shapes;
+`createMockApi()`, which answers each method with a sample of its response
+type, the same on every run, and takes stand-ins for single methods; a
+REST transport over `fetch` with JSON; `ApiError` for a refused call; and
+a spec beside each file with code. `REDESIGN_API_URL` (a build-time
+setting, D37) is the flag: empty, the app gets the mock; set, the REST
+transport at that URL. React, Next.js and Vue import `api`; Angular
+injects `API_CLIENT`, an `InjectionToken`. The client serves no endpoint
+whose shapes are missing or unresolved, and says which it left out. A
+method of a verb REST cannot send (`GRPC`) is served by the mock only:
+its REST method rejects with status 501 until a gRPC transport is
+generated. The folder is the command's: `check-api-client` in ci fails
+when a file differs from what the command writes now, or when another
+file is there (`generated/` aside), and `status` asks for a run when the
+brief or the shapes change. The client lives in
 `apps/redesign-web/src/app/api/` (screens and stores import its
 `index.ts`; code generated for a transport goes in `generated/`, and its
 own files avoid the generated stub suffixes of D31). Screens, stores,
@@ -1863,3 +1880,46 @@ a model use recorded outputs, so the gates are tested without model calls.
     its `dependsOn` would drop the per-file targets Nx infers for it), and
     a parser, processor or rule code swapped in a team entry is beyond the
     comparison; both are listed in D31.
+- 2026-12-02, Phase 7's API client (build step 5g, first pull request):
+  - **Build step 5g in three pull requests**: (1) the API client and its
+    mock; (2) the conversion role, its check and the Playwright acceptance
+    tests; (3) the `/preview/chat/<state>` route and the recorded
+    converted app.
+  - **The client is generated whole** (D36). `kit-tools api-client` writes
+    `apps/redesign-web/src/app/api/` from the screens brief's endpoints and
+    the shapes of the brief's snapshot, for the framework `kit-install.json`
+    records; `check-api-client` runs in ci wherever `check-redesign-web`
+    does. The D31 gap "the client's own hand-written code" is closed: no
+    file in the folder is hand-written, so no transport hides in it. A run
+    removes the files an earlier run wrote and leaves any other file for a
+    person, which ci names.
+  - **A mock in the app's process**, not a server: it is the seam D36
+    planned for REST and gRPC alike, needs no port in tests or the smoke
+    test, and its samples are typed literals, so the app's own typecheck
+    proves they fit the inventory's types.
+  - **Samples** are made from each shape, never invented: `<name>-<n>`
+    strings (a date, an email, a uuid or a URL for those formats), numbers
+    `n * 100`, the first enum value, two items per array. A type that needs
+    itself through required members has no finite sample, and the command
+    refuses the endpoint that names it.
+  - **Partial clients.** D36 said the generator refuses an endpoint
+    without shapes; it now leaves that endpoint out and lists it, and
+    refuses only when the brief names no endpoint it can serve. A screen
+    that needs a left-out endpoint stops and reports it, as the rules
+    skills already say.
+  - **`REDESIGN_API_URL`** joins the build-time settings: an http or https
+    URL, or a path on the app's own origin (a proxy). Any other value fails
+    `redesign-env`. Next.js reads it on the server, where only an absolute
+    URL works.
+  - **REST only, for now.** A `GRPC` method rejects with 501 over REST;
+    the browser gRPC transport waits for the `.proto` contract (6a). Auth
+    headers, cookies across origins and retries are not in the transport
+    yet: the real backend is reached in a later step, and its auth is
+    decided there.
+  - **Names.** Methods take their action's name (`getInvoice`); two the
+    same get their controller's name, then the endpoint id. Names that
+    would make lint fail in screens (`fetch` and the other network names),
+    make the client a thenable (`then`) or shadow `Object`'s members get
+    `call` before them. Types keep their inventory name as TypeScript can
+    write it (`PagedResult<Invoice>` is `PagedResultOfInvoice`); the same
+    name from two repos with different shapes is refused.

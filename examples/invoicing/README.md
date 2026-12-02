@@ -79,4 +79,6 @@ extractor adds them once `tools/extract-invoicing-backend/writes-types`
 exists in the capabilities repo (or with `--types`). The end-to-end test
 installs the app, shows that the old extractor's run is refused, adds the
 shapes with `extract-types`, and shows that ci re-reads each declaration
-and that no other fact of the frozen 1.1 inventory may change.
+and that no other fact of the frozen 1.1 inventory may change. Then
+`api-client` writes the app's API client for the brief's three endpoints
+(EP-0001, EP-0002 and EP-0004), and ci fails a hand edit to it.

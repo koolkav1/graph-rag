@@ -85,7 +85,7 @@ rules come from `@graph-rag-kit/nx/eslint-plugin`. The block sets
 and its settings for the rules it sets replace the team's. Every
 framework's unit tests run on Vitest.
 Versions are pinned. Build-time
-settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`) reach the app through a
+settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`, `REDESIGN_API_URL`) reach the app through a
 `redesign-env` target that runs before every build, serve and test. The
 shell has the navigation, a light/dark toggle that follows the system
 setting until it is used, the disclaimer banner, a spec beside each of its
