@@ -15,6 +15,8 @@ const STORE = '__REDESIGN_MOCK__';
 
 /** The Next.js route that takes answers, relative to the app; its key is reserved for screens. */
 export const MOCK_ROUTE = 'mock-api';
+/** The header the e2e helper sends the mock-api route. */
+const MOCK_HEADER = 'x-redesign-mock';
 /** The e2e helper, relative to the e2e project. */
 export const E2E_HELPER = 'src/support/mock-api.ts';
 
@@ -27,14 +29,21 @@ const header = (model: ApiModel) =>
     '',
   ].join('\n');
 
+/** Most answers the server keeps, newest first kept; a test run sets far fewer. */
+const MAX_ANSWERS = 1000;
+
 export function seedFile(model: ApiModel): string {
+  const endpoints = literal(
+    Object.fromEntries(model.methods.map((m) => [m.name, m.endpoint])),
+  );
   return `${header(model)}import type { ApiClient } from './client';
 import { ApiError } from './errors';
 
 /**
  * An answer a test sets for the mock: for calls of \`method\` whose argument
- * has every key of \`args\` with the same value, resolve with \`resolve\` or
- * reject with an ApiError of \`reject\`'s status and body.
+ * holds \`args\` (each key with the same value; an object value is held
+ * when the call's object holds each of its keys, in any order), resolve
+ * with \`resolve\` or reject with an ApiError of \`reject\`'s status and body.
  */
 export interface MockAnswer {
   method: string;
@@ -55,10 +64,24 @@ function answers(): MockAnswer[] {
 
 /** Adds answers; a later answer wins over an earlier one for the same call. */
 export function addMockAnswers(more: MockAnswer[]): void {
-  store['${STORE}'] = [...answers(), ...more];
+  store['${STORE}'] = [...answers(), ...more].slice(-${MAX_ANSWERS});
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Each method's endpoint, for the ApiError a rejected answer gives. */
+const ENDPOINTS: Record<string, string> = ${endpoints};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Whether a call's value holds what an answer names. */
+function holds(given: unknown, wanted: unknown): boolean {
+  if (isObject(wanted))
+    return (
+      isObject(given) &&
+      Object.entries(wanted).every(([key, value]) => holds(given[key], value))
+    );
+  return JSON.stringify(given) === JSON.stringify(wanted);
+}
 
 function answerFor(method: string, args: unknown): MockAnswer | undefined {
   const given =
@@ -68,9 +91,7 @@ function answerFor(method: string, args: unknown): MockAnswer | undefined {
   const matching = answers().filter(
     (a) =>
       a.method === method &&
-      Object.entries(a.args ?? {}).every(([key, value]) =>
-        same(given[key], value),
-      ),
+      holds(given, a.args ?? {}),
   );
   return matching[matching.length - 1];
 }
@@ -86,7 +107,7 @@ export function withMockAnswers(client: ApiClient): ApiClient {
         return Promise.reject(
           new ApiError(
             answer.reject.status,
-            name,
+            ENDPOINTS[name] ?? name,
             \`\${name} answered \${answer.reject.status} (an answer a test set for the mock)\`,
             answer.reject.body,
           ),
@@ -152,7 +173,10 @@ export function e2eHelper(model: ApiModel, framework: string): string {
       ? `
   // Next.js reads through the mock on the server, which keeps the answers
   // the app's ${MOCK_ROUTE} route is given.
-  const sent = await page.request.post('/${MOCK_ROUTE}', { data: answers });
+  const sent = await page.request.post('/${MOCK_ROUTE}', {
+    data: answers,
+    headers: { '${MOCK_HEADER}': 'on' },
+  });
   if (!sent.ok())
     throw new Error(\`/${MOCK_ROUTE} answered \${sent.status()}: is REDESIGN_API_URL set?\`);`
       : '';
@@ -163,9 +187,11 @@ export type MockMethod = ${names};
 
 /**
  * An answer the app's mock gives (D36): for calls of \`method\` whose
- * argument has every key of \`args\` with the same value, \`resolve\` with a
- * value or \`reject\` with an ApiError of that status and body. Calls no
- * answer matches get the mock's samples.
+ * argument holds \`args\` (each key with the same value; an object value
+ * in any key order), \`resolve\` with a value or \`reject\` with an
+ * ApiError of that status and body. Calls no answer matches get the mock's
+ * samples. Always give \`args\`: in Next.js the server keeps every answer
+ * for the whole run.
  */
 export interface MockAnswer {
   method: MockMethod;
@@ -201,6 +227,13 @@ import { addMockAnswers, type MockAnswer } from '../api';
  */
 export async function POST(request: Request): Promise<Response> {
   if (redesignEnv.apiUrl) return new Response(null, { status: 404 });
+  // Only the helper's own requests: a form on another site can send
+  // neither the header nor JSON without the browser asking first.
+  if (
+    request.headers.get('${MOCK_HEADER}') !== 'on' ||
+    !(request.headers.get('content-type') ?? '').startsWith('application/json')
+  )
+    return new Response(null, { status: 415 });
   const answers: unknown = await request.json();
   if (!Array.isArray(answers)) return new Response(null, { status: 400 });
   addMockAnswers(answers as MockAnswer[]);
@@ -216,8 +249,13 @@ export function nextRouteSpec(model: ApiModel): string {
 import { api } from '../api';
 import { POST } from './route';
 
-const posted = (body: unknown) =>
-  ({ json: () => Promise.resolve(body) }) as unknown as Request;
+const posted = (body: unknown, headers: Record<string, string> = SENT) =>
+  ({
+    headers: { get: (name: string) => headers[name] ?? null },
+    json: () => Promise.resolve(body),
+  }) as unknown as Request;
+
+const SENT = { '${MOCK_HEADER}': 'on', 'content-type': 'application/json' };
 
 describe('POST /${MOCK_ROUTE}', () => {
   it('gives the mock the answers a test sets', async () => {
@@ -230,6 +268,12 @@ describe('POST /${MOCK_ROUTE}', () => {
 
   it('refuses a body that is not a list of answers', async () => {
     expect((await POST(posted({ method: '${first.name}' }))).status).toBe(400);
+  });
+
+  it("refuses a request that is not the e2e helper's", async () => {
+    expect((await POST(posted([], { 'content-type': 'text/plain' }))).status).toBe(
+      415,
+    );
   });
 });
 `;

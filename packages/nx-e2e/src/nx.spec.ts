@@ -860,7 +860,7 @@ function rulesProbe(repo: string, framework: string) {
 function angularScreenProbe(repo: string) {
   const app = join(repo, 'apps', 'redesign-web');
   const files: Record<string, string> = {
-    'src/app/invoices/invoices.store.ts': `import { computed, inject } from '@angular/core';
+    'src/app/resolve-a-billing-query/invoices.store.ts': `import { computed, inject } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -879,7 +879,7 @@ import {
   switchMap,
   tap,
 } from 'rxjs';
-import { API_CLIENT, type Invoice } from '../api';
+import { RESOLVE_A_BILLING_QUERY_API, type Invoice } from '../api';
 import { withDevtools } from '../devtools';
 
 interface InvoiceState {
@@ -898,15 +898,15 @@ export const InvoiceStore = signalStore(
   withDevtools('invoice'),
   withState(initialState),
   withComputed(({ invoice }) => ({
-    locked: computed(() => invoice()?.status === 'Locked'),
+    credited: computed(() => invoice()?.creditedAmount ?? 0),
   })),
-  withMethods((store, api = inject(API_CLIENT)) => ({
-    async lock(): Promise<void> {
+  withMethods((store, api = inject(RESOLVE_A_BILLING_QUERY_API)) => ({
+    async credit(amount: number): Promise<void> {
       const invoice = store.invoice();
       if (!invoice) return;
       patchState(store, { loading: true, error: null });
       try {
-        await api.lockInvoice({ id: invoice.id });
+        await api.issueCreditNote({ id: invoice.id, body: { amount } });
         patchState(store, {
           invoice: await api.getInvoice({ id: invoice.id }),
           loading: false,
@@ -934,18 +934,26 @@ export const InvoiceStore = signalStore(
   })),
 );
 `,
-    'src/app/invoices/invoices.store.spec.ts': `import { Injector } from '@angular/core';
+    'src/app/resolve-a-billing-query/invoices.store.spec.ts': `import { Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { TestScheduler } from 'rxjs/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { API_CLIENT, ApiError, type ApiClient, createMockApi } from '../api';
+import {
+  ApiError,
+  type ApiClient,
+  createMockApi,
+  RESOLVE_A_BILLING_QUERY_API,
+} from '../api';
 import { InvoiceStore } from './invoices.store';
 
 const storeWith = (api: ApiClient) => {
   TestBed.configureTestingModule({
-    providers: [InvoiceStore, { provide: API_CLIENT, useValue: api }],
+    providers: [
+      InvoiceStore,
+      { provide: RESOLVE_A_BILLING_QUERY_API, useValue: api },
+    ],
   });
   return TestBed.inject(InvoiceStore);
 };
@@ -968,35 +976,35 @@ describe('InvoiceStore', () => {
     await vi.waitFor(() => expect(store.invoice()?.id).toBe('id-1'));
   });
 
-  it('locks the invoice it shows', async () => {
+  it('credits the invoice it shows', async () => {
     const shown = await createMockApi().getInvoice({ id: 'id-1' });
     const store = storeWith(
       createMockApi({
-        getInvoice: () => Promise.resolve({ ...shown, status: 'Locked' }),
+        getInvoice: () => Promise.resolve({ ...shown, creditedAmount: 40 }),
       }),
     );
-    patchState(unprotected(store), { invoice: shown });
-    expect(store.locked()).toBe(false);
-    await store.lock();
-    expect(store.locked()).toBe(true);
+    patchState(unprotected(store), { invoice: { ...shown, creditedAmount: 0 } });
+    expect(store.credited()).toBe(0);
+    await store.credit(40);
+    expect(store.credited()).toBe(40);
   });
 
   it('shows a call the backend refused', async () => {
     const store = storeWith(
       createMockApi({
-        lockInvoice: () =>
-          Promise.reject(new ApiError(409, 'EP-0004', 'already locked')),
+        issueCreditNote: () =>
+          Promise.reject(new ApiError(422, 'EP-0002', 'more than the total')),
       }),
     );
     patchState(unprotected(store), {
       invoice: await createMockApi().getInvoice({ id: 'id-1' }),
     });
-    await store.lock();
-    expect(store.error()).toContain('already locked');
+    await store.credit(1000);
+    expect(store.error()).toContain('more than the total');
   });
 });
 `,
-    'src/app/invoices/invoices.ts': `import { Component, inject } from '@angular/core';
+    'src/app/resolve-a-billing-query/invoices.ts': `import { Component, inject } from '@angular/core';
 import { InvoiceStore } from './invoices.store';
 
 @Component({
@@ -1008,13 +1016,13 @@ export class Invoices {
   protected readonly store = inject(InvoiceStore);
 }
 `,
-    'src/app/invoices/invoices.html': `@if (store.locked()) {
-  <p>Locked</p>
+    'src/app/resolve-a-billing-query/invoices.html': `@if (store.credited()) {
+  <p>Credited {{ store.credited() }}</p>
 } @else {
   <p>Open invoices</p>
 }
 `,
-    'src/app/invoices/invoices.spec.ts': `import { TestBed } from '@angular/core/testing';
+    'src/app/resolve-a-billing-query/invoices.spec.ts': `import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { Invoices } from './invoices';
 
@@ -1040,7 +1048,7 @@ describe('Invoices', () => {
     routesPath,
     routes.replace(
       "[{ path: '', component: Start }]",
-      "[\n  { path: '', component: Start },\n  {\n    path: 'invoices',\n    title: 'Invoices',\n    loadComponent: () => import('./invoices/invoices').then((m) => m.Invoices),\n  },\n]",
+      "[\n  { path: '', component: Start },\n  {\n    path: 'resolve-a-billing-query',\n    title: 'Billing queries',\n    loadComponent: () => import('./resolve-a-billing-query/invoices').then((m) => m.Invoices),\n  },\n]",
     ),
   );
   const checks = run(
@@ -1061,20 +1069,23 @@ describe('Invoices', () => {
   expect(dev.code, dev.out).toBe(0);
   expect(bundle(), 'development build').not.toBe('');
   writeFileSync(routesPath, routes);
-  rmSync(join(app, 'src', 'app', 'invoices'), { recursive: true, force: true });
+  rmSync(join(app, 'src', 'app', 'resolve-a-billing-query'), {
+    recursive: true,
+    force: true,
+  });
 }
 
 /** A module that reads the generated client as React, Next.js and Vue code imports it, and its spec. */
 const CLIENT_USER: Record<string, string> = {
-  'src/app/check-an-invoice/invoice-status.ts': `import { api, type InvoiceStatus } from '../api';
+  'src/app/check-an-invoice/invoice-status.ts': `import { checkAnInvoiceApi, type InvoiceStatus } from '../api';
 
-/** The status of one invoice, from the API client. */
+/** The status of one invoice, from the screen's view of the API client. */
 export async function statusOf(id: string): Promise<InvoiceStatus> {
-  return (await api.getInvoice({ id })).status;
+  return (await checkAnInvoiceApi.getInvoice({ id })).status;
 }
 `,
   'src/app/check-an-invoice/invoice-status.spec.ts': `import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, createMockApi } from '../api';
+import { ApiError, checkAnInvoiceApi, createMockApi } from '../api';
 import { statusOf } from './invoice-status';
 
 describe('statusOf', () => {
@@ -1082,12 +1093,15 @@ describe('statusOf', () => {
 
   it('reads the status the client answers with', async () => {
     const invoice = await createMockApi().getInvoice({ id: 'a' });
-    vi.spyOn(api, 'getInvoice').mockResolvedValue({ ...invoice, status: 'Locked' });
+    vi.spyOn(checkAnInvoiceApi, 'getInvoice').mockResolvedValue({
+      ...invoice,
+      status: 'Locked',
+    });
     expect(await statusOf('a')).toBe('Locked');
   });
 
   it('passes on a call the backend refused', async () => {
-    vi.spyOn(api, 'getInvoice').mockRejectedValue(
+    vi.spyOn(checkAnInvoiceApi, 'getInvoice').mockRejectedValue(
       new ApiError(404, 'EP-0001', 'no such invoice'),
     );
     await expect(statusOf('a')).rejects.toMatchObject({ status: 404 });
@@ -1105,14 +1119,14 @@ const ACCEPTANCE_SCREEN: Record<
     files: {
       'src/app/check-an-invoice/check-an-invoice.ts': `import { Component, inject, resource } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { API_CLIENT } from '../api';
+import { CHECK_AN_INVOICE_API } from '../api';
 
 @Component({
   selector: 'app-check-an-invoice',
   templateUrl: './check-an-invoice.html',
 })
 export class CheckAnInvoice {
-  private readonly api = inject(API_CLIENT);
+  private readonly api = inject(CHECK_AN_INVOICE_API);
   private readonly id =
     inject(ActivatedRoute).snapshot.queryParamMap.get('id') ?? '';
   protected readonly invoice = resource({
@@ -1157,13 +1171,13 @@ describe('CheckAnInvoice', () => {
     files: {
       'src/app/check-an-invoice/check-an-invoice.tsx': `import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, ApiError } from '../api';
+import { ApiError, checkAnInvoiceApi } from '../api';
 
 export function CheckAnInvoice() {
   const [params] = useSearchParams();
   const [text, setText] = useState('Loading');
   useEffect(() => {
-    api.getInvoice({ id: params.get('id') ?? '' }).then(
+    checkAnInvoiceApi.getInvoice({ id: params.get('id') ?? '' }).then(
       (found) => setText(\`Invoice \${found.number} is \${found.status}\`),
       (error: unknown) =>
         setText(
@@ -1202,7 +1216,7 @@ describe('CheckAnInvoice', () => {
   next: {
     files: {
       'src/app/check-an-invoice/data.ts': `import { cacheLife, cacheTag } from 'next/cache';
-import { api, ApiError } from '../api';
+import { ApiError, checkAnInvoiceApi } from '../api';
 
 /** The line the screen shows for an invoice id. */
 export async function invoiceText(id: string): Promise<string> {
@@ -1210,7 +1224,7 @@ export async function invoiceText(id: string): Promise<string> {
   cacheLife('minutes');
   cacheTag(\`invoice-\${id}\`);
   try {
-    const found = await api.getInvoice({ id });
+    const found = await checkAnInvoiceApi.getInvoice({ id });
     return \`Invoice \${found.number} is \${found.status}\`;
   } catch (error) {
     return error instanceof ApiError && error.status === 404
@@ -1269,14 +1283,14 @@ describe('CheckAnInvoice', () => {
       'src/app/check-an-invoice/CheckAnInvoiceView.vue': `<script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, ApiError } from '../api';
+import { ApiError, checkAnInvoiceApi } from '../api';
 
 const route = useRoute();
 const text = ref('Loading');
 onMounted(async () => {
   const id = route.query['id'];
   try {
-    const found = await api.getInvoice({ id: typeof id === 'string' ? id : '' });
+    const found = await checkAnInvoiceApi.getInvoice({ id: typeof id === 'string' ? id : '' });
     text.value = \`Invoice \${found.number} is \${found.status}\`;
   } catch (error) {
     text.value =
@@ -1372,9 +1386,21 @@ function acceptanceProbe(repo: string, framework: string) {
     repo,
     `npx playwright install ${process.env.CI ? '--with-deps ' : ''}chromium`,
   );
-  const e2e = run(repo, 'npx nx run redesign-web-e2e:e2e --skip-nx-cache');
+  // As the capabilities-checks workflow runs it: the JSON report, then
+  // what it proved.
+  const results = join(repo, 'playwright-results.json');
+  const e2e = run(
+    repo,
+    `PLAYWRIGHT_JSON_OUTPUT_FILE=${results} npx nx run redesign-web-e2e:e2e --skip-nx-cache --reporter=line,json`,
+  );
   expect(e2e.out, e2e.out).toContain('6 passed');
   expect(e2e.code).toBe(0);
+  const proved = run(
+    repo,
+    `npx --no kit-tools check-acceptance --results ${results}`,
+  );
+  expect(proved.out, proved.out).toContain('check-acceptance: ok');
+  rmSync(results, { force: true });
 
   writeFileSync(routePath, routes);
   rmSync(specPath);

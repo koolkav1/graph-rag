@@ -274,11 +274,146 @@ const uiProjection = {
   },
 };
 
+/** camelCase of a screen key, as api-client names its view (api-code.ts). */
+function camelKey(key) {
+  const words = key.split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const out = words
+    .map((w, i) =>
+      i === 0
+        ? w.charAt(0).toLowerCase() + w.slice(1)
+        : w.charAt(0).toUpperCase() + w.slice(1),
+    )
+    .join('');
+  return /^[0-9]/.test(out) ? `n${out}` : out;
+}
+
+/** The name of a screen's view of the API client, as api-client writes it. */
+export function viewName(key, style) {
+  return style === 'constant'
+    ? `${/^[0-9]/.test(key) ? 'N' : ''}${key.toUpperCase().replace(/-/g, '_')}_API`
+    : `${camelKey(key)}Api`;
+}
+
+const screenApi = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        "A screen imports only its own view of the API client; nothing else in the app imports the client's values.",
+    },
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          ...ROOT_OPTION,
+          app: { type: 'string' },
+          reserved: { type: 'array', items: { type: 'string' } },
+          style: { enum: ['camel', 'constant'] },
+        },
+        additionalProperties: false,
+      },
+    ],
+    messages: {
+      screen:
+        '{{name}}: a screen imports only its own view of the API client, {{view}}, with ApiError and types (`import type`) (D36).',
+      outside:
+        '{{name}}: only a screen imports from the API client, its own view; here only ApiError and types (`import type`) (D36).',
+      whole: 'Import named parts of the API client: {{allowed}} (D36).',
+    },
+  },
+  create(context) {
+    const [
+      {
+        root,
+        app = 'src/app',
+        reserved = ['api', 'ui', 'mock-api'],
+        style = 'camel',
+      } = {},
+    ] = context.options;
+    const file = context.physicalFilename;
+    const rel = fromRoot(context, root);
+    if (SPEC.test(file)) return {};
+    if (rel.startsWith(`${app}/api/`) || rel.startsWith(`${app}/mock-api/`))
+      return {};
+    const base = root ?? context.cwd;
+    const entry = join(base, app, 'api');
+    const isEntry = (source) => {
+      if (typeof source !== 'string' || !source.startsWith('.')) return false;
+      const target = join(dirname(file), source).replace(/\.(ts|js)$/, '');
+      return target === entry || target === join(entry, 'index');
+    };
+    const folder = new RegExp(
+      `^${app.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/]+)/`,
+    ).exec(rel)?.[1];
+    const screen = folder && !reserved.includes(folder) ? folder : null;
+    const view = screen ? viewName(screen, style) : null;
+    const allowed = new Set(['ApiError', ...(view ? [view] : [])]);
+    const describe = view ? `${view}, ApiError` : 'ApiError';
+    const check = (node, specifiers, typeOnly) => {
+      if (typeOnly) return;
+      for (const s of specifiers) {
+        if (s.importKind === 'type' || s.exportKind === 'type') continue;
+        if (s.type !== 'ImportSpecifier' && s.type !== 'ExportSpecifier') {
+          context.report({
+            node: s,
+            messageId: 'whole',
+            data: { allowed: describe },
+          });
+          continue;
+        }
+        const name =
+          s.type === 'ImportSpecifier'
+            ? (s.imported.name ?? s.imported.value)
+            : (s.local.name ?? s.local.value);
+        if (allowed.has(name)) continue;
+        context.report({
+          node: s,
+          messageId: view ? 'screen' : 'outside',
+          data: { name, view: view ?? '' },
+        });
+      }
+    };
+    return {
+      ImportDeclaration(node) {
+        if (!isEntry(node.source.value)) return;
+        check(node, node.specifiers, node.importKind === 'type');
+        if (!node.specifiers.length && node.importKind !== 'type')
+          context.report({
+            node,
+            messageId: 'whole',
+            data: { allowed: describe },
+          });
+      },
+      ImportExpression(node) {
+        if (node.source.type === 'Literal' && isEntry(node.source.value))
+          context.report({
+            node,
+            messageId: 'whole',
+            data: { allowed: describe },
+          });
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source && isEntry(node.source.value))
+          check(node, node.specifiers, node.exportKind === 'type');
+      },
+      ExportAllDeclaration(node) {
+        if (isEntry(node.source.value))
+          context.report({
+            node,
+            messageId: 'whole',
+            data: { allowed: describe },
+          });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'graph-rag-kit', version: '1' },
   rules: {
     'spec-file': specFile,
     'marble-tests': marbleTests,
     'ui-projection': uiProjection,
+    'screen-api': screenApi,
   },
 };

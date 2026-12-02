@@ -28,7 +28,7 @@ import {
   withMethods,
   withState,
 } from '@ngrx/signals';
-import { API_CLIENT, type Invoice, type InvoiceStatus } from '../api';
+import { INVOICE_LIST_API, type Invoice, type InvoiceStatus } from '../api';
 
 interface InvoiceListState {
   invoices: Invoice[];
@@ -58,7 +58,7 @@ export const InvoiceListStore = signalStore(
         .reduce((sum, i) => sum + i.total, 0),
     ),
   })),
-  withMethods((store, api = inject(API_CLIENT)) => ({
+  withMethods((store, api = inject(INVOICE_LIST_API)) => ({
     show(status: InvoiceStatus | 'all'): void {
       patchState(store, { status });
     },
@@ -91,10 +91,11 @@ export const InvoiceListStore = signalStore(
   protected: outside the store's own features, `patchState` does not
   compile.
 - Inject what the store calls as a default parameter of `withMethods` (or
-  in `withProps`): `(store, api = inject(API_CLIENT))`. In
-  `apps/redesign-web`, `API_CLIENT` is the generated API client's token
-  (`frontend-rules-angular`, "The API client"); elsewhere, inject the
-  app's own client or service.
+  in `withProps`): `(store, api = inject(INVOICE_LIST_API))`. In
+  `apps/redesign-web`, that is the token of the screen's own view of the
+  generated API client (here the screen `invoice-list`;
+  `frontend-rules-angular`, "The API client"); elsewhere, inject the app's
+  own client or service.
 - `withHooks({ onInit })` loads data when the store is created.
 - `withDevtools('<store name>')` from `@angular-architects/ngrx-toolkit`
   shows the store in the Redux DevTools, in development builds: production
@@ -121,7 +122,7 @@ import {
   tap,
 } from 'rxjs';
 
-withMethods((store, api = inject(API_CLIENT)) => ({
+withMethods((store, api = inject(INVOICE_LIST_API)) => ({
   search: rxMethod<string>(
     pipe(
       debounceTime(300),
@@ -159,11 +160,15 @@ import {
   setAllEntities,
   withEntities,
 } from '@ngrx/signals/entities';
-import { API_CLIENT, type CreditNote, type CreditNoteDraft } from '../api';
+import {
+  INVOICE_LIST_API,
+  type CreditNote,
+  type CreditNoteDraft,
+} from '../api';
 
 export const CreditNotesStore = signalStore(
   withEntities<CreditNote>(),
-  withMethods((store, api = inject(API_CLIENT)) => ({
+  withMethods((store, api = inject(INVOICE_LIST_API)) => ({
     async load(invoiceId: string): Promise<void> {
       patchState(
         store,
@@ -212,7 +217,7 @@ it('loads invoices and totals the open ones', async () => {
     listInvoices: vi.fn().mockResolvedValue([open(120), paid(80)]),
   };
   TestBed.configureTestingModule({
-    providers: [InvoiceListStore, { provide: API_CLIENT, useValue: api }],
+    providers: [InvoiceListStore, { provide: INVOICE_LIST_API, useValue: api }],
   });
   const store = TestBed.inject(InvoiceListStore);
   await store.load();
@@ -240,7 +245,7 @@ it('searches once the user stops typing', async () => {
     searchInvoices: vi.fn().mockResolvedValue([]),
   };
   TestBed.configureTestingModule({
-    providers: [InvoiceListStore, { provide: API_CLIENT, useValue: api }],
+    providers: [InvoiceListStore, { provide: INVOICE_LIST_API, useValue: api }],
   });
   const store = TestBed.inject(InvoiceListStore);
   const injector = TestBed.inject(Injector);

@@ -113,7 +113,8 @@ a starting point for how the app could look, not a specification.
   or a change to the screens brief or the type shapes. The generator, run again, puts the kit's wiring back;
   so does the migration of a kit upgrade. Then the screens are converted
   one per pull request (`prompts/phase7-convert.md`); try each screen with
-  `npx nx run redesign-web:serve` before merging. The capabilities-checks
+  `npx nx run redesign-web:serve` (in Next.js `redesign-web:dev`) before
+  merging. The capabilities-checks
   workflow runs the app's Playwright tests, so it installs a browser.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so

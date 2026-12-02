@@ -80,6 +80,8 @@ export interface ApiMethod {
 export interface ApiModel {
   snapshot: string;
   methods: ApiMethod[];
+  /** Each screen of the brief, in its order, with the methods of its endpoints: its view (D36). */
+  screens: { key: string; methods: string[] }[];
   /** Declarations of the types the methods use, by TypeScript name. */
   types: { name: string; code: string }[];
   /** Endpoints the brief names that the client leaves out, and why. */
@@ -170,7 +172,13 @@ export function apiModel(paths: Paths): ApiModel {
       return { name: ts, code: declaration(ts, t.schema, named(repo), where) };
     })
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return { snapshot: brief.snapshot, methods, types, skipped };
+  const screens = brief.screens.map((screen) => ({
+    key: screen.key,
+    methods: methods
+      .filter((m) => screen.endpoints.includes(m.endpoint))
+      .map((m) => m.name),
+  }));
+  return { snapshot: brief.snapshot, methods, screens, types, skipped };
 }
 
 /** TypeScript names of every type the picked endpoints reach, keyed by repo and inventory name. */

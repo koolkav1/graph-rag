@@ -3,34 +3,64 @@
 // end-to-end test runs the whole check on the example.
 
 import { describe, expect, it } from 'vitest';
-import { acceptanceTests, screenEntry } from './lib/conversion.js';
+import { screenEntry } from './lib/conversion.js';
+import { skipMarkers, specTests } from './lib/spec-scan.js';
 import { decisionProblems, RESERVED_SCREEN_KEYS } from './lib/screens.js';
 import type { ScreenInputs } from './lib/types.js';
 
 describe('acceptance tests as check-conversion reads them', () => {
-  it('finds each test with its body, and ignores commented-out ones', () => {
-    const tests =
-      acceptanceTests(`import { expect, test } from '@playwright/test';
-// test('ignored: in a comment', () => {});
+  it('finds each test with its code, and nothing in comments or strings', () => {
+    const tests = specTests(`import { expect, test } from '@playwright/test';
+// test('ignored: in a comment', () => {});  Given the /api/* calls answer
 /* test('ignored: in a block', () => {}); */
-test('a.b.c1: First', async ({ page }) => {
+const route = '**/api/*';
+const pattern = /test\('no'\)/;
+test('a.b.c1: Pay 1 // 2 invoices', async ({ page }) => {
   await mockApi(page, []);
   await page.goto('/screen');
   expect(1).toBe(1);
 });
+function helper() {
+  return mockApi;
+}
 test.describe('grouped', () => {
   test.skip("a.b.c2: It's second", async () => {});
 });
-test(\`a.b.c3: Third\`, async () => {});
+/** later */
+test(\`a.b.c3: Third\`, async () => {
+  expect(/x/.test('y')).toBe(false);
+});
+test(\`a.b.\${1}\`, async () => {});
 `);
-    expect(tests.map((t) => t.title)).toEqual([
-      'a.b.c1: First',
-      "a.b.c2: It's second",
-      'a.b.c3: Third',
-    ]);
+    expect(tests.map((t) => t.title)).toEqual(
+      [
+        'a.b.c1: Pay 1 // 2 invoices',
+        'grouped',
+        "a.b.c2: It's second",
+        'a.b.c3: Third',
+        null,
+      ].filter((t) => t !== 'grouped'),
+    );
     expect(tests[0]!.body).toContain('mockApi(page');
-    expect(tests[0]!.body).not.toContain('c2');
-    expect(tests[1]!.body.startsWith('test.skip(')).toBe(true);
+    // Code between two tests belongs to neither.
+    expect(tests[0]!.body).not.toContain('helper');
+    expect(tests[1]!.modifier).toBe('skip');
+    expect(tests[2]!.body).toContain(".test('y')");
+  });
+
+  it('names every way a spec keeps a test from running', () => {
+    expect(skipMarkers("test('a', () => {});\n")).toEqual([]);
+    for (const code of [
+      "test.describe.skip('g', () => {});",
+      'test.beforeEach(() => test.skip());',
+      "test('a', () => { test.skip(true, 'not yet'); });",
+      "test('a', () => { test.fail(); });",
+      "test('a', ({}, testInfo) => { testInfo.skip(); });",
+      'const it = test.extend({});',
+      "import { test as base } from '@playwright/test'; const test = base;",
+      "test.describe.configure({ mode: 'serial' });",
+    ])
+      expect(skipMarkers(code), code).not.toEqual([]);
   });
 
   it('knows where each framework enters a screen', () => {
@@ -64,5 +94,41 @@ test(\`a.b.c3: Third\`, async () => {});
       expect(problems.join('\n')).toContain(
         `the decision names "${key}", which is reserved`,
       );
+  });
+});
+
+describe('committed env files (review of 5g)', () => {
+  it('names every file Nx would read into a task, but .env.example', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } =
+      await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { execFileSync } = await import('node:child_process');
+    const { envFileProblems } = await import('./commands/flow.js');
+    const root = mkdtempSync(join(tmpdir(), 'kit-env-files-'));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+      git('init', '-q');
+      mkdirSync(join(root, 'apps/redesign-web-e2e'), { recursive: true });
+      for (const f of [
+        '.env.example',
+        'apps/redesign-web-e2e/.e2e.env',
+        'apps/redesign-web/.local.env',
+        '.env.production',
+        'README.md',
+      ]) {
+        mkdirSync(join(root, f, '..'), { recursive: true });
+        writeFileSync(join(root, f), 'X=1\n');
+      }
+      git('add', '-A');
+      expect(envFileProblems(root).map((p) => p.split(' ')[0])).toEqual([
+        '.env.production',
+        'apps/redesign-web-e2e/.e2e.env',
+        'apps/redesign-web/.local.env',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

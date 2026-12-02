@@ -657,6 +657,49 @@ export function checkPr(
       deciders: rules.screenDeciders,
     }),
   );
+  // 6. A converted screen is held to the brief and the jobs of the base
+  // branch: its pull request changes neither, and converts one screen
+  // (D36). What api-client writes may change with them.
+  const generated =
+    /^apps\/redesign-web\/src\/app\/(api|mock-api)\/|^apps\/redesign-web-e2e\/src\/support\//;
+  const screenKey = (file: string) =>
+    /^apps\/redesign-web\/src\/app\/([^/]+)\//.exec(file)?.[1] ??
+    /^apps\/redesign-web-e2e\/src\/([^/]+)\.(spec\.ts|verify\.json)$/.exec(
+      file,
+    )?.[1] ??
+    null;
+  const screenFiles = changed.filter(
+    (f) =>
+      !generated.test(f) &&
+      screenKey(f) &&
+      !['ui', 'smoke'].includes(screenKey(f)!),
+  );
+  if (screenFiles.length) {
+    const redesign = changed.filter((f) => f.startsWith('redesign/'));
+    if (redesign.length)
+      problems.push(
+        `this pull request changes a converted screen and ${redesign.join(', ')}; a screen is converted against the brief and jobs already merged, so they change in a pull request of their own (D36)`,
+      );
+    // The screens of the brief; a stray folder is check-conversion's.
+    let approved: string[] = [];
+    try {
+      approved =
+        (
+          readJson(`${root}/redesign/screens/brief.json`) as {
+            screens?: { key: string }[];
+          }
+        ).screens?.map((x) => x.key) ?? [];
+    } catch {
+      approved = [];
+    }
+    const keys = [...new Set(screenFiles.map((f) => screenKey(f)!))]
+      .filter((k) => approved.includes(k))
+      .sort();
+    if (keys.length > 1)
+      problems.push(
+        `this pull request changes the screens ${keys.join(', ')}; one screen per pull request (D36)`,
+      );
+  }
   return problems;
 }
 

@@ -880,7 +880,7 @@ export const preflightCommand: Command = {
   summary:
     'Check everything a phase needs before it starts; fails with a named reason',
   usage:
-    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign|types [--snapshot <label>]',
+    '--phase bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign|types|convert [--snapshot <label>]',
   options: { phase: { type: 'string' }, snapshot: { type: 'string' } },
   async run(ctx) {
     const phase = required(ctx, 'phase') as Phase;
@@ -995,11 +995,6 @@ export const checkSkillsCommand: Command = {
   run: (ctx) => report(ctx, 'check-skills', checkSkills(ctx.paths.root)),
 };
 
-/**
- * Phase 7, type shapes (prompts/phase7-types.md): the screens brief names the
- * endpoints, and each repo whose inventory lacks their shapes has a clone,
- * an extractor and the snapshot's manifest.
- */
 /** Phase 7's conversion (D36): the app, its current API client, the skills, and the next screen. */
 function convertPreflight(ctx: Ctx, findings: Finding[]) {
   const root = ctx.paths.root;
@@ -1067,6 +1062,11 @@ function convertPreflight(ctx: Ctx, findings: Finding[]) {
       });
 }
 
+/**
+ * Phase 7, type shapes (prompts/phase7-types.md): the screens brief names the
+ * endpoints, and each repo whose inventory lacks their shapes has a clone,
+ * an extractor and the snapshot's manifest.
+ */
 function typesPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
   let shapes: ReturnType<typeof screenShapeGaps>;
   try {

@@ -39,7 +39,8 @@ support staff.
 2. **Group** capabilities into jobs: what a person in one role does from
    start to finish (find the invoice, then credit it). A capability may
    serve more than one job. Name the job as the user would say it
-   (`title`), give it a stable lowercase hyphenated `key`, and one
+   (`title`), give it a stable lowercase hyphenated `key` (never `api`, `ui`,
+   `mock-api` or `smoke`, which the redesign app keeps), and one
    sentence of `goal`.
 3. **Write use cases** for each job: the steps of the job, each citing the
    scenarios that carry it out (scenarios of the job's capabilities only),

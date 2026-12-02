@@ -274,3 +274,92 @@ describe('graph-rag-kit/marble-tests through local modules', () => {
     );
   });
 });
+
+describe('graph-rag-kit/screen-api (5g)', () => {
+  const rules = (style = 'camel') => ({
+    'graph-rag-kit/screen-api': ['error', { root, style }],
+  });
+  const screen = 'src/app/close-the-month/close-the-month.ts';
+
+  it('lets a screen import its own view and ApiError', () => {
+    assert.deepEqual(
+      lint(
+        screen,
+        "import { ApiError, closeTheMonthApi } from '../api';\nexport const c = [ApiError, closeTheMonthApi];\n",
+        rules(),
+      ),
+      [],
+    );
+    assert.deepEqual(
+      lint(
+        'src/app/close-the-month/parts/row.ts',
+        "import { closeTheMonthApi } from '../../api/index';\nexport const c = closeTheMonthApi;\n",
+        rules(),
+      ),
+      [],
+    );
+    assert.deepEqual(
+      lint(
+        screen,
+        "import { CLOSE_THE_MONTH_API } from '../api';\nexport const c = CLOSE_THE_MONTH_API;\n",
+        rules('constant'),
+      ),
+      [],
+    );
+  });
+
+  it("refuses the whole client, another screen's view, a namespace and import()", () => {
+    for (const code of [
+      "import { api } from '../api';\nexport const c = api;\n",
+      "import { API_CLIENT } from '../api';\nexport const c = API_CLIENT;\n",
+      "import { checkAnInvoiceApi } from '../api';\nexport const c = checkAnInvoiceApi;\n",
+      "import { createMockApi } from '../api';\nexport const c = createMockApi;\n",
+      "import * as client from '../api';\nexport const c = client;\n",
+      "import client from '../api';\nexport const c = client;\n",
+      "export const c = () => import('../api');\n",
+      "export { api } from '../api';\n",
+      "export * from '../api';\n",
+    ])
+      assert.deepEqual(
+        lint(screen, code, rules()),
+        ['graph-rag-kit/screen-api'],
+        code,
+      );
+  });
+
+  it('lets nothing outside a screen import a value but ApiError', () => {
+    assert.deepEqual(
+      lint(
+        'src/app/ui/card.ts',
+        "import { closeTheMonthApi } from '../api';\nexport const c = closeTheMonthApi;\n",
+        rules(),
+      ),
+      ['graph-rag-kit/screen-api'],
+    );
+    assert.deepEqual(
+      lint(
+        'src/app/app.ts',
+        "import { ApiError } from './api';\nexport const c = ApiError;\n",
+        rules(),
+      ),
+      [],
+    );
+  });
+
+  it('leaves the client itself, its specs and the mock-api route alone', () => {
+    for (const file of [
+      'src/app/api/create.ts',
+      'src/app/close-the-month/close-the-month.spec.ts',
+      'src/app/mock-api/route.ts',
+    ])
+      assert.deepEqual(
+        lint(
+          file,
+          "import { api } from '../api';\nexport const c = api;\n",
+          rules(),
+        ),
+        [],
+        file,
+      );
+  });
+});

@@ -918,8 +918,38 @@ describe('the redesign app', () => {
   it('keeps formatters off the generated API client (D36)', async () => {
     write('.prettierignore', 'dist\n');
     expect((await redesignWebDrift(root)).join('\n')).toContain(
-      '.prettierignore does not list apps/redesign-web/src/app/api/, so a formatter would rewrite the generated API client; a person puts it back with npx nx g @graph-rag-kit/nx:redesign-web',
+      '.prettierignore does not list apps/redesign-web/src/app/api/, apps/redesign-web/src/app/mock-api/, apps/redesign-web-e2e/src/support/mock-api.ts, so a formatter would rewrite what api-client writes; a person puts it back with npx nx g @graph-rag-kit/nx:redesign-web',
     );
+    // An older install that lists only the client gets the other lines.
+    const older =
+      'dist\n\n# graph-rag kit: the generated API client is compared byte for byte (D36)\napps/redesign-web/src/app/api/\n';
+    expect(w.withPrettierIgnore(older)).toBe(
+      `${older}apps/redesign-web/src/app/mock-api/\napps/redesign-web-e2e/src/support/mock-api.ts\n`,
+    );
+    // Nx Cloud, and a command in place of a framework target, fail.
+    write(
+      'nx.json',
+      JSON.stringify({
+        ...JSON.parse(read('nx.json')),
+        nxCloudAccessToken: 'x',
+        targetDefaults: { e2e: { command: 'true' } },
+      }),
+    );
+    const project = JSON.parse(read(`${w.APP}/project.json`));
+    project.targets.test = { ...project.targets.test, command: 'true' };
+    write(`${w.APP}/project.json`, JSON.stringify(project));
+    write(
+      'apps/redesign-web-e2e/project.json',
+      JSON.stringify({ targets: { e2e: { executor: 'nx:run-commands' } } }),
+    );
+    const drift = (await redesignWebDrift(root)).join('\n');
+    for (const problem of [
+      'nx.json: nxCloudAccessToken is set',
+      'nx.json: targetDefaults.e2e runs a command of its own',
+      'apps/redesign-web/project.json: target test runs a command of its own',
+      "apps/redesign-web-e2e/project.json: target e2e is not the Playwright plugin's",
+    ])
+      expect(drift).toContain(problem);
     write(
       '.prettierignore',
       `${w.withPrettierIgnore('dist\n')}!apps/redesign-web/src/app/api/client.ts\n`,

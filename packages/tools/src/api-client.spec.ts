@@ -110,7 +110,7 @@ async function workspace(framework = 'react') {
 /** TypeScript's errors in the client's files, with the options of an Angular app (the strictest of the four). */
 function typecheck(dir: string): string[] {
   const files = readdirSync(dir)
-    .filter((f) => f.endsWith('.ts') && f !== 'index.spec.ts')
+    .filter((f) => f.endsWith('.ts'))
     .map((f) => join(dir, f));
   const program = ts.createProgram(files, {
     strict: true,
@@ -151,7 +151,7 @@ describe('api-client on the example', () => {
     const result = await run('api-client');
     expect(result.code, result.err).toBe(0);
     expect(result.out).toContain(
-      'api-client: apps/redesign-web/src/app/api (react): 3 methods, 4 types from snapshot 1.1; 14 files written',
+      'api-client: apps/redesign-web/src/app/api (react): 3 methods, 4 types from snapshot 1.1; 15 files written',
     );
     const client = read(`${API_DIR}/client.ts`);
     expect(client).toContain(
@@ -187,8 +187,13 @@ describe('api-client on the example', () => {
     // Every file with code has a spec (D31).
     for (const f of ['create', 'errors', 'mock', 'rest'])
       expect(existsSync(join(root, API_DIR, `${f}.spec.ts`)), f).toBe(true);
-    // React's entry holds no function, so it needs no spec.
-    expect(existsSync(join(root, API_DIR, 'index.spec.ts'))).toBe(false);
+    // Each screen gets a view of its own endpoints' methods (D36).
+    expect(index).toContain(
+      "export const closeTheMonthApi: Pick<ApiClient, 'lockInvoice'> = {\n  lockInvoice: (args) => api.lockInvoice(args),\n};",
+    );
+    expect(index).toContain(
+      "export const resolveABillingQueryApi: Pick<ApiClient, 'getInvoice' | 'issueCreditNote'> = {",
+    );
 
     // A second run changes nothing, and ci agrees.
     expect((await run('api-client')).out).toContain('; unchanged');
@@ -311,6 +316,20 @@ describe('answers a test sets for the mock (5g)', () => {
       expect(await api['getInvoice']!({ id: 'other' })).toMatchObject({
         id: 'id-1',
       });
+      // An object is held in any key order; the error names the endpoint.
+      store['__REDESIGN_MOCK__'] = [
+        {
+          method: 'issueCreditNote',
+          args: { body: { amount: 5 } },
+          reject: { status: 422 },
+        },
+      ];
+      await expect(
+        api['issueCreditNote']!({ id: 'a', body: { reason: 'x', amount: 5 } }),
+      ).rejects.toMatchObject({ status: 422, endpoint: 'EP-0002' });
+      expect(
+        await api['issueCreditNote']!({ id: 'a', body: { amount: 6 } }),
+      ).toBeUndefined();
     } finally {
       delete store['__REDESIGN_MOCK__'];
     }
@@ -337,7 +356,7 @@ describe('answers a test sets for the mock (5g)', () => {
       'export async function POST(request: Request): Promise<Response> {',
     );
     expect(read('apps/redesign-web-e2e/src/support/mock-api.ts')).toContain(
-      "await page.request.post('/mock-api', { data: answers });",
+      "await page.request.post('/mock-api', {\n    data: answers,\n    headers: { 'x-redesign-mock': 'on' },\n  });",
     );
     expect(read(`${API_DIR}/index.ts`)).toContain(
       "export { addMockAnswers, type MockAnswer } from './seed';",
@@ -348,8 +367,15 @@ describe('answers a test sets for the mock (5g)', () => {
     const { api } = (await import(join(root, API_DIR, 'index.ts'))) as {
       api: Record<string, (args?: unknown) => Promise<unknown>>;
     };
+    const sent: Record<string, string> = {
+      'x-redesign-mock': 'on',
+      'content-type': 'application/json',
+    };
     const posted = (body: unknown) =>
-      ({ json: () => Promise.resolve(body) }) as unknown as Request;
+      ({
+        headers: { get: (name: string) => sent[name] ?? null },
+        json: () => Promise.resolve(body),
+      }) as unknown as Request;
     try {
       expect(
         (

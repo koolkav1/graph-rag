@@ -3,6 +3,7 @@ import {
   type ErrorObject,
   type ValidateFunction,
 } from 'ajv/dist/2020.js';
+import acceptanceVerify from '../schemas/acceptance-verify.schema.json' with { type: 'json' };
 import changelog from '../schemas/changelog.schema.json' with { type: 'json' };
 import changes from '../schemas/changes.schema.json' with { type: 'json' };
 import chatPullRequest from '../schemas/chat-pull-request.schema.json' with { type: 'json' };
@@ -48,6 +49,7 @@ import triageLabels from '../schemas/triage-labels.schema.json' with { type: 'js
 import verify from '../schemas/verify.schema.json' with { type: 'json' };
 
 export const SCHEMAS = {
+  'acceptance-verify': acceptanceVerify,
   changelog,
   changes,
   'chat-pull-request': chatPullRequest,

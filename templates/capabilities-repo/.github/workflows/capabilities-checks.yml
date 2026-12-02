@@ -14,6 +14,13 @@ permissions:
 jobs:
   capabilities-checks:
     runs-on: ubuntu-latest
+    # The gates run as the kit wrote them: no settings from a committed
+    # env file, no preloaded code, no answers from a remote cache.
+    env:
+      NX_LOAD_DOT_ENV_FILES: 'false'
+      NODE_OPTIONS: ''
+      NX_NO_CLOUD: 'true'
+      NX_SKIP_NX_CACHE: 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -44,14 +51,21 @@ jobs:
           DESIGN_TOKENS_PATH: ${{ vars.DESIGN_TOKENS_PATH }}
 
       # Phase 7 (D31): the sample app's own gates. Lint holds its code rules
-      # and the API client seam, and the unit tests include the generated
-      # client's specs; kit-tools ci only checks that the wiring is the kit's.
+      # and each screen to its own view of the API client, and the unit tests
+      # include the generated client's specs. kit-tools ci checks the wiring,
+      # the generated files and the converted screens' tests as written, but
+      # runs no lint or test.
       - if: hashFiles('apps/redesign-web/project.json') != ''
         run: npx nx run-many -t lint test build -p redesign-web
 
-      # Phase 7 (D36): the smoke test in both themes and the acceptance tests,
-      # one per scenario of each converted screen's job, on the mock API.
+      # Phase 7 (D36): the smoke test and the acceptance tests, one per
+      # scenario of each converted screen's job, on the mock API, in both
+      # themes. check-acceptance reads what ran: every test passed as
+      # written, none skipped, marked to fail or filtered out.
       - if: hashFiles('apps/redesign-web/project.json') != ''
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/playwright-results.json
         run: |
           npx playwright install --with-deps chromium
-          npx nx run redesign-web-e2e:e2e
+          npx nx run redesign-web-e2e:e2e --reporter=line,json
+          npx --no kit-tools check-acceptance --results "$PLAYWRIGHT_JSON_OUTPUT_FILE"

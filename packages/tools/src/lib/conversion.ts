@@ -1,20 +1,29 @@
 // Phase 7's conversion (D36, build step 5g): the screen-builder role writes
 // each approved screen into apps/redesign-web, one screen per pull request,
-// with a Playwright acceptance test per scenario of the screen's job. This
-// checks what a script can: the screen's files and route, one test per
-// scenario titled with its id, each test setting the mock's answers and
-// asserting, and the screen calling only the API methods of its own
-// endpoints. Lint (D31) and the tests themselves do the rest.
+// with a Playwright acceptance test per scenario of the screen's job, and
+// the acceptance-verifier role quotes, for each step of each scenario, the
+// lines of its test that carry it out. This checks what a script can: the
+// screen's files, route and view of the API client, one test per scenario
+// titled with its id that sets the mock's answers, opens the screen and
+// asserts, and the verifier's quotes against the tests. Lint holds the
+// screen to its own view (graph-rag-kit/screen-api), and check-acceptance
+// holds the Playwright run's results.
 
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiModel, REDESIGN_E2E } from './api-client.js';
+import { viewName } from './api-code.js';
+import { MOCK_ROUTE } from './api-seed.js';
 import { loadBrief, scenarioIndex } from './design.js';
 import { exists, UserError } from './io.js';
 import { loadJobs } from './jobs.js';
 import type { Paths } from './paths.js';
 import { REDESIGN_APP } from './redesign-web.js';
+import { validate } from './schemas.js';
 import { RESERVED_SCREEN_KEYS } from './screens.js';
+import { scan, skipMarkers, specTests } from './spec-scan.js';
+import type { AcceptanceVerify } from './types.js';
 
 const APP_DIR = `${REDESIGN_APP}/src/app`;
 
@@ -40,44 +49,43 @@ export function screenEntry(framework: string, key: string): string {
   }
 }
 
-/** Where a screen's route is declared, relative to the app, and how its path is written there. */
-function routeOf(
-  framework: string,
-  key: string,
-): { file: string; pattern: RegExp; wanted: string } {
-  const quoted = (path: string) =>
-    new RegExp(`\\b(path|href)\\s*:\\s*(['"\`])${path}\\2`);
-  switch (framework) {
-    case 'angular':
-      return {
-        file: 'src/app/app.routes.ts',
-        pattern: quoted(key),
-        wanted: `path: '${key}'`,
-      };
-    case 'react':
-      return {
-        file: 'src/app/routes.tsx',
-        pattern: quoted(`/?${key}`),
-        wanted: `path: '/${key}'`,
-      };
-    case 'next':
-      return {
-        file: 'src/app/screens.ts',
-        pattern: quoted(`/${key}`),
-        wanted: `href: '/${key}'`,
-      };
-    default:
-      return {
-        file: 'src/router/index.ts',
-        pattern: quoted(`/${key}`),
-        wanted: `path: '/${key}'`,
-      };
-  }
+/** Where routes are declared, relative to the app, and how a screen's path is written there. */
+export function routeFile(framework: string): string {
+  return {
+    angular: 'src/app/app.routes.ts',
+    react: 'src/app/routes.tsx',
+    next: 'src/app/screens.ts',
+    vue: 'src/router/index.ts',
+  }[framework]!;
 }
+
+function routePattern(framework: string, key: string): RegExp {
+  const path = {
+    angular: key,
+    react: `/?${key}`,
+    next: `/${key}`,
+    vue: `/${key}`,
+  }[framework]!;
+  return new RegExp(`\\b(path|href)\\s*:\\s*(['"\`])${path}\\2`);
+}
+
+const routeWanted = (framework: string, key: string) =>
+  framework === 'angular'
+    ? `path: '${key}'`
+    : framework === 'next'
+      ? `href: '/${key}'`
+      : `path: '/${key}'`;
 
 /** The acceptance tests of a screen, relative to the workspace. */
 export const acceptanceSpec = (key: string) =>
   `${REDESIGN_E2E}/src/${key}.spec.ts`;
+/** The acceptance-verifier's reading of them, relative to the workspace. */
+export const acceptanceVerifyFile = (key: string) =>
+  `${REDESIGN_E2E}/src/${key}.verify.json`;
+
+/** sha256 of a spec, line endings normalised, as the verifier binds to it. */
+export const specHash = (text: string) =>
+  `sha256:${createHash('sha256').update(text.replace(/\r\n?/g, '\n')).digest('hex')}`;
 
 export interface ConversionState {
   /** The approved screens, in the brief's order. */
@@ -85,6 +93,9 @@ export interface ConversionState {
   /** Those with a folder in the app. */
   converted: string[];
 }
+
+const isDir = (path: string) =>
+  existsSync(path) && statSync(path).isDirectory();
 
 /** Which approved screens are in the app; null without a screens brief. */
 export function conversionState(paths: Paths): ConversionState | null {
@@ -97,9 +108,6 @@ export function conversionState(paths: Paths): ConversionState | null {
       .filter((key) => isDir(join(paths.root, APP_DIR, key))),
   };
 }
-
-const isDir = (path: string) =>
-  existsSync(path) && statSync(path).isDirectory();
 
 /** Every file under dir, relative to it. */
 function filesIn(dir: string): string[] {
@@ -115,41 +123,23 @@ function filesIn(dir: string): string[] {
   return out;
 }
 
-/** Code with its comments blanked, so a commented-out call counts for nothing. */
-function withoutComments(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
-    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, (c, lead: string) => lead)
-    .replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
-}
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-interface AcceptanceTest {
+interface Wanted {
   title: string;
-  body: string;
-}
-
-/** The `test('<title>', ...)` calls of a Playwright spec, each with the code up to the next one. */
-export function acceptanceTests(text: string): AcceptanceTest[] {
-  const code = withoutComments(text);
-  const starts = [
-    ...code.matchAll(
-      /\btest(?:\.(?:only|fixme|skip))?\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g,
-    ),
-  ];
-  return starts.map((m, i) => ({
-    title: m[2]!.replace(/\\(.)/g, '$1'),
-    body: code.slice(m.index!, starts[i + 1]?.index ?? code.length),
-  }));
+  steps: string[];
 }
 
 /**
  * Problems with the converted screens: every folder of src/app/ is an
- * approved screen (or reserved), and each converted screen has its entry,
- * its route, its acceptance tests, and calls only its own endpoints.
+ * approved screen or reserved, a route to an approved screen has its
+ * folder, and each converted screen has its entry, route, view, tests and
+ * the verifier's reading of them.
  */
 export function conversionProblems(paths: Paths, framework: string): string[] {
   const state = conversionState(paths);
   const appDir = join(paths.root, APP_DIR);
+  const app = (rel: string) => join(paths.root, REDESIGN_APP, rel);
   const problems: string[] = [];
   const keys = new Set(state?.screens.map((s) => s.key) ?? []);
   for (const name of isDir(appDir) ? readdirSync(appDir).sort() : [])
@@ -161,7 +151,28 @@ export function conversionProblems(paths: Paths, framework: string): string[] {
       problems.push(
         `${APP_DIR}/${name}/ is not an approved screen of redesign/screens/brief.json; a screen's code lives in its own folder, reusable components in ${APP_DIR}/ui/ (D31, D36)`,
       );
-  if (!state || !state.converted.length) return problems;
+  // src/app/mock-api/ holds Next.js's route for the mock's answers, and
+  // nothing else.
+  const mockDir = join(appDir, MOCK_ROUTE);
+  for (const rel of filesIn(mockDir))
+    if (framework !== 'next' || !['route.ts', 'route.spec.ts'].includes(rel))
+      problems.push(
+        `${APP_DIR}/${MOCK_ROUTE}/${rel}: ${APP_DIR}/${MOCK_ROUTE}/ holds only what api-client writes (D36)`,
+      );
+  if (!state) return problems;
+
+  const routes = existsSync(app(routeFile(framework)))
+    ? scan(readFileSync(app(routeFile(framework)), 'utf8')).code
+    : '';
+  for (const s of state.screens)
+    if (
+      !state.converted.includes(s.key) &&
+      routePattern(framework, s.key).test(routes)
+    )
+      problems.push(
+        `${s.key}: ${REDESIGN_APP}/${routeFile(framework)} routes /${s.key}, but ${APP_DIR}/${s.key}/ does not exist; a screen's code lives in its own folder (D36)`,
+      );
+  if (!state.converted.length) return problems;
 
   const brief = loadBrief(paths, 'screens');
   const scenarios = scenarioIndex(paths, brief.snapshot);
@@ -173,7 +184,6 @@ export function conversionProblems(paths: Paths, framework: string): string[] {
     if (!(err instanceof UserError)) throw err;
     problems.push(`the API client cannot be written: ${err.message}`);
   }
-  const app = (rel: string) => join(paths.root, REDESIGN_APP, rel);
 
   for (const key of state.converted) {
     const screen = brief.screens.find((s) => s.key === key)!;
@@ -182,39 +192,38 @@ export function conversionProblems(paths: Paths, framework: string): string[] {
         .filter((m) => screen.endpoints.includes(m.endpoint))
         .map((m) => m.name),
     );
-    const named = new Map(methods.map((m) => [m.name, m.endpoint]));
-    const at = `${key}`;
-
+    const at = key;
     const entry = screenEntry(framework, key);
     if (!existsSync(app(entry)))
       problems.push(
         `${at}: ${REDESIGN_APP}/${entry} is missing; the screen enters through it (frontend-rules-${framework})`,
       );
-    const route = routeOf(framework, key);
-    const routes = existsSync(app(route.file))
-      ? withoutComments(readFileSync(app(route.file), 'utf8'))
-      : '';
-    if (!route.pattern.test(routes))
+    if (!routePattern(framework, key).test(routes))
       problems.push(
-        `${at}: ${REDESIGN_APP}/${route.file} has no route for the screen (${route.wanted})`,
+        `${at}: ${REDESIGN_APP}/${routeFile(framework)} has no route for the screen (${routeWanted(framework, key)})`,
+      );
+    // Lint holds the screen to its own view; here, that it uses it.
+    const view = viewName(key, framework);
+    const code = filesIn(join(appDir, key))
+      .filter((rel) => !/\.spec\.tsx?$/.test(rel))
+      .map((rel) => scan(readFileSync(join(appDir, key, rel), 'utf8')).code)
+      .join('\n');
+    if (own.size && !new RegExp(`\\b${view}\\b`).test(code))
+      problems.push(
+        `${at}: no file in ${APP_DIR}/${key}/ uses ${view}, the screen's view of the API client (D36)`,
       );
 
-    // The screen calls only the methods of the endpoints the brief lists
-    // for it; the client is held as \`api\` (the rules skills).
-    for (const rel of filesIn(join(appDir, key))) {
-      if (/\.spec\.tsx?$/.test(rel)) continue;
-      const code = withoutComments(
-        readFileSync(join(appDir, key, rel), 'utf8'),
-      );
-      for (const m of code.matchAll(/\bapi\s*\.\s*(\w+)/g)) {
-        const name = m[1]!;
-        if (named.has(name) && !own.has(name))
-          problems.push(
-            `${at}: ${APP_DIR}/${key}/${rel} calls ${name} (${named.get(name)}), an endpoint redesign/screens/brief.json does not list for this screen`,
-          );
-      }
+    const job = jobs.find((j) => j.key === key);
+    if (!job) problems.push(`${at}: redesign/jobs/jobs.json has no job ${key}`);
+    const wanted = new Map<string, Wanted>();
+    for (const id of job?.use_cases.flatMap((u) => u.scenarios) ?? []) {
+      const s = scenarios.get(id);
+      if (!s)
+        problems.push(
+          `${at}: the job's scenario ${id} is not in snapshot ${brief.snapshot}; the jobs are run again first (prompts/phase6-jobs.md)`,
+        );
+      else wanted.set(id, { title: `${id}: ${s.title}`, steps: s.steps });
     }
-
     const specPath = acceptanceSpec(key);
     if (!existsSync(join(paths.root, specPath))) {
       problems.push(
@@ -223,63 +232,167 @@ export function conversionProblems(paths: Paths, framework: string): string[] {
       continue;
     }
     const specText = readFileSync(join(paths.root, specPath), 'utf8');
-    const job = jobs.find((j) => j.key === key);
-    const wanted = new Map<string, string>();
-    for (const id of job?.use_cases.flatMap((u) => u.scenarios) ?? []) {
-      const s = scenarios.get(id);
-      if (!s)
-        problems.push(
-          `${at}: the job's scenario ${id} is not in snapshot ${brief.snapshot}; the jobs are run again first (prompts/phase6-jobs.md)`,
-        );
-      else wanted.set(id, `${id}: ${s.title}`);
-    }
-    if (!job) problems.push(`${at}: redesign/jobs/jobs.json has no job ${key}`);
-    const tests = acceptanceTests(specText);
-    const seen = new Set<string>();
-    for (const t of tests) {
-      const id = t.title.split(':')[0]!.trim();
-      const title = wanted.get(id);
-      if (!title) {
-        problems.push(
-          `${at}: ${specPath} has the test "${t.title}", which is not a scenario of the job; each test is titled "<scenario id>: <scenario title>"`,
-        );
-        continue;
-      }
-      if (t.title !== title)
-        problems.push(
-          `${at}: ${specPath} titles ${id} "${t.title}"; the scenario's title is "${title}"`,
-        );
-      if (seen.has(id)) problems.push(`${at}: ${specPath} tests ${id} twice`);
-      seen.add(id);
-      if (/^test\.(only|fixme|skip)\(/.test(t.body))
-        problems.push(
-          `${at}: ${specPath} does not run ${id} (test.only, fixme or skip)`,
-        );
-      if (!/\bmockApi\s*\(/.test(t.body))
-        problems.push(
-          `${at}: ${specPath}: ${id} sets no answers for the mock; call mockApi(page, [...]) for the scenario's Given steps`,
-        );
-      if (!/\bexpect\s*\(/.test(t.body))
-        problems.push(
-          `${at}: ${specPath}: ${id} asserts nothing; its Then steps are expect(...) calls`,
-        );
-      if (
-        !new RegExp(`\\bgoto\\s*\\(\\s*(['"\`])/${key}(\\1|[/?#])`).test(t.body)
-      )
-        problems.push(`${at}: ${specPath}: ${id} does not open /${key}`);
-      for (const m of t.body.matchAll(/\bmethod\s*:\s*(['"`])(\w+)\1/g))
-        if (!own.has(m[2]!))
-          problems.push(
-            `${at}: ${specPath}: ${id} answers ${m[2]}, which is not a method of the screen's endpoints`,
-          );
-    }
-    for (const id of wanted.keys())
-      if (!seen.has(id))
-        problems.push(`${at}: ${specPath} has no test for ${wanted.get(id)}`);
-    if (!/from\s+['"]\.\/support\/mock-api['"]/.test(specText))
-      problems.push(
-        `${at}: ${specPath} does not import mockApi from ./support/mock-api`,
-      );
+    problems.push(...specProblems(at, specPath, specText, key, wanted, own));
+    problems.push(...verifyProblems(paths, at, key, specText, wanted));
   }
+  return problems;
+}
+
+/** The spec's tests against the scenarios: one each, titled, setting answers, opening the screen, asserting. */
+function specProblems(
+  at: string,
+  specPath: string,
+  specText: string,
+  key: string,
+  wanted: Map<string, Wanted>,
+  own: Set<string>,
+): string[] {
+  const problems: string[] = [];
+  const { code } = scan(specText);
+  if (
+    !/import\s*\{[^}]*\bmockApi\b[^}]*\}\s*from\s*['"]\.\/support\/mock-api['"]/.test(
+      code,
+    )
+  )
+    problems.push(
+      `${at}: ${specPath} does not import mockApi from ./support/mock-api`,
+    );
+  if (
+    !/import\s*\{[^}]*\btest\b[^}]*\}\s*from\s*['"]@playwright\/test['"]/.test(
+      code,
+    )
+  )
+    problems.push(
+      `${at}: ${specPath} does not import test from @playwright/test`,
+    );
+  for (const marker of skipMarkers(specText))
+    problems.push(
+      `${at}: ${specPath} uses ${marker}; every scenario's test runs as written (D36)`,
+    );
+  const seen = new Set<string>();
+  for (const t of specTests(specText)) {
+    const label = t.title ?? '(a title built at run time)';
+    const id = (t.title ?? '').split(':')[0]!.trim();
+    const w = wanted.get(id);
+    if (!w) {
+      problems.push(
+        `${at}: ${specPath} has the test "${label}", which is not a scenario of the job; each test is titled "<scenario id>: <scenario title>"`,
+      );
+      continue;
+    }
+    if (t.title !== w.title)
+      problems.push(
+        `${at}: ${specPath} titles ${id} "${label}"; the scenario's title is "${w.title}"`,
+      );
+    if (seen.has(id)) problems.push(`${at}: ${specPath} tests ${id} twice`);
+    seen.add(id);
+    if (t.modifier)
+      problems.push(
+        `${at}: ${specPath}: ${id} is test.${t.modifier}; every scenario's test runs as written`,
+      );
+    const answers = t.masked.search(/\bmockApi\s*\(/);
+    const opens = t.masked.search(/\bgoto\s*\(/);
+    if (answers === -1)
+      problems.push(
+        `${at}: ${specPath}: ${id} sets no answers for the mock; call mockApi(page, [...]) for the scenario's Given steps`,
+      );
+    else if (opens !== -1 && answers > opens)
+      problems.push(
+        `${at}: ${specPath}: ${id} sets the mock's answers after opening the page; call mockApi before page.goto`,
+      );
+    if (!/\bexpect\s*\(/.test(t.masked))
+      problems.push(
+        `${at}: ${specPath}: ${id} asserts nothing; its Then steps are expect(...) calls`,
+      );
+    if (
+      !new RegExp(`\\bgoto\\s*\\(\\s*(['"\`])/${key}(\\1|[/?#])`).test(t.body)
+    )
+      problems.push(`${at}: ${specPath}: ${id} does not open /${key}`);
+    for (const m of t.body.matchAll(/\bmethod['"]?\s*:\s*(['"`])(\w+)\1/g))
+      if (!own.has(m[2]!))
+        problems.push(
+          `${at}: ${specPath}: ${id} answers ${m[2]}, which is not a method of the screen's endpoints`,
+        );
+  }
+  for (const [id, w] of wanted)
+    if (!seen.has(id))
+      problems.push(`${at}: ${specPath} has no test for ${w.title}`);
+  return problems;
+}
+
+/** The acceptance-verifier's reading: for this version of the spec, every step of every scenario quoted from its test. */
+function verifyProblems(
+  paths: Paths,
+  at: string,
+  key: string,
+  specText: string,
+  wanted: Map<string, Wanted>,
+): string[] {
+  const rel = acceptanceVerifyFile(key);
+  const path = join(paths.root, rel);
+  if (!existsSync(path))
+    return [
+      `${at}: ${rel} is missing; the acceptance-verifier role reads the tests against the scenarios (prompts/phase7-convert.md)`,
+    ];
+  let v: AcceptanceVerify;
+  try {
+    const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    const errors = validate('acceptance-verify', value);
+    if (errors.length)
+      return errors.map((e) => `${at}: ${rel} does not match its schema: ${e}`);
+    v = value as AcceptanceVerify;
+  } catch (err) {
+    return [`${at}: ${rel} is not JSON: ${(err as Error).message}`];
+  }
+  const problems: string[] = [];
+  if (v.screen !== key)
+    problems.push(`${at}: ${rel} is for the screen ${v.screen}`);
+  if (v.spec_hash !== specHash(specText))
+    return [
+      ...problems,
+      `${at}: ${rel} read another version of ${acceptanceSpec(key)}; the acceptance-verifier reads the tests again after every change`,
+    ];
+  const tests = new Map(
+    specTests(specText).map((t) => [(t.title ?? '').split(':')[0]!.trim(), t]),
+  );
+  const read = new Set<string>();
+  for (const s of v.scenarios) {
+    const w = wanted.get(s.id);
+    if (!w) {
+      problems.push(
+        `${at}: ${rel} reads ${s.id}, which is not a scenario of the job`,
+      );
+      continue;
+    }
+    read.add(s.id);
+    const steps = s.steps.map((x) => x.step);
+    if (JSON.stringify(steps) !== JSON.stringify(w.steps))
+      problems.push(
+        `${at}: ${rel}: the steps of ${s.id} are not the scenario's, word for word and in order`,
+      );
+    const body = squash(tests.get(s.id)?.body ?? '');
+    for (const step of s.steps) {
+      for (const quote of step.quotes)
+        if (!body.includes(squash(quote)))
+          problems.push(
+            `${at}: ${rel}: ${s.id} quotes "${quote}" for "${step.step}", which is not in its test`,
+          );
+      if (
+        /^Then\b/.test(step.step) &&
+        !step.quotes.some((q) => /\bexpect\s*\(/.test(q))
+      )
+        problems.push(
+          `${at}: ${rel}: ${s.id} quotes no expect(...) for "${step.step}"`,
+        );
+    }
+    if (s.verdict === 'fails')
+      problems.push(
+        `${at}: the acceptance-verifier finds that the test of ${s.id} does not carry out its scenario: ${s.note ?? 'no note'}`,
+      );
+    if (s.verdict === 'partial' && !s.note?.trim())
+      problems.push(`${at}: ${rel}: ${s.id} is partial but says not why`);
+  }
+  for (const [id, w] of wanted)
+    if (!read.has(id)) problems.push(`${at}: ${rel} does not read ${w.title}`);
   return problems;
 }

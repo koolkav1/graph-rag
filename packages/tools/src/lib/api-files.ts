@@ -3,7 +3,7 @@
 // same header, and a file with code has a spec beside it (D31).
 
 import type { ApiMethod, ApiModel } from './api-client.js';
-import { commentText, literal, propertyKey } from './api-code.js';
+import { commentText, literal, propertyKey, viewName } from './api-code.js';
 import { seedFile, seedSpec } from './api-seed.js';
 
 /** The base URL the generated specs send to; never contacted. */
@@ -481,6 +481,26 @@ describe('createApiClient', () => {
 `;
 }
 
+/** A screen's view: the client's methods of its endpoints, each calling through to the client. */
+function viewMembers(
+  model: ApiModel,
+  methods: string[],
+  client: string,
+  pad: string,
+): string {
+  return methods
+    .map((name) => {
+      const m = model.methods.find((x) => x.name === name)!;
+      return m.params.length || m.body
+        ? `${pad}${name}: (args) => ${client}.${name}(args),`
+        : `${pad}${name}: () => ${client}.${name}(),`;
+    })
+    .join('\n');
+}
+
+const pickType = (methods: string[]) =>
+  `Pick<ApiClient, ${methods.length ? methods.map((m) => literal(m)).join(' | ') : 'never'}>`;
+
 function indexFile(model: ApiModel, framework: string): string {
   const types = model.types.map((t) => t.name);
   const exports = [
@@ -498,43 +518,102 @@ function indexFile(model: ApiModel, framework: string): string {
   const imports = `import { redesignEnv } from '../../redesign-env';
 import type { ApiClient } from './client';
 import { createApiClient } from './create';`;
-  if (framework === 'angular')
-    return `${header(model)}import { InjectionToken } from '@angular/core';
+  const about = (key: string) =>
+    `/** The methods the ${key} screen calls (redesign/screens/brief.json): the only part of the client its code imports (D36). */`;
+  if (framework === 'angular') {
+    const views = model.screens.map(
+      (s) => `${about(s.key)}
+export const ${viewName(s.key, framework)} = new InjectionToken<${pickType(s.methods)}>(
+  ${literal(viewName(s.key, framework))},
+  {
+    providedIn: 'root',
+    factory: () => {
+      ${s.methods.length ? 'const client = inject(API_CLIENT);\n      ' : ''}return {
+${viewMembers(model, s.methods, 'client', '        ')}
+      };
+    },
+  },
+);`,
+    );
+    return `${header(model)}import { InjectionToken, inject } from '@angular/core';
 ${imports}
 
 ${exports}
 
 /**
- * The app's client: inject(API_CLIENT). A test provides a stand-in:
+ * The whole client, for the screens' views below. A test provides a
+ * stand-in for it, or for one view:
  * { provide: API_CLIENT, useValue: createMockApi({ ... }) }.
  */
 export const API_CLIENT = new InjectionToken<ApiClient>('API_CLIENT', {
   providedIn: 'root',
   factory: () => createApiClient(redesignEnv.apiUrl),
 });
+
+${views.join('\n\n')}
 `;
+  }
+  const views = model.screens.map(
+    (s) => `${about(s.key)}
+export const ${viewName(s.key, framework)}: ${pickType(s.methods)} = {
+${viewMembers(model, s.methods, 'api', '  ')}
+};`,
+  );
   return `${header(model)}${imports}
 
 ${exports}
 
-/** The app's client. A test replaces a method: vi.spyOn(api, '${model.methods[0]!.name}'). */
+/** The whole client, for the screens' views below. */
 export const api: ApiClient = createApiClient(redesignEnv.apiUrl);
+
+${views.join('\n\n')}
 `;
 }
 
-/** Angular's entry has a factory, so it has a spec; the others' entries hold no function. */
-function indexSpec(model: ApiModel): string {
+/** The entry's spec: one client, and each view calling through to it. */
+function indexSpec(model: ApiModel, framework: string): string {
+  const angular = framework === 'angular';
+  const withMethods = model.screens.find((s) => s.methods.length);
   const first = model.methods[0]!;
-  return `${header(model)}import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
-import { API_CLIENT } from './index';
+  const method = withMethods
+    ? model.methods.find((m) => m.name === withMethods.methods[0])!
+    : first;
+  const view = withMethods ? viewName(withMethods.key, framework) : null;
+  const viewTest = view
+    ? angular
+      ? `
 
-describe('API_CLIENT', () => {
+  it('gives each screen a view of its own methods, calling the client', async () => {
+    const client = createMockApi();
+    const called = vi.spyOn(client, '${method.name}');
+    TestBed.configureTestingModule({
+      providers: [{ provide: API_CLIENT, useValue: client }],
+    });
+    await TestBed.inject(${view}).${method.name}(${sampleArgs(method, '    ')});
+    expect(called).toHaveBeenCalledOnce();
+  });`
+      : `
+
+  it('gives each screen a view of its own methods, calling the client', async () => {
+    const called = vi.spyOn(api, '${method.name}');
+    await ${view}.${method.name}(${sampleArgs(method, '    ')});
+    expect(called).toHaveBeenCalledOnce();
+    called.mockRestore();
+  });`
+    : '';
+  const imports = [
+    angular ? 'API_CLIENT' : 'api',
+    ...(angular && view ? ['createMockApi'] : []),
+    ...(view ? [view] : []),
+  ].join(', ');
+  return `${header(model)}${angular ? "import { TestBed } from '@angular/core/testing';\n" : ''}import { describe, expect, it${view ? ', vi' : ''} } from 'vitest';
+import { ${imports} } from './index';
+
+describe('the API client entry', () => {
   it('gives the app one client', () => {
-    const client = TestBed.inject(API_CLIENT);
-    expect(typeof client.${first.name}).toBe('function');
-    expect(TestBed.inject(API_CLIENT)).toBe(client);
-  });
+    const client = ${angular ? 'TestBed.inject(API_CLIENT)' : 'api'};
+    expect(typeof client.${first.name}).toBe('function');${angular ? '\n    expect(TestBed.inject(API_CLIENT)).toBe(client);' : ''}
+  });${viewTest}
 });
 `;
 }
@@ -550,9 +629,7 @@ export function apiFiles(
     ['errors.ts', errorsFile(model)],
     ['create.spec.ts', createSpec(model)],
     ['create.ts', createFile(model)],
-    ...(framework === 'angular'
-      ? [['index.spec.ts', indexSpec(model)] as [string, string]]
-      : []),
+    ['index.spec.ts', indexSpec(model, framework)],
     ['index.ts', indexFile(model, framework)],
     ['mock.spec.ts', mockSpec(model)],
     ['mock.ts', mockFile(model)],

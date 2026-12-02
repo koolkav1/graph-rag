@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/acceptance-verify.schema.json",
+  "title": "apps/redesign-web-e2e/src/<screen>.verify.json",
+  "description": "The acceptance-verifier role's reading of one converted screen's Playwright tests (Phase 7, D36): for each scenario of the screen's job, each Gherkin step with the lines of its test that carry it out, quoted exactly, and a verdict. Bound to the spec file by its hash, so any change to the tests needs a new reading. kit-tools check-conversion checks the quotes against the spec.",
+  "type": "object",
+  "properties": {
+    "screen": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "spec_hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": { "type": "string", "minLength": 1 },
+                "quotes": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 },
+                  "minItems": 1
+                }
+              },
+              "required": ["step", "quotes"],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "verdict": { "enum": ["covers", "partial", "fails"] },
+          "note": { "type": ["string", "null"] }
+        },
+        "required": ["id", "steps", "verdict", "note"],
+        "additionalProperties": false
+      }
+    },
+    "model": { "type": "string", "minLength": 1 }
+  },
+  "required": ["screen", "spec_hash", "scenarios", "model"],
+  "additionalProperties": false
+}

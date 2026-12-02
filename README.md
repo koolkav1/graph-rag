@@ -260,10 +260,13 @@ app's API client from them: one typed method per endpoint the screens
 call, a mock API inside the app that answers with samples of those types,
 and a REST transport that `REDESIGN_API_URL` switches on; ci holds the
 client to what the command writes. Then a `screen-builder` agent converts
-one approved screen per pull request into the app, with a Playwright
-acceptance test for every scenario of the screen's job, each telling the
-mock what to answer; `kit-tools check-conversion` holds the tests to the
-scenarios one to one, and the shipped workflow runs them.
+one approved screen per pull request into the app, through the screen's
+own view of the client, with a Playwright acceptance test for every
+scenario of the screen's job, each telling the mock what to answer. An
+`acceptance-verifier` agent that did not write them quotes, for every
+step, the test lines that carry it out; `kit-tools check-conversion`
+checks the tests and the quotes, and the shipped workflow runs the tests
+and checks their results (`kit-tools check-acceptance`).
 
 ## Harness support
 
