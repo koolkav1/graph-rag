@@ -42,3 +42,9 @@ jobs:
           ROADMAP_DECIDERS: ${{ vars.ROADMAP_DECIDERS }}
           SCREEN_DECIDERS: ${{ vars.SCREEN_DECIDERS }}
           DESIGN_TOKENS_PATH: ${{ vars.DESIGN_TOKENS_PATH }}
+
+      # Phase 7 (D31): the sample app's own gates. Lint holds its code rules
+      # and the API client seam, and the unit tests include the generated
+      # client's specs; kit-tools ci only checks that the wiring is the kit's.
+      - if: hashFiles('apps/redesign-web/project.json') != ''
+        run: npx nx run-many -t lint test build -p redesign-web

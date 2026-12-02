@@ -85,7 +85,7 @@ rules come from `@graph-rag-kit/nx/eslint-plugin`. The block sets
 and its settings for the rules it sets replace the team's. Every
 framework's unit tests run on Vitest.
 Versions are pinned. Build-time
-settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`) reach the app through a
+settings (`REDESIGN_SHOW_DISCLAIMER_BANNER`, `REDESIGN_API_URL`) reach the app through a
 `redesign-env` target that runs before every build, serve and test. The
 shell has the navigation, a light/dark toggle that follows the system
 setting until it is used, the disclaimer banner, a spec beside each of its
@@ -107,7 +107,9 @@ npx nx migrate --run-migrations
 
 Every release replaces the kit-owned files with its own. `kit-tools ci` (and
 `nx run capabilities:ci`) fails when one of them differs from the installed
-version.
+version. Once the sample app has its API client
+(`apps/redesign-web/src/app/api/`), also run `npx --no kit-tools api-client`
+and commit what it changes.
 
 MIT licensed. Source, decisions and the full flow: the graph-rag kit
 repository.

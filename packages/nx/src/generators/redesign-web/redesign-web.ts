@@ -58,6 +58,7 @@ export interface WiringModule {
   withStyleHeader(text: string, framework: string): string;
   envModule(env: NodeJS.ProcessEnv): string;
   withEnvInputs<T>(nxJson: T): T;
+  withPrettierIgnore(text: string): string;
 }
 
 /** The framework plugin's application generator. */
@@ -361,6 +362,13 @@ export function writeWiring(
       '.gitignore',
       `${ignore.trimEnd()}${ignore ? '\n\n' : ''}# graph-rag kit: the redesign app's build-time settings\n${ignored}\n`,
     );
+  // D36: formatters leave the generated API client alone, since ci compares
+  // it byte for byte.
+  const prettierIgnore = tree.exists('.prettierignore')
+    ? tree.read('.prettierignore', 'utf-8')!
+    : '';
+  const withClient = w.withPrettierIgnore(prettierIgnore);
+  if (withClient !== prettierIgnore) tree.write('.prettierignore', withClient);
   if (!tree.exists(at(w.ENV_MODULE)))
     tree.write(at(w.ENV_MODULE), w.envModule(env));
 }

@@ -43,11 +43,14 @@ Below, `kit` means `npx --no kit-tools`.
    with a part the compiler could not resolve; do not guess them.
 6. **Validate.** `kit validate`, then `kit preflight --phase types`: its
    `shape <endpoint>` warnings are the endpoints whose shapes are still
-   unresolved. Then `kit status`: it should no longer name this prompt.
-   Then `kit ci`, which re-reads each type's declaration from the source.
+   unresolved. If `apps/redesign-web/src/app/api/` exists,
+   `kit api-client`: ci compares the API client with the shapes. Then
+   `kit status`: it should no longer name this prompt. Then `kit ci`,
+   which re-reads each type's declaration from the source.
 7. **Pull request.** One pull request, titled "Phase 7: type shapes for
-   <snapshot>", with the extractor changes, their tests and the changed
-   inventories. Description: per repo, the number of types, the unresolved
+   <snapshot>", with the extractor changes, their tests, the changed
+   inventories, and `apps/redesign-web/src/app/api/` if `api-client`
+   changed it. Description: per repo, the number of types, the unresolved
    ones with their reasons, and from preflight's `shape <endpoint>` lines
    the endpoints the mock API cannot serve, with the screens of
    `redesign/screens/brief.json` that call them, and the model you ran on.

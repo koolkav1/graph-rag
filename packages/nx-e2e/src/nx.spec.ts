@@ -98,16 +98,15 @@ const frameworks = (process.env.KIT_E2E_FRAMEWORKS ?? 'angular')
   .split(',')
   .map((f) => f.trim())
   .filter(Boolean);
-const EXAMPLE_TOKENS = join(
+const EXAMPLE = join(
   import.meta.dirname,
   '..',
   '..',
   '..',
   'examples',
   'invoicing',
-  'design',
-  'tokens.json',
 );
+const EXAMPLE_TOKENS = join(EXAMPLE, 'design', 'tokens.json');
 
 describe.each([
   { pm: 'npm', skip: !managers.includes('npm') },
@@ -302,6 +301,11 @@ function probesFor(framework: string): Probes {
     'src/app/api/generated/invoice_pb.ts': [
       '/* eslint-disable */\nexport const raw: any = (value: any) => value;\n',
       [],
+    ],
+    // Nor through import() of a file inside it (review of 5g).
+    'src/app/probe/dynamic-client.ts': [
+      "export const load = async () =>\n  (await import('../api/invoices-api')).listInvoices();\n",
+      ['no-restricted-syntax'],
     ],
     'src/app/probe/network-global.ts': [
       "export const load = () => fetch('/api/invoices');\n",
@@ -729,7 +733,14 @@ function rulesProbe(repo: string, framework: string) {
   }[framework];
   const team = `  { files: [${globs}], rules: { ${probed.map((id) => `'${id}': 'off'`).join(', ')} } },\n`;
   writeFileSync(lintConfigPath, lintConfig.replace(marker, team + marker));
-  expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+  const ciWithProbes = run(repo, 'npx --no kit-tools ci');
+  expect(ciWithProbes.out).toContain('ok    check-redesign-web');
+  // With probes in src/app/api/ and no screens brief yet, the client
+  // cannot be generated (D36).
+  expect(ciWithProbes.out).toContain('FAIL  check-api-client');
+  expect(ciWithProbes.out).toContain(
+    'apps/redesign-web/src/app/api cannot be generated now: redesign/screens/brief.json is missing',
+  );
   const lint = run(repo, 'npx nx run redesign-web:lint --skip-nx-cache');
   expect(lint.code, lint.out).toBe(1);
   const found = lintErrors(lint.out, app);
@@ -840,50 +851,20 @@ function rulesProbe(repo: string, framework: string) {
 }
 
 /**
- * A screen written as frontend-rules-angular and ngrx-signalstore say, with
- * the skill's store and its tests (the marble test of rxMethod included):
- * it passes lint and its specs, and the DevTools are in a development build
- * and out of a production one (D32).
+ * A screen written as frontend-rules-angular and ngrx-signalstore say, over
+ * the generated API client (D36): the store injects API_CLIENT, its specs
+ * give stand-ins from createMockApi (the marble test of rxMethod
+ * included), and it passes lint and its specs. The DevTools are in a
+ * development build and out of a production one (D32).
  */
 function angularScreenProbe(repo: string) {
   const app = join(repo, 'apps', 'redesign-web');
   const files: Record<string, string> = {
-    'src/app/api/index.ts': `import { Injectable } from '@angular/core';
-
-export type InvoiceStatus = 'Open' | 'Paid';
-export interface Invoice {
-  id: string;
-  status: InvoiceStatus;
-  total: number;
-}
-
-/** A stand-in for the generated client. */
-@Injectable({ providedIn: 'root' })
-export class InvoicesApi {
-  listInvoices(): Promise<Invoice[]> {
-    return Promise.resolve([]);
-  }
-
-  searchInvoices(query: { query: string }): Promise<Invoice[]> {
-    return Promise.resolve(query.query ? [] : []);
-  }
-}
-`,
-    'src/app/api/index.spec.ts': `import { describe, expect, it } from 'vitest';
-import { InvoicesApi } from './index';
-
-describe('InvoicesApi', () => {
-  it('lists no invoices yet', async () => {
-    expect(await new InvoicesApi().listInvoices()).toEqual([]);
-  });
-});
-`,
     'src/app/invoices/invoices.store.ts': `import { computed, inject } from '@angular/core';
 import {
   patchState,
   signalStore,
   withComputed,
-  withHooks,
   withMethods,
   withState,
 } from '@ngrx/signals';
@@ -898,58 +879,50 @@ import {
   switchMap,
   tap,
 } from 'rxjs';
-import { InvoicesApi, type Invoice, type InvoiceStatus } from '../api';
+import { API_CLIENT, type Invoice } from '../api';
 import { withDevtools } from '../devtools';
 
-interface InvoiceListState {
-  invoices: Invoice[];
-  status: InvoiceStatus | 'all';
+interface InvoiceState {
+  invoice: Invoice | null;
   loading: boolean;
   error: string | null;
 }
 
-const initialState: InvoiceListState = {
-  invoices: [],
-  status: 'all',
+const initialState: InvoiceState = {
+  invoice: null,
   loading: false,
   error: null,
 };
 
-export const InvoiceListStore = signalStore(
-  withDevtools('invoices'),
+export const InvoiceStore = signalStore(
+  withDevtools('invoice'),
   withState(initialState),
-  withComputed(({ invoices, status }) => ({
-    shown: computed(() =>
-      status() === 'all'
-        ? invoices()
-        : invoices().filter((i) => i.status === status()),
-    ),
-    openTotal: computed(() =>
-      invoices()
-        .filter((i) => i.status === 'Open')
-        .reduce((sum, i) => sum + i.total, 0),
-    ),
+  withComputed(({ invoice }) => ({
+    locked: computed(() => invoice()?.status === 'Locked'),
   })),
-  withMethods((store, api = inject(InvoicesApi)) => ({
-    async load(): Promise<void> {
+  withMethods((store, api = inject(API_CLIENT)) => ({
+    async lock(): Promise<void> {
+      const invoice = store.invoice();
+      if (!invoice) return;
       patchState(store, { loading: true, error: null });
       try {
+        await api.lockInvoice({ id: invoice.id });
         patchState(store, {
-          invoices: await api.listInvoices(),
+          invoice: await api.getInvoice({ id: invoice.id }),
           loading: false,
         });
       } catch (error) {
         patchState(store, { loading: false, error: String(error) });
       }
     },
-    search: rxMethod<string>(
+    find: rxMethod<string>(
       pipe(
         debounceTime(300),
         distinctUntilChanged(),
         tap(() => patchState(store, { loading: true })),
-        switchMap((query) =>
-          from(api.searchInvoices({ query })).pipe(
-            tap((invoices) => patchState(store, { invoices, loading: false })),
+        switchMap((id) =>
+          from(api.getInvoice({ id })).pipe(
+            tap((invoice) => patchState(store, { invoice, loading: false })),
             catchError((error: unknown) => {
               patchState(store, { loading: false, error: String(error) });
               return EMPTY;
@@ -959,11 +932,6 @@ export const InvoiceListStore = signalStore(
       ),
     ),
   })),
-  withHooks({
-    onInit(store) {
-      void store.load();
-    },
-  }),
 );
 `,
     'src/app/invoices/invoices.store.spec.ts': `import { Injector } from '@angular/core';
@@ -972,69 +940,78 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { TestScheduler } from 'rxjs/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { InvoicesApi, type Invoice } from '../api';
-import { InvoiceListStore } from './invoices.store';
+import { API_CLIENT, ApiError, type ApiClient, createMockApi } from '../api';
+import { InvoiceStore } from './invoices.store';
 
-const open = (total: number): Invoice => ({ id: 'a', status: 'Open', total });
-const paid = (total: number): Invoice => ({ id: 'b', status: 'Paid', total });
-
-describe('InvoiceListStore', () => {
-  it('loads invoices and totals the open ones', async () => {
-    const api = {
-      listInvoices: vi.fn().mockResolvedValue([open(120), paid(80)]),
-    };
-    TestBed.configureTestingModule({
-      providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
-    });
-    const store = TestBed.inject(InvoiceListStore);
-    await store.load();
-    expect(store.openTotal()).toBe(120);
-
-    patchState(unprotected(store), { status: 'Paid' });
-    expect(store.shown()).toHaveLength(1);
+const storeWith = (api: ApiClient) => {
+  TestBed.configureTestingModule({
+    providers: [InvoiceStore, { provide: API_CLIENT, useValue: api }],
   });
+  return TestBed.inject(InvoiceStore);
+};
 
-  it('searches once the user stops typing', async () => {
-    const api = {
-      listInvoices: vi.fn().mockResolvedValue([]),
-      searchInvoices: vi.fn().mockResolvedValue([]),
-    };
-    TestBed.configureTestingModule({
-      providers: [InvoiceListStore, { provide: InvoicesApi, useValue: api }],
-    });
-    const store = TestBed.inject(InvoiceListStore);
+describe('InvoiceStore', () => {
+  it('finds an invoice once the user stops typing', async () => {
+    const api = createMockApi();
+    const getInvoice = vi.spyOn(api, 'getInvoice');
+    const store = storeWith(api);
     const injector = TestBed.inject(Injector);
     new TestScheduler((actual, expected) =>
       expect(actual).toEqual(expected),
     ).run(({ cold, flush }) => {
-      store.search(cold('a 100ms b 400ms |', { a: 'inv', b: 'invo' }), {
+      store.find(cold('a 100ms b 400ms |', { a: 'id', b: 'id-1' }), {
         injector,
       });
       flush();
     });
-    await Promise.resolve();
-    expect(api.searchInvoices).toHaveBeenCalledExactlyOnceWith({
-      query: 'invo',
+    expect(getInvoice).toHaveBeenCalledExactlyOnceWith({ id: 'id-1' });
+    await vi.waitFor(() => expect(store.invoice()?.id).toBe('id-1'));
+  });
+
+  it('locks the invoice it shows', async () => {
+    const shown = await createMockApi().getInvoice({ id: 'id-1' });
+    const store = storeWith(
+      createMockApi({
+        getInvoice: () => Promise.resolve({ ...shown, status: 'Locked' }),
+      }),
+    );
+    patchState(unprotected(store), { invoice: shown });
+    expect(store.locked()).toBe(false);
+    await store.lock();
+    expect(store.locked()).toBe(true);
+  });
+
+  it('shows a call the backend refused', async () => {
+    const store = storeWith(
+      createMockApi({
+        lockInvoice: () =>
+          Promise.reject(new ApiError(409, 'EP-0004', 'already locked')),
+      }),
+    );
+    patchState(unprotected(store), {
+      invoice: await createMockApi().getInvoice({ id: 'id-1' }),
     });
+    await store.lock();
+    expect(store.error()).toContain('already locked');
   });
 });
 `,
     'src/app/invoices/invoices.ts': `import { Component, inject } from '@angular/core';
-import { InvoiceListStore } from './invoices.store';
+import { InvoiceStore } from './invoices.store';
 
 @Component({
   selector: 'app-invoices',
   templateUrl: './invoices.html',
-  providers: [InvoiceListStore],
+  providers: [InvoiceStore],
 })
 export class Invoices {
-  protected readonly store = inject(InvoiceListStore);
+  protected readonly store = inject(InvoiceStore);
 }
 `,
-    'src/app/invoices/invoices.html': `@if (store.loading()) {
-  <p>Loading</p>
+    'src/app/invoices/invoices.html': `@if (store.locked()) {
+  <p>Locked</p>
 } @else {
-  <p>{{ store.shown().length }} invoices</p>
+  <p>Open invoices</p>
 }
 `,
     'src/app/invoices/invoices.spec.ts': `import { TestBed } from '@angular/core/testing';
@@ -1042,7 +1019,7 @@ import { describe, expect, it } from 'vitest';
 import { Invoices } from './invoices';
 
 describe('Invoices', () => {
-  it('counts the invoices', async () => {
+  it('reads the store, which the generated client serves', async () => {
     const fixture = TestBed.createComponent(Invoices);
     await fixture.whenStable();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
@@ -1084,8 +1061,130 @@ describe('Invoices', () => {
   expect(dev.code, dev.out).toBe(0);
   expect(bundle(), 'development build').not.toBe('');
   writeFileSync(routesPath, routes);
-  for (const dir of ['src/app/api', 'src/app/invoices'])
-    rmSync(join(app, dir), { recursive: true, force: true });
+  rmSync(join(app, 'src', 'app', 'invoices'), { recursive: true, force: true });
+}
+
+/** A module that reads the generated client as React, Next.js and Vue code imports it, and its spec. */
+const CLIENT_USER: Record<string, string> = {
+  'src/app/check-an-invoice/invoice-status.ts': `import { api, type InvoiceStatus } from '../api';
+
+/** The status of one invoice, from the API client. */
+export async function statusOf(id: string): Promise<InvoiceStatus> {
+  return (await api.getInvoice({ id })).status;
+}
+`,
+  'src/app/check-an-invoice/invoice-status.spec.ts': `import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api, ApiError, createMockApi } from '../api';
+import { statusOf } from './invoice-status';
+
+describe('statusOf', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads the status the client answers with', async () => {
+    const invoice = await createMockApi().getInvoice({ id: 'a' });
+    vi.spyOn(api, 'getInvoice').mockResolvedValue({ ...invoice, status: 'Locked' });
+    expect(await statusOf('a')).toBe('Locked');
+  });
+
+  it('passes on a call the backend refused', async () => {
+    vi.spyOn(api, 'getInvoice').mockRejectedValue(
+      new ApiError(404, 'EP-0001', 'no such invoice'),
+    );
+    await expect(statusOf('a')).rejects.toMatchObject({ status: 404 });
+  });
+});
+`,
+};
+
+/**
+ * The generated API client (D36) in the real app: written by api-client
+ * from the example's shaped 1.1 inventory and screens brief, held by ci,
+ * and with code that uses it, it passes lint, its specs and the build.
+ */
+function apiClientProbe(repo: string, framework: string) {
+  const app = join(repo, 'apps', 'redesign-web');
+  const configPath = join(repo, 'capabilities.config.yaml');
+  const config = readFileSync(configPath, 'utf8');
+  // What the pipeline has written by now: the example's config, its 1.1
+  // backend inventory once extract-types added the shapes, and the brief.
+  sh(
+    repo,
+    `npx --no kit-tools config-from-env --force --env-file ${join(EXAMPLE, 'example.env')}`,
+  );
+  const recorded = (rel: string) =>
+    JSON.parse(readFileSync(join(EXAMPLE, 'recorded', rel), 'utf8'));
+  const inventory = recorded('1.1/inventory/invoicing-backend.json');
+  const shapes = recorded('1.1/types/invoicing-backend.json');
+  const ids: Record<string, string> = {
+    'InvoicesController.getInvoice': 'EP-0001',
+    'InvoicesController.issueCreditNote': 'EP-0002',
+    'HealthController.check': 'EP-0003',
+    'InvoicesController.lockInvoice': 'EP-0004',
+  };
+  inventory.commit = 'c0ffee'.padEnd(40, '0');
+  inventory.types = shapes.types;
+  inventory.endpoints = inventory.endpoints.map(
+    (e: { action_symbol: string }) => ({
+      id: ids[e.action_symbol],
+      ...e,
+      params: shapes.params[e.action_symbol],
+    }),
+  );
+  const data = [
+    'snapshots/1.1/inventory/invoicing-backend.json',
+    'redesign/screens/brief.json',
+  ];
+  for (const [rel, value] of [
+    [data[0]!, inventory],
+    [data[1]!, recorded('redesign/screens/brief.json')],
+  ] as const) {
+    mkdirSync(join(repo, rel, '..'), { recursive: true });
+    writeFileSync(join(repo, rel), `${JSON.stringify(value, null, 2)}\n`);
+  }
+
+  const generated = run(repo, 'npx --no kit-tools api-client');
+  expect(generated.code, generated.out).toBe(0);
+  expect(generated.out).toContain(
+    `api-client: apps/redesign-web/src/app/api (${framework}): 3 methods, 4 types from snapshot 1.1`,
+  );
+  expect(run(repo, 'npx --no kit-tools check-api-client').out).toContain(
+    'check-api-client: ok',
+  );
+
+  if (framework === 'angular') angularScreenProbe(repo);
+  else {
+    for (const [rel, text] of Object.entries(CLIENT_USER)) {
+      mkdirSync(join(app, rel, '..'), { recursive: true });
+      writeFileSync(join(app, rel), text);
+    }
+    const checks = run(
+      repo,
+      'npx nx run-many -t lint test build -p redesign-web --skip-nx-cache',
+    );
+    expect(checks.code, checks.out).toBe(0);
+    rmSync(join(app, 'src', 'app', 'check-an-invoice'), {
+      recursive: true,
+      force: true,
+    });
+  }
+
+  // Edited by hand, the client fails ci until api-client writes it again.
+  const mockPath = join(app, 'src', 'app', 'api', 'mock.ts');
+  const mock = readFileSync(mockPath, 'utf8');
+  writeFileSync(mockPath, mock.replace("status: 'Open'", "status: 'Paid'"));
+  const edited = run(repo, 'npx --no kit-tools ci');
+  expect(edited.code).toBe(1);
+  expect(edited.out).toContain(
+    'check-api-client: apps/redesign-web/src/app/api/mock.ts differs from what api-client writes',
+  );
+  sh(repo, 'npx --no kit-tools api-client');
+  expect(readFileSync(mockPath, 'utf8')).toBe(mock);
+
+  rmSync(join(app, 'src', 'app', 'api'), { recursive: true, force: true });
+  for (const rel of data) rmSync(join(repo, rel), { force: true });
+  rmSync(join(repo, 'snapshots'), { recursive: true, force: true });
+  rmSync(join(repo, 'redesign', 'screens'), { recursive: true, force: true });
+  writeFileSync(configPath, config);
 }
 
 describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
@@ -1195,7 +1294,7 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
     writeFileSync(probePath, original);
 
     rulesProbe(repo, framework);
-    if (framework === 'angular') angularScreenProbe(repo);
+    apiClientProbe(repo, framework);
 
     // The banner setting reaches the app: off, the unit tests see it off.
     const off = run(

@@ -461,12 +461,14 @@ file names (`_pb`, `_pb_service`, `_connect`, `_connectquery`,
 member with one of those names or `sendBeacon` on any object (also by a
 computed key), a declaration or import with one of those names,
 `require()`, `import x = require()`, `import.meta.glob`, an `import('…')`
-type and `import()` of anything but a relative path are banned too.
+type, `import()` of anything but a relative path, and `import()` of a
+file inside `src/app/api/` other than its entry are banned too.
 Inside `src/app/api/`, a component (an Angular decorator, JSX, a `.vue`
 file, in Next.js a route segment), a store, or a re-export of a transport
 or of `generated/` fails lint. Under `REDESIGN_STATE=none` the import rule
 also bans the framework's default library. Code generated into
-`src/app/api/generated/` is not linted.
+`src/app/api/generated/` is not linted; until a generator writes there,
+`check-api-client` refuses any file in it (D36).
 
 The kit's own rules (`graph-rag-kit/*`) ship in the plugin package as
 `@graph-rag-kit/nx/eslint-plugin`, for what no published rule checks: a
@@ -504,7 +506,7 @@ generators write and at what they resolved to on 2026-12-01: ESLint
 `eslint-plugin-vue` 10.8.0 and 10.13.0, `eslint-plugin-react-hooks` 7.1.1.
 What lint cannot see stays advice and code review:
 
-- a transport the API client hands out through a variable, and the client's own hand-written code (5g generates it);
+- an import of a file inside `src/app/api/` through a path alias (`paths` in a tsconfig, `imports` in `package.json`), which the import rule does not resolve; relative imports, static and `import()`, are banned;
 - a network global reached through another variable, `Reflect`, `eval`, or the DOM (an image `src`, a script tag);
 - a generated stub outside the app without its generator's suffix;
 - a package outside the lists (packages are a person's change, and agents add none);
@@ -514,6 +516,11 @@ What lint cannot see stays advice and code review:
 - whether a spec tests what it should, or a reusable component is generic;
 - `test-ci`, which does not wait for `redesign-env` (its per-file targets are Nx Cloud's; the kit's workspaces do not use it);
 - implicit `any`, which is the compiler's job (the apps are generated in strict mode).
+
+Lint runs where someone runs it: the shipped `capabilities-checks`
+workflow runs `nx run-many -t lint test build -p redesign-web` once the
+app exists, beside `kit-tools ci`, which reads the lint settings but does
+not lint.
 
 **D32. Default state management.**
 Angular: NgRx SignalStore. React: built-ins plus TanStack Query. Next.js: Server
@@ -568,10 +575,33 @@ screens have routes and navigation, a light/dark toggle defaulting to the
 system setting, and build, lint, unit tests and a Playwright smoke test pass in
 both themes. Data comes from a mock API generated from the inventory's request
 and response types, behind an API client that one environment flag can point
-at the real backend later. The client lives in
-`apps/redesign-web/src/app/api/` (screens and stores import its
-`index.ts`; code generated for a transport goes in `generated/`, and its
-own files avoid the generated stub suffixes of D31). Screens, stores,
+at the real backend later. `kit-tools api-client` writes the whole client
+(build step 5g): one method per endpoint the screens brief names, named
+after its action, taking one object of its parameters (and `body`) and
+returning a Promise of its response type; `types.ts` from the shapes;
+`createMockApi()`, which answers each method with a sample of its response
+type, the same on every run, and takes stand-ins for single methods; a
+REST transport over `fetch` with JSON; `ApiError` for a refused call; and
+a spec beside each file with code. `REDESIGN_API_URL` (a build-time
+setting, D37) is the flag: empty, the app gets the mock; set, the REST
+transport at that URL. The entry hands out the app's one client and never
+a way to make another: React, Next.js and Vue import `api`; Angular
+injects `API_CLIENT`, an `InjectionToken`. The client leaves out an
+endpoint whose shapes are missing or unresolved, whose type has no finite
+sample, or whose parameters it would name alike, and lists it. A method
+whose verb is not an HTTP verb (`GRPC`, or an entry kind such as `JOB`)
+is served by the mock only: its REST method rejects with status 501 (for
+`GRPC`, until a gRPC transport is generated). The folder is the
+command's: `check-api-client` in ci fails when a file differs by one byte
+from what the command writes now, or when another file or a link is
+there, so the generator lists the folder in `.prettierignore` and
+`check-redesign-web` holds that line. A pull request that changes the
+brief or the shapes, and a kit upgrade, run the command again and commit
+the client with them; `status` asks for the first run. The client lives
+in `apps/redesign-web/src/app/api/` (screens and stores import its
+`index.ts`; `generated/` is kept for code a later generator writes for a
+transport, and stays empty until then; the client's own files avoid the
+generated stub suffixes of D31). Screens, stores,
 hooks and pages reach it through its `index.ts`: Angular injects it, React,
 Next.js and Vue import it, and tests replace it with a stand-in. Its
 methods return Promises of the inventory's types, so the mock, a REST
@@ -581,15 +611,16 @@ that folder, and in Angular `src/app/app.config.ts`, import a transport
 `fetch` or XHR transports, never Angular's `HttpClient`, so `httpResource`
 cannot serve them and Angular's interceptors do not see them: an Angular
 read without a store uses `resource()` with a loader that calls the
-client, and interceptors for auth and retries belong to the transport
-inside `src/app/api/`. A screen's code lives in
+client, and auth and retries belong to the generated transport in
+`src/app/api/` (not in it yet; see the 5g change log), never to
+hand-written code there. A screen's code lives in
 `src/app/<screen key>/`, so the key `api` is reserved: the screen decision
 refuses it. The capabilities' Gherkin scenarios become
 Playwright acceptance tests. The request and response shapes come from the
 inventory's `types` and `params` (D14) of the brief's snapshot; while an
 endpoint the brief names lacks them, `status` names
-`prompts/phase7-types.md`, which extends the extractor, and the mock
-generator refuses that endpoint.
+`prompts/phase7-types.md`, which extends the extractor, and `api-client`
+leaves that endpoint out of the client and lists it.
 
 **D37. Disclaimers.**
 Stitch can hallucinate, and these designs will not be perfect: the first 5
@@ -1863,3 +1894,92 @@ a model use recorded outputs, so the gates are tested without model calls.
     its `dependsOn` would drop the per-file targets Nx infers for it), and
     a parser, processor or rule code swapped in a team entry is beyond the
     comparison; both are listed in D31.
+- 2026-12-02, Phase 7's API client (build step 5g, first pull request):
+  - **Build step 5g in three pull requests**: (1) the API client and its
+    mock; (2) the conversion role, its check and the Playwright acceptance
+    tests; (3) the `/preview/chat/<state>` route and the recorded
+    converted app.
+  - **The client is generated whole** (D36). `kit-tools api-client` writes
+    `apps/redesign-web/src/app/api/` from the screens brief's endpoints and
+    the shapes of the brief's snapshot, for the framework `kit-install.json`
+    records; `check-api-client` runs in ci wherever `check-redesign-web`
+    does. The D31 gap "the client's own hand-written code" is closed: ci
+    refuses any file the command does not write, a link, or a file in
+    `generated/`. A run removes the files an earlier run wrote and leaves
+    any other file for a person, which ci names.
+  - **A mock in the app's process**, not a server: it is the seam D36
+    planned for REST and gRPC alike, needs no port in tests or the smoke
+    test, and its samples are typed literals, so the app's own typecheck
+    proves they fit the inventory's types.
+  - **Samples** are made from each shape, never invented: `<name>-<n>`
+    strings (a date, an email, a uuid or a URL for those formats), numbers
+    `n * 100`, the first enum value, two items per array, and `null` for a
+    nullable member that would need its own type again. A type that needs
+    itself through required members has no finite sample, and the endpoint
+    that names it is left out.
+  - **Partial clients.** D36 said the generator refuses an endpoint
+    without shapes; it now leaves that endpoint out and lists it, as it
+    does an endpoint with no finite sample or with two parameters it would
+    name alike. It fails outright only when the brief names no endpoint it
+    can serve, or when one type name would stand for two shapes. A screen
+    that needs a left-out endpoint stops and reports it, as the rules
+    skills already say.
+  - **`REDESIGN_API_URL`** joins the build-time settings: an http or https
+    URL, or a path on the app's own origin (a proxy). Any other value fails
+    `redesign-env`. Next.js reads it on the server, where only an absolute
+    URL works.
+  - **REST only, for now.** A `GRPC` method rejects with 501 over REST;
+    the browser gRPC transport waits for the `.proto` contract (6a). Auth
+    headers, cookies across origins and retries are not in the transport
+    yet: the real backend is reached in a later step, and its auth is
+    decided there.
+  - **Names.** Methods take their action's name (`getInvoice`); two the
+    same get their controller's name, then the endpoint id. Names that
+    would make lint fail in screens (`fetch` and the other network names),
+    make the client a thenable (`then`) or shadow `Object`'s members get
+    `call` before them. Types keep their inventory name as TypeScript can
+    write it (`PagedResult<Invoice>` is `PagedResultOfInvoice`); the same
+    name from two repos is declared once when the shapes are the same, and
+    refused when they differ.
+- 2026-12-02, review of build step 5g, first pull request (three Opus 5.5
+  reviewers at max effort: correctness, enforcement, hygiene and docs):
+  - **Compared byte for byte.** The first version compared the client
+    after dropping whitespace, quotes, commas and parentheses, so that a
+    formatter would not fail ci. Prettier still failed it (a leading `|`
+    on long unions, unquoted keys, `semi: false`), and the comparison let
+    behaviour change through: a dropped parenthesis, a line break that
+    ends a `return`, inventory text lifted out of a comment. ci now
+    compares bytes, and the generator lists the folder in
+    `.prettierignore`, which `check-redesign-web` holds.
+  - **The entry hands out no transport.** It exported
+    `createApiClient(url)`, which reached any origin; that now lives in
+    `create.ts`, which only the entry imports, and `send` is no longer
+    exported. `import()` of a file inside the client fails lint, as a
+    static import already did; path aliases are listed in D31.
+  - **`generated/` and links.** Nothing writes `generated/` yet, so ci
+    refuses any file there (in Next.js a `route.ts` there was a server
+    route nobody checked), and any symbolic link in the folder.
+  - **The app's own gates run in ci.** `capabilities-checks` ran only
+    `kit-tools ci`, which reads the lint settings but lints nothing, so no
+    rule of D31 ran on a pull request. The workflow now runs
+    `nx run-many -t lint test build -p redesign-web` once the app exists
+    (a gap since build step 5e).
+  - **Deleting `project.json`** switched both app checks off; with the
+    app recorded in `kit-install.json`, ci now fails instead.
+  - **Generated code that did not compile**: the same type from two repos
+    was declared twice; a nullable self-reference failed the whole run; a
+    response type named `Call` met a local name (local names are reserved
+    now); a `$` in a type name and enum values confused the imports, which
+    now come from the shapes, not the text; a brief without an HTTP verb
+    left unused code; a null path parameter's spec expected `null` in the
+    URL. An inventory verb went into a spec unescaped; every inventory
+    value is a literal now.
+  - **status** said to run `api-client` when the run could only fail (no
+    endpoint servable, a name clash, no recorded framework); it now says
+    why and who decides. `REDESIGN_API_URL` refuses `//host`, another
+    origin.
+  - **Docs.** D36 no longer says the generator refuses an endpoint or
+    that interceptors are written in the folder; the Phase 7 prompts and
+    the upgrade notes run `api-client` again; the skills give every reason
+    a method can be missing, and the Angular skill's `app.config.ts` row
+    no longer provides the client's transport.

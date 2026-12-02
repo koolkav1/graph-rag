@@ -46,8 +46,9 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    depend on it), with the pinned Tailwind and lint versions in
    `package.json`, the `REDESIGN_*` inputs in `nx.json` and the
    `.gitignore` line for the settings module `src/redesign-env.ts`, which
-   the `redesign-env` target writes. Change the data and run the tool
-   again; for the app's wiring a person runs the generator again.
+   the `redesign-env` target writes, and the API client in
+   `src/app/api/` (`api-client` writes it). Change the data and run the
+   tool again; for the app's wiring a person runs the generator again.
 4. **Copy evidence snippets from the source file.** Never retype, tidy, shorten
    or merge lines. A check re-reads every snippet from git.
 5. **`ids/` is append-only.** Never change, reorder or reuse an id.
@@ -124,6 +125,7 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `redesign/screens/brief.json`, `designs/<screen>/`  | Phase 7: what to draw per screen, and each design               |
 | `redesign/screens/stitch.json`                      | Phase 7: the Stitch project and each screen (written by tool)   |
 | `apps/redesign-web`, `apps/redesign-web-e2e`        | Phase 7: the sample app and its smoke test (a person installs)  |
+| `apps/redesign-web/src/app/api/`                    | Phase 7: the app's API client (written by `api-client`)         |
 | `history/`, `jira/`                                 | Git history, Jira issues and ticket links                       |
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)               |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                        |
@@ -144,8 +146,9 @@ Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
 `normalize-design`, and for Phase 6 `detect-conventions`, `chat-scaffold`,
 `check-chat`, `chat-pr`, `job-inputs` and `check-jobs`, and for Phase 7
 `screen-inputs`, `check-screens`, `screens-report`,
-`check-screens-brief`, `extract-types`, `check-redesign-web` and
-`redesign-env` (which the app's `redesign-env` target runs).
+`check-screens-brief`, `extract-types`, `check-redesign-web`,
+`redesign-env` (which the app's `redesign-env` target runs), `api-client`
+and `check-api-client`.
 
 `npx --no kit-graph help` lists the Phase 3 to 7 commands: `ping`,
 `load`, `serve`, `propose-projection`, `eval-plan`, `eval-context`,

@@ -68,8 +68,9 @@ tickets closed with no code, and where a ticket and the code disagree.
     values, plus the app's code rules (a spec per unit among them) and a
     ban on reaching the network outside its API client, a light/dark toggle
     and a disclaimer banner. The extractors add
-    the request and response shapes of the endpoints, for the app's mock
-    API.
+    the request and response shapes of the endpoints, and
+    `kit-tools api-client` generates the app's API client and its mock API
+    from them.
 
 AI design tools can hallucinate: the chat designs and the first screens are
 a starting point for how the app could look, not a specification.
@@ -106,7 +107,10 @@ a starting point for how the app could look, not a specification.
   `npx playwright install chromium`), and commit it in a pull request of
   its own. `REDESIGN_FRAMEWORK` and `REDESIGN_STATE` are read when the app
   is first made. `REDESIGN_SHOW_DISCLAIMER_BANNER=false` removes the banner
-  at the next build. The generator, run again, puts the kit's wiring back;
+  at the next build. The app's data comes from a mock API until
+  `REDESIGN_API_URL` names the backend; `npx --no kit-tools api-client`
+  writes the API client when `status` asks, and again after a kit upgrade
+  or a change to the screens brief or the type shapes. The generator, run again, puts the kit's wiring back;
   so does the migration of a kit upgrade.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
