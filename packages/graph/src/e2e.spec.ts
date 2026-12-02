@@ -2485,4 +2485,94 @@ describe('Phase 7: the sample app', () => {
       force: true,
     });
   });
+
+  it('then names each screen to convert, and check-conversion holds a converted screen to its job (5g)', async () => {
+    const app = (rel: string) => join(caps, 'apps/redesign-web', rel);
+    const write = (path: string, text: string) => {
+      mkdirSync(join(path, '..'), { recursive: true });
+      writeFileSync(path, text);
+    };
+    writeFileSync(
+      join(caps, 'kit-install.json'),
+      `${JSON.stringify({ redesignWeb: { framework: 'react', state: 'tanstack-query' } })}\n`,
+    );
+    await ok(runTools('api-client'));
+    let status = await ok(runTools('status'));
+    expect(status).toContain('0 of 5 screens are converted');
+    expect(status).toContain(
+      'next (agent): Follow prompts/phase7-convert.md for the screen close-the-month (Close the month)',
+    );
+    expect(await ok(runTools('preflight', '--phase', 'convert'))).toContain(
+      'ok    next screen: close-the-month (Close the month); 0 of 5 converted',
+    );
+
+    // The screen-builder role's work, as check-conversion reads it.
+    write(
+      app('src/app/close-the-month/close-the-month.tsx'),
+      "import { api } from '../api';\n\nexport const lock = (id: string) => api.lockInvoice({ id });\nexport function CloseTheMonth() {\n  return <h1>Close the month</h1>;\n}\n",
+    );
+    write(
+      app('src/app/routes.tsx'),
+      "export const routes = [\n  { path: '/close-the-month', title: 'Close the month', element: null },\n];\n",
+    );
+    const spec = join(
+      caps,
+      'apps/redesign-web-e2e/src/close-the-month.spec.ts',
+    );
+    const test = `import { expect, test } from '@playwright/test';
+import { mockApi } from './support/mock-api';
+
+test('invoicing.locking.c23d: Lock an invoice', async ({ page }) => {
+  await mockApi(page, [{ method: 'lockInvoice', args: { id: 'open-1' }, resolve: null }]);
+  await page.goto('/close-the-month');
+  await page.getByRole('button', { name: 'Lock open-1' }).click();
+  await expect(page.getByText('Locked')).toBeVisible();
+});
+`;
+    write(spec, test);
+    expect(await ok(runTools('check-conversion'))).toContain(
+      'check-conversion: ok',
+    );
+    status = await ok(runTools('status'));
+    expect(status).toContain('1 of 5 screens are converted');
+    expect(status).toContain(
+      'for the screen correct-a-closed-month (Correct a closed month)',
+    );
+
+    // A test retitled, one more, no mock answer; a call to another
+    // screen's endpoint; a folder that is no screen.
+    write(
+      spec,
+      test
+        .replace('c23d: Lock an invoice', 'c23d: Locks an invoice')
+        .replace(
+          "  await mockApi(page, [{ method: 'lockInvoice', args: { id: 'open-1' }, resolve: null }]);\n",
+          '',
+        ) +
+        "\ntest('invoicing.invoices.faed: Look up a missing invoice', async ({ page }) => {\n  await mockApi(page, [{ method: 'getInvoice', reject: { status: 404 } }]);\n  await page.goto('/close-the-month');\n  await expect(page).toHaveTitle(/x/);\n});\n",
+    );
+    write(
+      app('src/app/close-the-month/find.ts'),
+      "import { api } from '../api';\n\nexport const find = (id: string) => api.getInvoice({ id });\n",
+    );
+    write(app('src/app/shared/format.ts'), 'export const x = 1;\n');
+    const failed = await runTools('check-conversion');
+    expect(failed.code).toBe(1);
+    for (const problem of [
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.spec.ts titles invoicing.locking.c23d "invoicing.locking.c23d: Locks an invoice"; the scenario\'s title is "invoicing.locking.c23d: Lock an invoice"',
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.spec.ts: invoicing.locking.c23d sets no answers for the mock',
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.spec.ts has the test "invoicing.invoices.faed: Look up a missing invoice", which is not a scenario of the job',
+      'close-the-month: apps/redesign-web/src/app/close-the-month/find.ts calls getInvoice (EP-0001), an endpoint redesign/screens/brief.json does not list for this screen',
+      'apps/redesign-web/src/app/shared/ is not an approved screen of redesign/screens/brief.json',
+    ])
+      expect(failed.err).toContain(problem);
+    // ci runs it with the app's other checks.
+    expect((await runTools('ci')).err).toContain(
+      'check-conversion: close-the-month',
+    );
+
+    rmSync(join(caps, 'kit-install.json'), { force: true });
+    for (const dir of ['apps/redesign-web/src', 'apps/redesign-web-e2e'])
+      rmSync(join(caps, dir), { recursive: true, force: true });
+  });
 });

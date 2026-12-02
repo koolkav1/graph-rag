@@ -4,6 +4,7 @@
 
 import type { ApiMethod, ApiModel } from './api-client.js';
 import { commentText, literal, propertyKey } from './api-code.js';
+import { seedFile, seedSpec } from './api-seed.js';
 
 /** The base URL the generated specs send to; never contacted. */
 const TEST_BASE = 'https://api.example.test';
@@ -35,7 +36,7 @@ const argsOptional = (m: ApiMethod) =>
   !m.body && m.params.every((p) => !p.required);
 
 /** The sample arguments the specs call a method with, as a literal; '' for none. */
-function sampleArgs(m: ApiMethod, pad: string): string {
+export function sampleArgs(m: ApiMethod, pad: string): string {
   if (!m.params.length && !m.body) return '';
   const value: Record<string, unknown> = {};
   for (const p of m.params) value[p.key] = p.sample;
@@ -427,14 +428,16 @@ function createFile(model: ApiModel): string {
   return `${header(model)}import type { ApiClient } from './client';
 import { createMockApi } from './mock';
 import { createRestApi } from './rest';
+import { withMockAnswers } from './seed';
 
 /**
- * The mock when REDESIGN_API_URL is empty, else the backend at that URL
- * (D36). Only the entry calls it, with the app's setting: it is not
- * exported from there, so no screen picks another backend.
+ * The mock, with the answers acceptance tests set in front of it, when
+ * REDESIGN_API_URL is empty; else the backend at that URL (D36). Only the
+ * entry calls it, with the app's setting: it is not exported from there,
+ * so no screen picks another backend.
  */
 export function createApiClient(apiUrl: string): ApiClient {
-  return apiUrl ? createRestApi(apiUrl) : createMockApi();
+  return apiUrl ? createRestApi(apiUrl) : withMockAnswers(createMockApi());
 }
 `;
 }
@@ -487,6 +490,10 @@ function indexFile(model: ApiModel, framework: string): string {
       : []),
     `export { ApiError } from './errors';`,
     `export { createMockApi } from './mock';`,
+    // Next.js's mock-api route gives the server's mock its answers.
+    ...(framework === 'next'
+      ? [`export { addMockAnswers, type MockAnswer } from './seed';`]
+      : []),
   ].join('\n');
   const imports = `import { redesignEnv } from '../../redesign-env';
 import type { ApiClient } from './client';
@@ -550,6 +557,8 @@ export function apiFiles(
     ['mock.spec.ts', mockSpec(model)],
     ['mock.ts', mockFile(model)],
     ['rest.spec.ts', restSpec(model)],
+    ['seed.spec.ts', seedSpec(model)],
+    ['seed.ts', seedFile(model)],
     ['rest.ts', restFile(model)],
     ['types.ts', typesFile(model)],
   ]);

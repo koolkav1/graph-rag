@@ -137,6 +137,10 @@ the client with what the installed kit writes.
 | `phase55-design`      | The chat panel's designs, mapped onto your theme tokens                     |
 | `phase6-chat`         | The chat panel in your frontend, as one draft pull request                  |
 | `phase6-jobs`         | Use cases and user jobs per role, derived from the capabilities             |
+| `phase7-screens`      | The user jobs ranked, and five screens proposed for a person to approve     |
+| `phase7-design`       | The approved screens' designs, mapped onto your theme tokens                |
+| `phase7-types`        | The request and response shapes of the screens' endpoints                   |
+| `phase7-convert`      | One screen in the sample app, with an acceptance test per scenario          |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
@@ -255,8 +259,11 @@ the request and response shapes of every endpoint to the inventory
 app's API client from them: one typed method per endpoint the screens
 call, a mock API inside the app that answers with samples of those types,
 and a REST transport that `REDESIGN_API_URL` switches on; ci holds the
-client to what the command writes. Converting the screens into the app,
-with the acceptance tests, comes in the next kit release.
+client to what the command writes. Then a `screen-builder` agent converts
+one approved screen per pull request into the app, with a Playwright
+acceptance test for every scenario of the screen's job, each telling the
+mock what to answer; `kit-tools check-conversion` holds the tests to the
+scenarios one to one, and the shipped workflow runs them.
 
 ## Harness support
 
@@ -303,7 +310,8 @@ says so, and the generated app shows a banner saying so.
 ## Roadmap
 
 - Phase prompts and tools, in phase order (next: the rest of Phase 7, the
-  screens converted into the sample app and its acceptance tests)
+  chat panel's preview route in the sample app and a recorded converted
+  app)
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.

@@ -111,7 +111,10 @@ a starting point for how the app could look, not a specification.
   `REDESIGN_API_URL` names the backend; `npx --no kit-tools api-client`
   writes the API client when `status` asks, and again after a kit upgrade
   or a change to the screens brief or the type shapes. The generator, run again, puts the kit's wiring back;
-  so does the migration of a kit upgrade.
+  so does the migration of a kit upgrade. Then the screens are converted
+  one per pull request (`prompts/phase7-convert.md`); try each screen with
+  `npx nx run redesign-web:serve` before merging. The capabilities-checks
+  workflow runs the app's Playwright tests, so it installs a browser.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
   endpoints in use are never offered for retirement.

@@ -7,7 +7,7 @@ description: Checks that everything a phase needs is in place before the phase s
 
 Run the check for the phase you are about to start:
 
-    npx --no kit-tools preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign|types> [--snapshot <label>]
+    npx --no kit-tools preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign|types|convert> [--snapshot <label>]
 
 The graph phases (`graph`, `triage-eval`, `serve`, `roadmap`) need no source clones; they
 check the graph store, the embedding model and, through
@@ -18,7 +18,10 @@ needs the Phase 5.5 theme and the Phase 6 jobs, and checks Stitch only
 once a person has approved the screens. `types` is Phase 7's too
 (`prompts/phase7-types.md`): the screens brief, the brief snapshot's
 manifest, and a clone and an extractor for each repo whose inventory lacks
-the shapes of the endpoints the brief names.
+the shapes of the endpoints the brief names. `convert` is Phase 7's last
+(`prompts/phase7-convert.md`): the installed app, its API client as
+`api-client` writes it, the `screen-builder` and rules skills, and the
+next screen to convert.
 
 Read every line. Each is `ok`, `warn` or `FAIL`.
 

@@ -1,8 +1,13 @@
-import { redesignWebInstalled } from '../lib/redesign-web.js';
+import { API_DIR, apiClientDrift } from '../lib/api-client.js';
+import { conversionState } from '../lib/conversion.js';
+import {
+  redesignWebInstalled,
+  redesignWebRecord,
+} from '../lib/redesign-web.js';
 import { screenShapeGaps } from '../lib/shapes.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   checkoutPath,
@@ -83,6 +88,7 @@ const PHASES = [
   'jobs',
   'redesign',
   'types',
+  'convert',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -252,6 +258,12 @@ export async function preflight(
     phase === 'redesign'
   ) {
     redesignPreflight(ctx, config, phase, findings);
+    checkModels(ctx.env, findings);
+    return findings;
+  }
+
+  if (phase === 'convert') {
+    convertPreflight(ctx, findings);
     checkModels(ctx.env, findings);
     return findings;
   }
@@ -988,6 +1000,73 @@ export const checkSkillsCommand: Command = {
  * endpoints, and each repo whose inventory lacks their shapes has a clone,
  * an extractor and the snapshot's manifest.
  */
+/** Phase 7's conversion (D36): the app, its current API client, the skills, and the next screen. */
+function convertPreflight(ctx: Ctx, findings: Finding[]) {
+  const root = ctx.paths.root;
+  const record = redesignWebRecord(root);
+  if (!redesignWebInstalled(root) || !record) {
+    findings.push({
+      level: 'fail',
+      check: 'redesign app',
+      detail:
+        'apps/redesign-web is not installed, or kit-install.json does not record it; a person runs npx nx g @graph-rag-kit/nx:redesign-web',
+    });
+    return;
+  }
+  findings.push({
+    level: 'ok',
+    check: 'redesign app',
+    detail: `apps/redesign-web (${record.framework}, state ${record.state})`,
+  });
+  let drift: string[];
+  try {
+    drift = existsSync(join(root, API_DIR))
+      ? apiClientDrift(ctx.paths)
+      : [`${API_DIR} is missing; run npx --no kit-tools api-client`];
+  } catch (err) {
+    drift = [(err as Error).message];
+  }
+  findings.push(
+    drift.length
+      ? { level: 'fail', check: 'api client', detail: drift.join('; ') }
+      : { level: 'ok', check: 'api client', detail: API_DIR },
+  );
+  const state = conversionState(ctx.paths);
+  const left = (state?.screens ?? []).filter(
+    (s) => !state!.converted.includes(s.key),
+  );
+  findings.push(
+    left.length
+      ? {
+          level: 'ok',
+          check: 'next screen',
+          detail: `${left[0]!.key} (${left[0]!.title}); ${state!.converted.length} of ${state!.screens.length} converted`,
+        }
+      : {
+          level: 'warn',
+          check: 'next screen',
+          detail: 'every approved screen is converted',
+        },
+  );
+  const skills = installedSkills(root);
+  for (const [skill, how] of [
+    [
+      'screen-builder',
+      'a person runs npx nx g @graph-rag-kit/nx:init --design',
+    ],
+    [
+      `frontend-rules-${record.framework}`,
+      'a person runs npx nx g @graph-rag-kit/nx:redesign-web, which adds the framework set',
+    ],
+  ] as const)
+    if (skills && !skills.has(skill))
+      findings.push({
+        level: 'warn',
+        check: `skill ${skill}`,
+        detail: `not installed; ${how}`,
+      });
+}
+
 function typesPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
   let shapes: ReturnType<typeof screenShapeGaps>;
   try {

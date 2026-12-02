@@ -3,6 +3,7 @@
 
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -18,6 +19,7 @@ import {
   appFramework,
   strayFiles,
 } from '../lib/api-client.js';
+import { conversionProblems } from '../lib/conversion.js';
 import { UserError } from '../lib/io.js';
 import {
   REDESIGN_APP,
@@ -83,12 +85,19 @@ export const apiClientCommand: Command = {
   run(ctx) {
     const root = ctx.paths.root;
     const framework = appFramework(root);
-    const { model, files } = apiClientFiles(ctx.paths, framework);
+    const { model, files, outside } = apiClientFiles(ctx.paths, framework);
     const dir = join(root, API_DIR);
     let changed = 0;
-    for (const [rel, text] of files) {
-      const path = join(dir, rel);
-      if (existsSync(path) && readFileSync(path, 'utf8') === text) continue;
+    const targets = [
+      ...[...files].map(([rel, text]) => [join(dir, rel), text] as const),
+      ...[...outside].map(([rel, text]) => [join(root, rel), text] as const),
+    ];
+    for (const [path, text] of targets) {
+      // A link in its place is replaced, never written through.
+      if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
+        rmSync(path);
+      else if (existsSync(path) && readFileSync(path, 'utf8') === text)
+        continue;
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, text);
       changed++;
@@ -122,5 +131,19 @@ export const checkApiClientCommand: Command = {
   usage: '',
   run(ctx) {
     return report(ctx, 'check-api-client', apiClientDrift(ctx.paths));
+  },
+};
+
+export const checkConversionCommand: Command = {
+  name: 'check-conversion',
+  summary:
+    "Check the approved screens converted into the redesign app: each screen's entry and route, one Playwright acceptance test per scenario of its job (titled with the scenario id, setting the mock's answers, asserting), and calls only to its own endpoints",
+  usage: '',
+  run(ctx) {
+    return report(
+      ctx,
+      'check-conversion',
+      conversionProblems(ctx.paths, appFramework(ctx.paths.root)),
+    );
   },
 };

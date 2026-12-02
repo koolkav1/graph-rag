@@ -48,3 +48,10 @@ jobs:
       # client's specs; kit-tools ci only checks that the wiring is the kit's.
       - if: hashFiles('apps/redesign-web/project.json') != ''
         run: npx nx run-many -t lint test build -p redesign-web
+
+      # Phase 7 (D36): the smoke test in both themes and the acceptance tests,
+      # one per scenario of each converted screen's job, on the mock API.
+      - if: hashFiles('apps/redesign-web/project.json') != ''
+        run: |
+          npx playwright install --with-deps chromium
+          npx nx run redesign-web-e2e:e2e

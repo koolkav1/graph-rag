@@ -73,6 +73,7 @@ import {
 import {
   apiClientCommand,
   checkApiClientCommand,
+  checkConversionCommand,
   checkRedesignWebCommand,
   redesignEnvCommand,
 } from './commands/app.js';
@@ -186,6 +187,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkBriefCommand,
       checkRedesignWebCommand,
       checkApiClientCommand,
+      checkConversionCommand,
       checkChatCommand,
       checkJobsCommand,
       checkScreensCommand,

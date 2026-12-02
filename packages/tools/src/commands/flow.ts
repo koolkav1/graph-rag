@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { API_DIR, apiClientDrift, apiModel } from '../lib/api-client.js';
+import { conversionProblems, conversionState } from '../lib/conversion.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
@@ -564,9 +565,22 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
       who: 'agent',
       pending: [...pending, ...unresolved],
     };
+  // One screen per pull request, in the brief's order (D36).
+  const conversion = conversionState(p);
+  const left = (conversion?.screens ?? []).filter(
+    (s) => !conversion!.converted.includes(s.key),
+  );
+  const generated = `${shaped}, and the API client is generated`;
+  if (left.length)
+    return {
+      stage: `${generated}; ${conversion!.converted.length} of ${conversion!.screens.length} screens are converted`,
+      next: `Follow prompts/phase7-convert.md for the screen ${left[0]!.key} (${left[0]!.title})`,
+      who: 'agent',
+      pending: [...pending, ...unresolved],
+    };
   return {
-    stage: `${shaped}, and the API client is generated`,
-    next: 'Nothing more for now: converting the approved screens into the app (with the acceptance tests) arrives in a later kit release',
+    stage: `${generated}, and every approved screen is converted`,
+    next: 'Nothing more for now: the preview route for the chat panel and a recorded converted app arrive in a later kit release',
     who: 'person',
     pending: [...pending, ...unresolved],
   };
@@ -748,6 +762,17 @@ export const ciCommand: Command = {
         client = [(err as Error).message];
       }
       step('check-api-client', client);
+      // D36: the converted screens and their acceptance tests.
+      const record = redesignWebRecord(ctx.paths.root);
+      if (record && redesignWebInstalled(ctx.paths.root)) {
+        let converted: string[];
+        try {
+          converted = conversionProblems(ctx.paths, record.framework);
+        } catch (err) {
+          converted = [(err as Error).message];
+        }
+        step('check-conversion', converted);
+      }
     }
     if (base)
       step('check-pr', () => checkPr(ctx.paths.root, base, deciderRules(ctx)));

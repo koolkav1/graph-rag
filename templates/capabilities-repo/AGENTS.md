@@ -126,6 +126,9 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `redesign/screens/stitch.json`                      | Phase 7: the Stitch project and each screen (written by tool)   |
 | `apps/redesign-web`, `apps/redesign-web-e2e`        | Phase 7: the sample app and its smoke test (a person installs)  |
 | `apps/redesign-web/src/app/api/`                    | Phase 7: the app's API client (written by `api-client`)         |
+| `apps/redesign-web/src/app/<screen>/`               | Phase 7: a converted screen (the `screen-builder` role)         |
+| `apps/redesign-web-e2e/src/<screen>.spec.ts`        | Phase 7: its acceptance tests, one per scenario of its job      |
+| `apps/redesign-web-e2e/src/support/mock-api.ts`     | Phase 7: answers for the mock (written by `api-client`)         |
 | `history/`, `jira/`                                 | Git history, Jira issues and ticket links                       |
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)               |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                        |
@@ -147,8 +150,8 @@ Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
 `check-chat`, `chat-pr`, `job-inputs` and `check-jobs`, and for Phase 7
 `screen-inputs`, `check-screens`, `screens-report`,
 `check-screens-brief`, `extract-types`, `check-redesign-web`,
-`redesign-env` (which the app's `redesign-env` target runs), `api-client`
-and `check-api-client`.
+`redesign-env` (which the app's `redesign-env` target runs), `api-client`,
+`check-api-client` and `check-conversion`.
 
 `npx --no kit-graph help` lists the Phase 3 to 7 commands: `ping`,
 `load`, `serve`, `propose-projection`, `eval-plan`, `eval-context`,
@@ -163,6 +166,6 @@ harness supports subagents: `backend-explorer`, `frontend-explorer`,
 `ticket-matcher`, `delta-writer` and `delta-verifier`, for Phase 4
 `triage-judge`, for Phase 5 `gap-analyst`, for Phase 5.5 `design-brief`,
 for Phase 6 `chat-panel-builder` and `job-analyst`, and for Phase 7
-`screen-ranker` and `design-brief`. If a subagent is not
+`screen-ranker`, `design-brief` and `screen-builder`. If a subagent is not
 available, start a general one and tell it to load the skill of the same
 name.

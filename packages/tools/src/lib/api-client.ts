@@ -26,7 +26,16 @@ import { refsOf, type ShapeGap, shapeGaps, typeNamesOf } from './shapes.js';
 import { endpointsById, loadInventories } from './snapshot.js';
 import type { Endpoint, EndpointParam, Inventory, Shape } from './types.js';
 import { apiFiles } from './api-files.js';
+import {
+  E2E_HELPER,
+  e2eHelper,
+  MOCK_ROUTE,
+  nextRoute,
+  nextRouteSpec,
+} from './api-seed.js';
 
+/** The app's Playwright project, relative to the workspace. */
+export const REDESIGN_E2E = `${REDESIGN_APP}-e2e`;
 /** The client's folder, relative to the workspace. */
 export const API_DIR = `${REDESIGN_APP}/src/app/api`;
 /** Where code generated for a transport will go (D36); until a generator writes there, ci refuses any file in it. */
@@ -320,9 +329,27 @@ function apiMethod(
 export function apiClientFiles(
   paths: Paths,
   framework: string,
-): { model: ApiModel; files: Map<string, string> } {
+): {
+  model: ApiModel;
+  files: Map<string, string>;
+  /** Files outside the client's folder, relative to the workspace: the e2e helper, and Next.js's mock-api route. */
+  outside: Map<string, string>;
+} {
   const model = apiModel(paths);
-  return { model, files: apiFiles(model, framework) };
+  const outside = new Map<string, string>([
+    [`${REDESIGN_E2E}/${E2E_HELPER}`, e2eHelper(model, framework)],
+  ]);
+  if (framework === 'next') {
+    outside.set(
+      `${REDESIGN_APP}/src/app/${MOCK_ROUTE}/route.ts`,
+      nextRoute(model),
+    );
+    outside.set(
+      `${REDESIGN_APP}/src/app/${MOCK_ROUTE}/route.spec.ts`,
+      nextRouteSpec(model),
+    );
+  }
+  return { model, files: apiFiles(model, framework), outside };
 }
 
 /** The framework the app was made with, from kit-install.json. */
@@ -385,8 +412,9 @@ export function apiClientDrift(paths: Paths): string[] {
   if (!record) return []; // check-redesign-web reports it
   const fix = 'run npx --no kit-tools api-client and commit the result';
   let files: Map<string, string>;
+  let outside: Map<string, string>;
   try {
-    files = apiClientFiles(paths, record.framework).files;
+    ({ files, outside } = apiClientFiles(paths, record.framework));
   } catch (err) {
     if (!(err instanceof UserError)) throw err;
     return [`${API_DIR} cannot be generated now: ${err.message}`];
@@ -399,6 +427,17 @@ export function apiClientDrift(paths: Paths): string[] {
     else if (readFileSync(path, 'utf8') !== text)
       problems.push(
         `${API_DIR}/${rel} differs from what api-client writes from the screens brief and the inventory shapes; ${fix}`,
+      );
+  }
+  for (const [rel, text] of outside) {
+    const path = join(root, rel);
+    if (!existsSync(path)) problems.push(`${rel} is missing; ${fix}`);
+    else if (
+      lstatSync(path).isSymbolicLink() ||
+      readFileSync(path, 'utf8') !== text
+    )
+      problems.push(
+        `${rel} differs from what api-client writes for the acceptance tests' mock answers; ${fix}`,
       );
   }
   for (const rel of linksIn(dir))

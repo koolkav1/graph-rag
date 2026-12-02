@@ -181,7 +181,7 @@ Only a GitHub Actions workflow ships.
 **D17. Agent roles are portable skills.**
 Each role (backend explorer, frontend explorer, taxonomy, decipher, verifier,
 delta writer, delta verifier, ticket matcher, triage judge, gap analyst,
-design brief, chat panel builder, job analyst, screen ranker) is a skill with its instructions,
+design brief, chat panel builder, job analyst, screen ranker, screen builder) is a skill with its instructions,
 output schema and self-check. Small per-harness wrapper files carry the model
 setting and point at the skill: `.cursor/agents/`, `.claude/agents/`,
 `.github/agents/*.agent.md`. "Subagent missing" falls back to "load the skill".
@@ -229,7 +229,7 @@ capabilities repo.
 
 Written by this kit: `preflight`, `build-extractor`, `git-history-mine`,
 `jira-fetch`, `capability-taxonomy`, the role skills (D17, including
-`screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`,
+`screen-ranker` and `screen-builder`), `graph-load`, `triage-judge`, `gap-analyst`,
 `design-brief`, `chat-panel-builder`, `job-analyst` and
 `tailwind-v4-tokens`, and, each in its framework's set, `ngrx-signalstore`
 and one `frontend-rules-<framework>` per redesign framework (Angular,
@@ -615,8 +615,29 @@ client, and auth and retries belong to the generated transport in
 `src/app/api/` (not in it yet; see the 5g change log), never to
 hand-written code there. A screen's code lives in
 `src/app/<screen key>/`, so the key `api` is reserved: the screen decision
-refuses it. The capabilities' Gherkin scenarios become
-Playwright acceptance tests. The request and response shapes come from the
+refuses it, as it refuses `ui` (D31's reusable components) and
+`mock-api` (below). The capabilities' Gherkin scenarios become
+Playwright acceptance tests. The `screen-builder` role converts one
+approved screen per pull request, in the brief's order (`status` names the
+next): its folder, its route, and `apps/redesign-web-e2e/src/<key>.spec.ts`
+with one test per scenario of the screen's job, titled
+`<scenario id>: <scenario title>`. A test's Given steps are answers it sets
+for the mock with `mockApi(page, answers)`, a helper `api-client` writes
+into the e2e project: each answer resolves or rejects calls of one method
+whose argument holds the keys it names, and any other call gets the
+mock's samples. In the browser the helper sets them before the page
+loads; in Next.js, whose mock runs on the server, it also posts them to
+the app's `mock-api` route, which `api-client` writes too and which
+answers 404 once `REDESIGN_API_URL` names a backend. Since answers match by
+argument, and a Next.js page keeps what it read for the same arguments,
+each scenario uses its own ids. `kit-tools check-conversion`, in ci, holds
+each converted screen to its entry file and route, to exactly one running
+test per scenario with that title, each setting answers, opening the
+screen and asserting, to calls (through the client held as `api`) and
+answers only of the screen's own endpoints, and every folder of
+`src/app/` to an approved screen or a reserved key. The shipped
+`capabilities-checks` workflow runs the Playwright tests, smoke and
+acceptance, once the app exists. The request and response shapes come from the
 inventory's `types` and `params` (D14) of the brief's snapshot; while an
 endpoint the brief names lacks them, `status` names
 `prompts/phase7-types.md`, which extends the extractor, and `api-client`
@@ -1983,3 +2004,32 @@ a model use recorded outputs, so the gates are tested without model calls.
     the upgrade notes run `api-client` again; the skills give every reason
     a method can be missing, and the Angular skill's `app.config.ts` row
     no longer provides the client's transport.
+- 2026-12-02, Phase 7's conversion (build step 5g, second pull request):
+  - **Choices** (the person running the kit, 2026-12-02): the
+    `screen-builder` role writes the acceptance tests and a script checks
+    them, rather than generated stubs the role fills; tests set the mock's
+    answers per scenario, rather than living with its samples; one pull
+    request per screen; the shipped workflow runs Playwright.
+  - **Answers by argument.** A first idea keyed answers by method. In
+    Next.js the mock runs inside `"use cache"` functions on the server,
+    where no browser setting reaches and a cached read outlives a test, so
+    answers match by method and argument, and the skill gives each
+    scenario its own ids. In Next.js answers reach the server through a
+    generated `mock-api` route; it keeps them in the server's process
+    (`globalThis`), which the route and the pages share. The route is not
+    in `src/app/api/` (lint bans route segments there), so its key is
+    reserved, and `api-client` writes it and its spec, and ci compares
+    them, like the e2e helper.
+  - **What the check reads.** Test titles, `mockApi`, `expect`, `goto` and
+    `method:` are read from the spec text with comments blanked, and a
+    screen's calls from `api.<method>` in its folder. A screen that holds
+    the client under another name, or a test that builds a title at run
+    time, escapes the check; the skill says how to write them, lint and
+    the tests themselves do the rest.
+  - **Scenarios are the job's.** A screen's tests cover every scenario of
+    its job's use cases (`redesign/jobs/jobs.json`), titled as in the
+    brief's snapshot. The scenarios speak from the backend's side; the
+    role acts as the screen's user to cause each request, and a scenario
+    the screen can only partly show keeps its test and is reported.
+  - **Preflight** gains `--phase convert`: the app, a current API client,
+    the role and rules skills, and the next screen.
