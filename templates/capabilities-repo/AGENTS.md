@@ -125,6 +125,7 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `redesign/screens/brief.json`, `designs/<screen>/`  | Phase 7: what to draw per screen, and each design               |
 | `redesign/screens/stitch.json`                      | Phase 7: the Stitch project and each screen (written by tool)   |
 | `apps/redesign-web`, `apps/redesign-web-e2e`        | Phase 7: the sample app and its smoke test (a person installs)  |
+| `apps/redesign-web/src/app/api/`                    | Phase 7: the app's API client (written by `api-client`)         |
 | `history/`, `jira/`                                 | Git history, Jira issues and ticket links                       |
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)               |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                        |

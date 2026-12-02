@@ -3,7 +3,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { API_DIR, apiClientDrift } from '../lib/api-client.js';
+import { API_DIR, apiClientDrift, apiModel } from '../lib/api-client.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
@@ -524,8 +524,33 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
       pending: [...pending, ...unresolved],
     };
   const shaped = `Phase 7: ${app} is installed and the screens' endpoints have their shapes`;
+  if (!record)
+    return {
+      stage: shaped,
+      next: `A person runs npx nx g @graph-rag-kit/nx:redesign-web: kit-install.json does not record the app's framework, which the API client is written for`,
+      who: 'person',
+      pending: [...pending, ...unresolved],
+    };
   // D36: the API client is generated from those shapes, and must be what
-  // api-client writes now.
+  // api-client writes now. When it cannot be written, say why rather than
+  // ask for a run that fails.
+  let model: ReturnType<typeof apiModel>;
+  try {
+    model = apiModel(p);
+  } catch (err) {
+    if (!(err instanceof UserError)) throw err;
+    return {
+      stage: `${shaped}; the API client cannot be written: ${err.message}`,
+      next: 'A person decides how to make the endpoints servable: the extractor resolves their shapes (prompts/phase7-types.md), or the brief names other endpoints (prompts/phase7-design.md)',
+      who: 'person',
+      pending: [...pending, ...unresolved],
+    };
+  }
+  for (const g of model.skipped)
+    if (g.repo !== '?' && !gaps.some((x) => x.endpoint === g.endpoint))
+      unresolved.push(
+        `${g.endpoint} (${g.repo}): ${g.reason}; the API client leaves it out`,
+      );
   const client = existsSync(join(p.root, API_DIR))
     ? apiClientState(p)
     : 'missing';
@@ -704,7 +729,8 @@ export const ciCommand: Command = {
     // upgrade, can make it drift, so it is checked on every pull request,
     // wherever the kit-owned files are.
     if (
-      redesignWebInstalled(ctx.paths.root) &&
+      (redesignWebInstalled(ctx.paths.root) ||
+        redesignWebRecord(ctx.paths.root)) &&
       (exists(join(ctx.paths.root, KIT_INSTALL)) || kitVersion(ctx.env))
     ) {
       let drift: string[];

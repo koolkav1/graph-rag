@@ -67,8 +67,14 @@ export async function redesignWebDrift(
   root: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<string[]> {
-  if (!redesignWebInstalled(root)) return [];
   const record = redesignWebRecord(root);
+  // Deleting the project does not switch the checks off.
+  if (!redesignWebInstalled(root))
+    return record
+      ? [
+          `kit-install.json records the ${record.framework} app, but ${REDESIGN_APP}/project.json is missing; a person restores it, or deletes ${REDESIGN_APP} and removes redesignWeb from kit-install.json`,
+        ]
+      : [];
   if (!record)
     return [
       `${REDESIGN_APP} exists but kit-install.json does not record its framework; a person runs npx nx g @graph-rag-kit/nx:redesign-web`,

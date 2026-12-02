@@ -302,6 +302,11 @@ function probesFor(framework: string): Probes {
       '/* eslint-disable */\nexport const raw: any = (value: any) => value;\n',
       [],
     ],
+    // Nor through import() of a file inside it (review of 5g).
+    'src/app/probe/dynamic-client.ts': [
+      "export const load = async () =>\n  (await import('../api/invoices-api')).listInvoices();\n",
+      ['no-restricted-syntax'],
+    ],
     'src/app/probe/network-global.ts': [
       "export const load = () => fetch('/api/invoices');\n",
       ['no-restricted-globals'],
@@ -730,8 +735,12 @@ function rulesProbe(repo: string, framework: string) {
   writeFileSync(lintConfigPath, lintConfig.replace(marker, team + marker));
   const ciWithProbes = run(repo, 'npx --no kit-tools ci');
   expect(ciWithProbes.out).toContain('ok    check-redesign-web');
-  // The probes in src/app/api/ are not the generated client (D36).
+  // With probes in src/app/api/ and no screens brief yet, the client
+  // cannot be generated (D36).
   expect(ciWithProbes.out).toContain('FAIL  check-api-client');
+  expect(ciWithProbes.out).toContain(
+    'apps/redesign-web/src/app/api cannot be generated now: redesign/screens/brief.json is missing',
+  );
   const lint = run(repo, 'npx nx run redesign-web:lint --skip-nx-cache');
   expect(lint.code, lint.out).toBe(1);
   const found = lintErrors(lint.out, app);

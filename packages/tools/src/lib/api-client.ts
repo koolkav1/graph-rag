@@ -5,11 +5,11 @@
 // file with code. Screens reach the backend only through it (D31), and ci
 // compares the folder with what this writes, so nobody edits it by hand.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from './config.js';
 import { loadBrief } from './design.js';
-import { exists, listFiles, UserError } from './io.js';
+import { exists, UserError } from './io.js';
 import type { Paths } from './paths.js';
 import {
   camel,
@@ -29,7 +29,7 @@ import { apiFiles } from './api-files.js';
 
 /** The client's folder, relative to the workspace. */
 export const API_DIR = `${REDESIGN_APP}/src/app/api`;
-/** Where code generated for a transport goes (D36); this command leaves it alone. */
+/** Where code generated for a transport will go (D36); until a generator writes there, ci refuses any file in it. */
 export const GENERATED_DIR = 'generated';
 /** HTTP verbs the REST transport sends; any other verb (GRPC) is served by the mock only. */
 export const REST_VERBS = new Set([
@@ -64,6 +64,8 @@ export interface ApiMethod {
   response: { type: string; sample: unknown } | null;
   /** False for a verb the REST transport cannot send (GRPC). */
   rest: boolean;
+  /** The TypeScript type names its signature mentions. */
+  uses: string[];
 }
 
 export interface ApiModel {
@@ -109,19 +111,47 @@ export function apiModel(paths: Paths): ApiModel {
     throw new UserError(
       `no endpoint the screens brief names can be served yet (${[...gapped].join(', ')}); npx --no kit-tools status says what to do first`,
     );
-  const names = typeNames(picked);
-  const named = (repo: string) => (name: string) => {
-    const ts = names.get(`${repo}\0${name}`);
-    if (!ts) throw new UserError(`${repo}: no type ${name} in types`);
-    return ts;
-  };
   const resolver = (inv: Inventory) => (name: string) =>
     inv.types?.find((t) => t.name === name)?.schema;
-  const methods = methodNames(picked).map((name, i) =>
-    apiMethod(name, picked[i]!, named(picked[i]!.inv.repo), resolver),
+  const namer =
+    (names: Map<string, string>) => (repo: string) => (name: string) => {
+      const ts = names.get(`${repo}\0${name}`);
+      if (!ts) throw new UserError(`${repo}: no type ${name} in types`);
+      return ts;
+    };
+  // An endpoint with no finite sample, or two parameters the client would
+  // name alike, is left out and listed, like one without shapes.
+  const first = namer(typeNames(picked));
+  const servable: Picked[] = [];
+  for (const one of picked) {
+    try {
+      apiMethod('probe', one, first(one.inv.repo), resolver);
+      servable.push(one);
+    } catch (err) {
+      if (!(err instanceof Skip)) throw err;
+      skipped.push({
+        endpoint: one.endpoint.id,
+        repo: one.inv.repo,
+        reason: err.message,
+        extractor: false,
+      });
+    }
+  }
+  if (!servable.length)
+    throw new UserError(
+      `no endpoint the screens brief names can be served yet (${skipped.map((g) => g.endpoint).join(', ')})`,
+    );
+  const names = typeNames(servable);
+  const named = namer(names);
+  const methods = methodNames(servable).map((name, i) =>
+    apiMethod(name, servable[i]!, named(servable[i]!.inv.repo), resolver),
   );
-  const types = [...names.entries()]
-    .map(([key, ts]) => {
+  // One declaration per TypeScript name: the same type from two repos is
+  // declared once.
+  const declared = new Map<string, string>();
+  for (const [key, ts] of names) if (!declared.has(ts)) declared.set(ts, key);
+  const types = [...declared.entries()]
+    .map(([ts, key]) => {
       const [repo, name] = key.split('\0') as [string, string];
       const inv = inventories.find((i) => i.repo === repo)!;
       const t = inv.types!.find((x) => x.name === name)!;
@@ -206,6 +236,19 @@ function methodNames(picked: Picked[]): string[] {
   );
 }
 
+/** Why one endpoint is left out of the client. */
+class Skip extends Error {}
+
+/** TypeScript names a method's signature needs: its parameters' refs, its body and its response. */
+function usedNames(endpoint: Endpoint): string[] {
+  const refs = (endpoint.params ?? []).flatMap((p) =>
+    refsOf(p.schema).map(refName),
+  );
+  return [...refs, endpoint.request_type, endpoint.response_type].filter(
+    (n): n is string => typeof n === 'string' && n.length > 0,
+  );
+}
+
 function apiMethod(
   name: string,
   { inv, endpoint }: Picked,
@@ -217,8 +260,7 @@ function apiMethod(
     try {
       return sample(shape, resolve, label);
     } catch (err) {
-      if (err instanceof SampleCycle)
-        throw new UserError(`${endpoint.id}: ${err.message}`);
+      if (err instanceof SampleCycle) throw new Skip(err.message);
       throw err;
     }
   };
@@ -239,8 +281,8 @@ function apiMethod(
     if (key === 'body' || keys.includes(key) || RESERVED_MEMBERS.has(key))
       key = camel(`${p.in} ${p.name}`);
     if (keys.includes(key))
-      throw new UserError(
-        `${endpoint.id}: two parameters would both be ${key} in the client`,
+      throw new Skip(
+        `two of its parameters would both be ${key} in the client`,
       );
     keys.push(key);
     return {
@@ -270,6 +312,7 @@ function apiMethod(
     body: typed(endpoint.request_type, 'body'),
     response: typed(endpoint.response_type, 'value'),
     rest: REST_VERBS.has(endpoint.verb.toUpperCase()),
+    uses: [...new Set(usedNames(endpoint).map(named))].sort(),
   };
 }
 
@@ -296,68 +339,37 @@ export function appFramework(root: string): string {
   return record.framework;
 }
 
-/**
- * Code as a formatter leaves its meaning: no whitespace, comments kept,
- * strings single-quoted with their text unchanged, and no trailing commas,
- * semicolons before a closing brace or parentheses, which Prettier adds
- * and removes. Two files the same this
- * way are the same client, whatever formatter the team runs.
- */
-export function canonicalClient(text: string): string {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i]!;
-    if (c === "'" || c === '"' || c === '`') {
-      let j = i + 1;
-      let body = '';
-      while (j < text.length && text[j] !== c) {
-        if (text[j] === '\\' && (text[j + 1] === "'" || text[j + 1] === '"')) {
-          body += text[j + 1];
-          j += 2;
-        } else if (text[j] === '\\') {
-          body += text.slice(j, j + 2);
-          j += 2;
-        } else body += text[j++];
-      }
-      out += c === '`' ? `\`${body}\`` : `'${body.replace(/'/g, "\\'")}'`;
-      i = j + 1;
-      continue;
+/** Every entry under dir, relative, with symbolic links named as such and not followed. */
+function entries(dir: string): { rel: string; link: boolean }[] {
+  const out: { rel: string; link: boolean }[] = [];
+  const walk = (rel: string) => {
+    for (const name of readdirSync(join(dir, rel)).sort()) {
+      const child = rel ? `${rel}/${name}` : name;
+      const stat = lstatSync(join(dir, child));
+      if (stat.isSymbolicLink()) out.push({ rel: child, link: true });
+      else if (stat.isDirectory()) walk(child);
+      else out.push({ rel: child, link: false });
     }
-    if (c === '/' && text[i + 1] === '/') {
-      // A line comment, kept without its spaces.
-      const end = text.indexOf('\n', i);
-      out += text.slice(i, end === -1 ? text.length : end).replace(/\s+/g, '');
-      i = end === -1 ? text.length : end;
-      continue;
-    }
-    if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      const stop = end === -1 ? text.length : end + 2;
-      out += text.slice(i, stop).replace(/[\s*]+/g, '');
-      i = stop;
-      continue;
-    }
-    // A trailing comma, and a semicolon before a closing brace, are a
-    // formatter's choice too.
-    if ((c === '}' || c === ']' || c === '>' || c === ')') && out.endsWith(','))
-      out = out.slice(0, -1);
-    if (c === '}' && out.endsWith(';')) out = out.slice(0, -1);
-    if (!/\s/.test(c) && c !== '(' && c !== ')') out += c;
-    i += 1;
-  }
+  };
+  if (existsSync(dir)) walk('');
   return out;
 }
 
-/** Files in the client's folder that the generator does not write, outside generated/. */
+/** Files in the client's folder that the generator does not write (generated/ included: nothing writes there yet). */
 export function strayFiles(
   dir: string,
   written: Map<string, string>,
 ): string[] {
-  return listFiles(dir).filter(
-    (rel) => !written.has(rel) && !rel.startsWith(`${GENERATED_DIR}/`),
-  );
+  return entries(dir)
+    .filter((e) => !e.link && !written.has(e.rel))
+    .map((e) => e.rel);
 }
+
+/** Symbolic links in the client's folder, which ci would otherwise read through. */
+export const linksIn = (dir: string): string[] =>
+  entries(dir)
+    .filter((e) => e.link)
+    .map((e) => e.rel);
 
 /**
  * Problems with the client's folder: it must be what api-client writes now.
@@ -384,16 +396,20 @@ export function apiClientDrift(paths: Paths): string[] {
     const path = join(dir, rel);
     if (!existsSync(path))
       problems.push(`${API_DIR}/${rel} is missing; ${fix}`);
-    else if (
-      canonicalClient(readFileSync(path, 'utf8')) !== canonicalClient(text)
-    )
+    else if (readFileSync(path, 'utf8') !== text)
       problems.push(
         `${API_DIR}/${rel} differs from what api-client writes from the screens brief and the inventory shapes; ${fix}`,
       );
   }
+  for (const rel of linksIn(dir))
+    problems.push(
+      `${API_DIR}/${rel} is a symbolic link; ${API_DIR} holds only the files api-client writes (D36)`,
+    );
   for (const rel of strayFiles(dir, files))
     problems.push(
-      `${API_DIR}/${rel} is not the generated client's; ${API_DIR} holds only what api-client writes, and code generated for a transport in ${GENERATED_DIR}/ (D36)`,
+      rel.startsWith(`${GENERATED_DIR}/`)
+        ? `${API_DIR}/${rel}: nothing generates code for a transport yet, so ${API_DIR}/${GENERATED_DIR}/ stays empty (D36)`
+        : `${API_DIR}/${rel} is not the generated client's; ${API_DIR} holds only what api-client writes (D36)`,
     );
   return problems;
 }

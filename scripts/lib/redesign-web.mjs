@@ -287,6 +287,15 @@ export const LINT_END = '// end of the graph-rag kit block';
  * behind it without touching a screen. Relative to the app.
  */
 export const API_CLIENT = 'src/app/api';
+/** The .prettierignore line that keeps formatters off the generated API client (D36). */
+export const PRETTIER_IGNORED = `${APP}/${API_CLIENT}/`;
+
+/** .prettierignore with the API client's line added when it is missing. */
+export function withPrettierIgnore(text) {
+  if (text.split('\n').some((l) => l.trim() === PRETTIER_IGNORED)) return text;
+  return `${text.trimEnd()}${text.trim() ? '\n\n' : ''}# graph-rag kit: the generated API client is compared byte for byte (D36)\n${PRETTIER_IGNORED}\n`;
+}
+
 /** The app config that provides a transport (provideHttpClient, a gRPC transport); relative to the app. */
 export const APP_CONFIG = 'src/app/app.config.ts';
 /** D31's size limit: every .ts file and every template, each. */
@@ -543,6 +552,10 @@ function kitLintEntries(framework, state) {
       selector: 'ImportExpression:not([source.value=/^\\./])',
       message:
         'import() takes a relative path, so lint reads every package import (D31).',
+    },
+    {
+      selector: `ImportExpression[source.value=/^\\.{1,2}\\x2F(.*\\x2F)?api\\x2F./]`,
+      message: `Import the API client from its entry, ${API_CLIENT}/index.ts (D36).`,
     },
     {
       selector: `ImportExpression[source.value=/${esq(STUBS)}/]`,
@@ -1534,6 +1547,18 @@ export function wiringProblems({ framework, state, read }) {
     } catch {
       problems.push('nx.json is not JSON');
     }
+  // D36: the API client is compared byte for byte, so formatters leave it.
+  const prettierIgnore = (read('.prettierignore') ?? '')
+    .split('\n')
+    .map((l) => l.trim());
+  if (!prettierIgnore.includes(PRETTIER_IGNORED))
+    problems.push(
+      `.prettierignore does not list ${PRETTIER_IGNORED}, so a formatter would rewrite the generated API client; ${fix}`,
+    );
+  else if (prettierIgnore.some((l) => l.startsWith('!') && l.includes(APP)))
+    problems.push(
+      `.prettierignore takes part of ${APP} back with a ! line; the generated API client must stay unformatted (D36)`,
+    );
   const ignore = read('.gitignore') ?? '';
   if (
     !ignore
@@ -1578,7 +1603,7 @@ export function envModule(env) {
         );
       value = raw === 'true';
     } else if (raw) {
-      if (!/^(https?:\/\/[^\s"'`\\]+|\/[^\s"'`\\]*)$/.test(raw))
+      if (!/^(https?:\/\/[^\s"'`\\]+|\/(?![/\\])[^\s"'`\\]*)$/.test(raw))
         throw new Error(
           `${name} must be an http or https URL, or a path starting with /, not ${JSON.stringify(raw)}`,
         );

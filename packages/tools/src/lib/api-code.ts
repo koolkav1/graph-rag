@@ -2,15 +2,23 @@
 // inventory's shapes, sample values for the mock, and literals. Pure
 // functions; api-client.ts decides what is generated.
 
-import type { Shape } from './types.js';
+import type { Shape, ShapePrimitive } from './types.js';
 
 const REF = '#/types/';
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 /** Words a generated type may not be called: the globals the client's code uses, and its own names. */
 const RESERVED_TYPES = new Set([
+  'API_CLIENT',
   'ApiClient',
   'ApiError',
+  'InjectionToken',
+  'JSON',
+  'RequestInit',
+  'Response',
+  'RestCall',
+  'TestBed',
+  'URLSearchParams',
   'Array',
   'Boolean',
   'Date',
@@ -121,7 +129,7 @@ const docLines = (text: string | undefined, pad: string): string[] =>
 export const refName = (ref: string): string | null =>
   ref.startsWith(REF) ? ref.slice(REF.length) : null;
 
-const typesOf = (s: Shape): string[] =>
+const typesOf = (s: Shape): ShapePrimitive[] =>
   s.type === undefined ? [] : Array.isArray(s.type) ? s.type : [s.type];
 
 const wrap = (ts: string) => (/[|&]/.test(ts) ? `(${ts})` : ts);
@@ -270,15 +278,20 @@ function sampleOrCycle(
   if (shape.const !== undefined) return shape.const;
   if (shape.enum) return shape.enum.find((v) => v !== null) ?? null;
   if (shape.oneOf) {
-    const options = shape.oneOf.filter((o) => !typesOf(o).includes('null'));
-    for (const o of options.length ? options : shape.oneOf) {
+    // A non-null member first; null when each of them needs the type itself.
+    const options = shape.oneOf.filter((o) => !nullOnly(o));
+    for (const o of options) {
       const v = sampleOrCycle(o, resolve, name, n, stack);
       if (v !== CYCLE) return v;
     }
-    return CYCLE;
+    return shape.oneOf.some(nullOnly) || !options.length ? null : CYCLE;
   }
   const types = typesOf(shape);
   const t = types.find((x) => x !== 'null') ?? types[0];
+  if (types.includes('null') && t !== 'null') {
+    const v = sampleOrCycle({ ...shape, type: t }, resolve, name, n, stack);
+    return v === CYCLE ? null : v;
+  }
   switch (t) {
     case 'string':
       return sampleString(shape.format, name, n);
@@ -311,6 +324,14 @@ function sampleOrCycle(
     default:
       return null;
   }
+}
+
+/** A shape whose only value is null. */
+function nullOnly(s: Shape): boolean {
+  if (s.const === null) return true;
+  if (s.enum) return s.enum.every((v) => v === null);
+  const types = typesOf(s);
+  return types.length > 0 && types.every((t) => t === 'null');
 }
 
 function sampleString(format: string | undefined, name: string, n: number) {

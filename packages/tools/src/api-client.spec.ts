@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -95,10 +96,47 @@ async function workspace(framework = 'react') {
     join(root, 'redesign', 'screens', 'brief.json'),
   );
   write('apps/redesign-web/project.json', '{ "name": "redesign-web" }\n');
+  // The settings module the app's redesign-env target writes.
+  write(
+    'apps/redesign-web/src/redesign-env.ts',
+    "export const redesignEnv = { showDisclaimerBanner: true, apiUrl: '' } as const;\n",
+  );
   write(
     'kit-install.json',
     JSON.stringify({ redesignWeb: { framework, state: 'none' } }),
   );
+}
+
+/** TypeScript's errors in the client's files, with the options of an Angular app (the strictest of the four). */
+function typecheck(dir: string): string[] {
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith('.ts') && f !== 'index.spec.ts')
+    .map((f) => join(dir, f));
+  const program = ts.createProgram(files, {
+    strict: true,
+    noImplicitOverride: true,
+    noPropertyAccessFromIndexSignature: true,
+    noImplicitReturns: true,
+    noFallthroughCasesInSwitch: true,
+    noUncheckedIndexedAccess: true,
+    noUnusedLocals: true,
+    noUnusedParameters: true,
+    isolatedModules: true,
+    verbatimModuleSyntax: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+    types: [],
+    skipLibCheck: true,
+    noEmit: true,
+  });
+  return ts
+    .getPreEmitDiagnostics(program)
+    .map(
+      (d) =>
+        `${d.file?.fileName.split('/').pop() ?? ''}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`,
+    );
 }
 
 afterEach(() => {
@@ -113,7 +151,7 @@ describe('api-client on the example', () => {
     const result = await run('api-client');
     expect(result.code, result.err).toBe(0);
     expect(result.out).toContain(
-      'api-client: apps/redesign-web/src/app/api (react): 3 methods, 4 types from snapshot 1.1; 10 files written',
+      'api-client: apps/redesign-web/src/app/api (react): 3 methods, 4 types from snapshot 1.1; 11 files written',
     );
     const client = read(`${API_DIR}/client.ts`);
     expect(client).toContain(
@@ -138,12 +176,19 @@ describe('api-client on the example', () => {
     expect(index).toContain(
       'export const api: ApiClient = createApiClient(redesignEnv.apiUrl);',
     );
+    // The entry hands out the app's client, never a way to make another.
+    expect(index).not.toMatch(/export (function|\{[^}]*)createApiClient/);
+    expect(read(`${API_DIR}/rest.ts`)).not.toContain(
+      'export async function send',
+    );
     expect(index).toContain(
       "export type { CreditNoteRequest, Invoice, InvoiceLine, InvoiceStatus } from './types';",
     );
     // Every file with code has a spec (D31).
-    for (const f of ['errors', 'index', 'mock', 'rest'])
+    for (const f of ['create', 'errors', 'mock', 'rest'])
       expect(existsSync(join(root, API_DIR, `${f}.spec.ts`)), f).toBe(true);
+    // React's entry holds no function, so it needs no spec.
+    expect(existsSync(join(root, API_DIR, 'index.spec.ts'))).toBe(false);
 
     // A second run changes nothing, and ci agrees.
     expect((await run('api-client')).out).toContain('; unchanged');
@@ -175,50 +220,15 @@ describe('api-client on the example', () => {
       "export const redesignEnv = { showDisclaimerBanner: true, apiUrl: '' } as const;\n",
     );
     const dir = join(root, API_DIR);
-    const files = [
-      'client.ts',
-      'errors.ts',
-      'errors.spec.ts',
-      'index.ts',
-      'index.spec.ts',
-      'mock.ts',
-      'mock.spec.ts',
-      'rest.ts',
-      'rest.spec.ts',
-      'types.ts',
-    ].map((f) => join(dir, f));
-    // The compiler options an Angular app is generated with, which are the
-    // strictest of the four.
-    const program = ts.createProgram(files, {
-      strict: true,
-      noImplicitOverride: true,
-      noPropertyAccessFromIndexSignature: true,
-      noImplicitReturns: true,
-      noFallthroughCasesInSwitch: true,
-      noUncheckedIndexedAccess: true,
-      noUnusedLocals: true,
-      noUnusedParameters: true,
-      isolatedModules: true,
-      verbatimModuleSyntax: false,
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
-      types: [],
-      skipLibCheck: true,
-      noEmit: true,
-    });
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program)
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-    expect(diagnostics).toEqual([]);
+    expect(typecheck(dir)).toEqual([]);
 
     const api = (await import(join(dir, 'index.ts'))) as {
       api: Record<string, (args?: unknown) => Promise<unknown>>;
+    };
+    const { createApiClient } = (await import(join(dir, 'create.ts'))) as {
       createApiClient(
         url: string,
       ): Record<string, (args?: unknown) => Promise<unknown>>;
-      ApiError: new (...a: unknown[]) => Error;
     };
     expect(await api.api['getInvoice']!({ id: 'x' })).toEqual({
       id: 'id-1',
@@ -244,7 +254,7 @@ describe('api-client on the example', () => {
           Promise.resolve(url.endsWith('/lock') ? '{"title":"Locked"}' : ''),
       });
     });
-    const backend = api.createApiClient('https://invoices.example.test/');
+    const backend = createApiClient('https://invoices.example.test/');
     await backend['issueCreditNote']!({ id: 'INV 1', body: { amount: 5 } });
     expect(sent[0]!.url).toBe(
       'https://invoices.example.test/api/invoices/INV%201/credit-notes',
@@ -299,17 +309,35 @@ describe('api-client refusals and ci', () => {
     );
   });
 
-  it('fails ci when the client is edited, stale, or holds another file; a run puts it back', async () => {
+  it('fails ci when the client is edited, reformatted, stale, or holds another file or a link; a run puts its own files back', async () => {
     // Before the client exists, status asks for it and ci has nothing to compare.
     expect(apiClientDrift(new Paths(root))).toEqual([]);
     await run('api-client');
     const paths = new Paths(root);
+    const differs = (f: string) =>
+      `apps/redesign-web/src/app/api/${f} differs from what api-client writes from the screens brief and the inventory shapes; run npx --no kit-tools api-client and commit the result`;
+    // Compared byte for byte: a formatter's change is a change (the
+    // generator lists the folder in .prettierignore).
+    const errorsPath = join(root, API_DIR, 'errors.ts');
+    writeFileSync(
+      errorsPath,
+      await format(readFileSync(errorsPath, 'utf8'), {
+        filepath: errorsPath,
+        semi: false,
+      }),
+    );
     write(
       `${API_DIR}/mock.ts`,
       read(`${API_DIR}/mock.ts`).replace("'Open'", "'Paid'"),
     );
     write(`${API_DIR}/auth.ts`, 'export const token = 1;\n');
     write(`${API_DIR}/generated/invoices_pb.ts`, 'export {};\n');
+    mkdirSync(join(root, 'outside'));
+    writeFileSync(join(root, 'outside', 'extra.ts'), 'export {};\n');
+    symlinkSync(
+      join(root, 'outside', 'extra.ts'),
+      join(root, API_DIR, 'extra.ts'),
+    );
     const brief = readJsonAt<{ screens: { endpoints: string[] }[] }>(
       'redesign/screens/brief.json',
     );
@@ -318,65 +346,168 @@ describe('api-client refusals and ci', () => {
     );
     write('redesign/screens/brief.json', JSON.stringify(brief));
     const problems = apiClientDrift(paths);
+    for (const f of ['errors.ts', 'mock.ts', 'client.ts'])
+      expect(problems).toContain(differs(f));
     expect(problems).toContain(
-      'apps/redesign-web/src/app/api/mock.ts differs from what api-client writes from the screens brief and the inventory shapes; run npx --no kit-tools api-client and commit the result',
+      "apps/redesign-web/src/app/api/auth.ts is not the generated client's; apps/redesign-web/src/app/api holds only what api-client writes (D36)",
     );
     expect(problems).toContain(
-      'apps/redesign-web/src/app/api/client.ts differs from what api-client writes from the screens brief and the inventory shapes; run npx --no kit-tools api-client and commit the result',
+      'apps/redesign-web/src/app/api/generated/invoices_pb.ts: nothing generates code for a transport yet, so apps/redesign-web/src/app/api/generated/ stays empty (D36)',
     );
     expect(problems).toContain(
-      "apps/redesign-web/src/app/api/auth.ts is not the generated client's; apps/redesign-web/src/app/api holds only what api-client writes, and code generated for a transport in generated/ (D36)",
+      'apps/redesign-web/src/app/api/extra.ts is a symbolic link; apps/redesign-web/src/app/api holds only the files api-client writes (D36)',
     );
-    expect(problems.join('\n')).not.toContain('generated/invoices_pb.ts');
     const check = await run('check-api-client');
     expect(check.code).toBe(1);
     expect(check.err).toContain('check-api-client: FAILED (');
 
-    // The run rewrites its own files, and leaves the person's alone.
+    // The run rewrites its own files, removes one it wrote before, and
+    // leaves the person's alone.
+    write(
+      `${API_DIR}/old.ts`,
+      '// Generated by npx --no kit-tools api-client from an older brief\n',
+    );
     const again = await run('api-client');
+    expect(existsSync(join(root, API_DIR, 'old.ts'))).toBe(false);
     expect(again.err).toContain(
       'api-client: apps/redesign-web/src/app/api/auth.ts was not written by api-client',
     );
-    expect(apiClientDrift(paths)).toEqual([
-      "apps/redesign-web/src/app/api/auth.ts is not the generated client's; apps/redesign-web/src/app/api holds only what api-client writes, and code generated for a transport in generated/ (D36)",
-    ]);
-    rmSync(join(root, API_DIR, 'auth.ts'));
+    expect(apiClientDrift(paths)).toHaveLength(3);
+    for (const f of ['auth.ts', 'extra.ts', 'generated'])
+      rmSync(join(root, API_DIR, f), { recursive: true });
     expect((await run('check-api-client')).code).toBe(0);
   });
 });
 
-describe('a formatter on the client', () => {
+describe('api-client on shapes the example lacks', () => {
   beforeEach(() => workspace());
 
-  it('changes nothing ci compares; a changed value still fails', async () => {
-    await run('api-client');
-    const dir = join(root, API_DIR);
-    for (const options of [
-      { singleQuote: true },
-      { singleQuote: false, printWidth: 120, trailingComma: 'none' as const },
-    ]) {
-      for (const f of readdirSync(dir)) {
-        const path = join(dir, f);
-        writeFileSync(
-          path,
-          await format(readFileSync(path, 'utf8'), {
-            ...options,
-            filepath: path,
-          }),
-        );
-      }
-      expect(apiClientDrift(new Paths(root)), JSON.stringify(options)).toEqual(
-        [],
-      );
-    }
-    const mock = join(dir, 'mock.ts');
-    writeFileSync(
-      mock,
-      readFileSync(mock, 'utf8').replace('"customer-1"', '"customer-2"'),
+  const edit = (change: (inv: Inventory) => void) => {
+    const inv = readJsonAt<Inventory>(INVENTORY);
+    change(inv);
+    write(INVENTORY, JSON.stringify(inv));
+  };
+  const endpoint = (inv: Inventory, id: string) =>
+    inv.endpoints!.find((e) => e.id === id)!;
+
+  it('samples a nullable self-reference as null, and leaves out a type that needs itself', async () => {
+    edit((inv) => {
+      const invoice = inv.types!.find((t) => t.name === 'Invoice')!;
+      invoice.schema.properties!['replaces'] = {
+        oneOf: [{ $ref: '#/types/Invoice' }, { type: 'null' }],
+      };
+      invoice.schema.required!.push('replaces');
+      inv.types!.push({
+        name: 'Loop',
+        file: null,
+        lines: null,
+        hash: null,
+        schema: {
+          type: 'object',
+          properties: { next: { $ref: '#/types/Loop' } },
+          required: ['next'],
+        },
+      });
+      endpoint(inv, 'EP-0004').response_type = 'Loop';
+    });
+    const result = await run('api-client');
+    expect(result.code, result.err).toBe(0);
+    expect(result.err).toContain(
+      'api-client: left out EP-0004 (invoicing-backend): Loop refers to itself through required members, so no finite sample exists',
     );
-    expect(apiClientDrift(new Paths(root))).toEqual([
-      'apps/redesign-web/src/app/api/mock.ts differs from what api-client writes from the screens brief and the inventory shapes; run npx --no kit-tools api-client and commit the result',
-    ]);
+    expect(read(`${API_DIR}/mock.ts`)).toContain('replaces: null,');
+    expect(typecheck(join(root, API_DIR))).toEqual([]);
+  });
+
+  it('names clashing methods after their controller, then their id, and renames names lint or JavaScript would trip on', async () => {
+    edit((inv) => {
+      endpoint(inv, 'EP-0001').action_symbol = 'InvoicesController.then';
+      endpoint(inv, 'EP-0002').action_symbol = 'CreditNotesController.fetch';
+      endpoint(inv, 'EP-0004').action_symbol = 'LocksController.fetch';
+    });
+    expect((await run('api-client')).code).toBe(0);
+    const client = read(`${API_DIR}/client.ts`);
+    expect(client).toContain('  callThen(args');
+    expect(client).toContain('  creditNotesCallFetch(args');
+    expect(client).toContain('  locksCallFetch(args');
+    expect(typecheck(join(root, API_DIR))).toEqual([]);
+  });
+
+  it('declares a type two repos share once, and refuses one name with two shapes', async () => {
+    const frontend = 'snapshots/1.1/inventory/invoicing-frontend.json';
+    const backend = readJsonAt<Inventory>(INVENTORY);
+    const other: Inventory = {
+      ...backend,
+      repo: 'invoicing-frontend',
+      endpoints: [
+        {
+          ...endpoint(backend, 'EP-0001'),
+          id: 'EP-0009',
+          action_symbol: 'ArchiveController.getArchived',
+          route: 'archive/{id}',
+        },
+      ],
+      symbols: [],
+    };
+    write(frontend, JSON.stringify(other));
+    const brief = readJsonAt<{ screens: { endpoints: string[] }[] }>(
+      'redesign/screens/brief.json',
+    );
+    brief.screens[0]!.endpoints.push('EP-0009');
+    write('redesign/screens/brief.json', JSON.stringify(brief));
+    const result = await run('api-client');
+    expect(result.code, result.err).toBe(0);
+    expect(result.out).toContain('4 methods, 4 types');
+    expect(
+      read(`${API_DIR}/types.ts`).match(/export interface Invoice /g),
+    ).toHaveLength(1);
+    expect(typecheck(join(root, API_DIR))).toEqual([]);
+
+    other.types!.find((t) => t.name === 'Invoice')!.schema.properties![
+      'total'
+    ] = { type: 'string' };
+    write(frontend, JSON.stringify(other));
+    const clash = await run('api-client');
+    expect(clash.code).toBe(1);
+    expect(clash.err).toContain(
+      'invoicing-backend type Invoice and invoicing-frontend type Invoice would both be Invoice in the client, with different shapes',
+    );
+  });
+
+  it('leaves out an endpoint whose parameters the client would name alike', async () => {
+    edit((inv) => {
+      endpoint(inv, 'EP-0001').params!.push(
+        {
+          name: 'queryId',
+          in: 'query',
+          required: false,
+          schema: { type: 'string' },
+        },
+        {
+          name: 'id',
+          in: 'query',
+          required: false,
+          schema: { type: 'string' },
+        },
+      );
+    });
+    const result = await run('api-client');
+    expect(result.err).toContain(
+      'api-client: left out EP-0001 (invoicing-backend): two of its parameters would both be queryId in the client',
+    );
+  });
+
+  it('serves a brief with no HTTP verb from the mock, with a REST transport that refuses it, and keeps inventory text out of the code', async () => {
+    edit((inv) => {
+      for (const e of inv.endpoints!) e.verb = "JOB'+x+'";
+    });
+    const result = await run('api-client');
+    expect(result.code, result.err).toBe(0);
+    const spec = read(`${API_DIR}/rest.spec.ts`);
+    expect(spec).not.toContain("JOB'+X+'");
+    expect(spec).toContain("JOB\\'+X+\\'");
+    expect(read(`${API_DIR}/rest.ts`)).not.toContain('async function send');
+    expect(typecheck(join(root, API_DIR))).toEqual([]);
   });
 });
 

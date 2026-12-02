@@ -38,7 +38,7 @@ where they differ:
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app/<screen>/`                         | One folder per approved screen, named by its key in `redesign/screens/decision.json`: `<screen>.tsx`, child components, `use-<screen>.ts` for its data, specs |
 | `src/app/ui/`                               | Reusable components that take content through `children` (rule 9)                                                                                             |
-| `src/app/api/`                              | The typed API client, entered through `index.ts`. Code generated for a transport is in `src/app/api/generated/`                                               |
+| `src/app/api/`                              | The typed API client, entered through `index.ts`. Written by `api-client`, never by hand (see "The API client")                                               |
 | `src/app/routes.tsx`                        | One route per approved screen, at `/<screen>`, lazy with `React.lazy`, with a `title` so it shows in the navigation                                           |
 | `src/main.tsx`                              | Providers (`QueryClientProvider`, the router)                                                                                                                 |
 | `src/redesign-env.ts`                       | Build-time settings, rewritten before every build and gitignored; read it                                                                                     |
@@ -72,7 +72,7 @@ transport (mock, REST or gRPC).
      `generated/`: lint: `no-restricted-syntax`.
    - When `src/app/api/` is missing, or lacks an endpoint a screen needs,
      stop and report it. `npx --no kit-tools api-client` generates it
-     from the inventory's types (see \"The API client\"); nobody writes it
+     from the inventory's types (see "The API client"); nobody writes it
      by hand.
 2. **State follows `redesignWeb.state`** (see "State"). Other state
    libraries (Redux, Zustand, MobX, Jotai, SWR and the like): lint:
@@ -144,7 +144,7 @@ transport (mock, REST or gRPC).
 `npx --no kit-tools api-client` writes `src/app/api/` from the endpoints
 `redesign/screens/brief.json` names and their request and response shapes
 in the inventory; `npx --no kit-tools ci` (`check-api-client`) fails when
-a file there is edited or added. Its `index.ts` exports:
+a file there is edited, added or removed. Its `index.ts` exports:
 
 - `api`, the app's client. Hooks call it.
 - `ApiClient`: one method per endpoint, named after its action
@@ -164,8 +164,9 @@ In a spec, replace one method with `vi.spyOn(api,
 'getInvoice').mockResolvedValue(invoice)`, and call `vi.restoreAllMocks()`
 after each test; `createMockApi()` gives sample values to start from.
 
-A method that is not there means the brief or the inventory lacks its
-endpoint: stop and report it (rule 1).
+A method that is not there means the brief does not name its endpoint,
+or the inventory lacks the endpoint or its shapes (`api-client` lists the
+endpoints it left out): stop and report it (rule 1).
 
 ## State
 

@@ -114,6 +114,9 @@ npx nx migrate --run-migrations
 
 Every release's migration replaces the kit-owned files with its own, and
 `kit-tools ci` fails if they differ from the installed version afterwards.
+Once the sample app has its API client, also run
+`npx --no kit-tools api-client` and commit what it changes: ci compares
+the client with what the installed kit writes.
 
 ### The flow
 

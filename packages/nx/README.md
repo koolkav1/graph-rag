@@ -107,7 +107,9 @@ npx nx migrate --run-migrations
 
 Every release replaces the kit-owned files with its own. `kit-tools ci` (and
 `nx run capabilities:ci`) fails when one of them differs from the installed
-version.
+version. Once the sample app has its API client
+(`apps/redesign-web/src/app/api/`), also run `npx --no kit-tools api-client`
+and commit what it changes.
 
 MIT licensed. Source, decisions and the full flow: the graph-rag kit
 repository.

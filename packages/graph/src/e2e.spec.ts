@@ -2354,9 +2354,12 @@ describe('Phase 7: the sample app', () => {
     ]);
     status = await ok(runTools('status'));
     expect(status).toContain(
-      "Phase 7: apps/redesign-web (framework not recorded) is installed and the screens' endpoints have their shapes; the API client is not generated yet",
+      "Phase 7: apps/redesign-web (framework not recorded) is installed and the screens' endpoints have their shapes",
     );
-    expect(status).toContain('next (agent): Run npx --no kit-tools api-client');
+    // The client is written for the framework kit-install.json records.
+    expect(status).toContain(
+      "next (person): A person runs npx nx g @graph-rag-kit/nx:redesign-web: kit-install.json does not record the app's framework",
+    );
     commit('Phase 7: type shapes');
     expect(
       await ok(runTools('ci', '--base', 'main', '--author', 'agent-bot')),
@@ -2439,6 +2442,9 @@ describe('Phase 7: the sample app', () => {
       join(caps, 'kit-install.json'),
       `${JSON.stringify({ redesignWeb: { framework: 'vue', state: 'pinia' } })}\n`,
     );
+    let status = await ok(runTools('status'));
+    expect(status).toContain('the API client is not generated yet');
+    expect(status).toContain('next (agent): Run npx --no kit-tools api-client');
     const written = await ok(runTools('api-client'));
     expect(written).toContain(
       'api-client: apps/redesign-web/src/app/api (vue): 3 methods, 4 types from snapshot 1.1',
@@ -2449,7 +2455,7 @@ describe('Phase 7: the sample app', () => {
     );
     for (const method of ['getInvoice(', 'issueCreditNote(', 'lockInvoice('])
       expect(client).toContain(method);
-    let status = await ok(runTools('status'));
+    status = await ok(runTools('status'));
     expect(status).toContain(
       "Phase 7: apps/redesign-web (vue) is installed and the screens' endpoints have their shapes, and the API client is generated",
     );
