@@ -49,8 +49,9 @@ Below, `kit` means `npx --no kit-tools`.
    which re-reads each type's declaration from the source.
 7. **Pull request.** One pull request, titled "Phase 7: type shapes for
    <snapshot>", with the extractor changes, their tests, the changed
-   inventories, and `apps/redesign-web/src/app/api/` if `api-client`
-   changed it. Description: per repo, the number of types, the unresolved
+   inventories, and whatever `api-client` changed (`apps/redesign-web/src/app/api/`,
+   `apps/redesign-web-e2e/src/support/mock-api.ts`, and in Next.js
+   `apps/redesign-web/src/app/mock-api/`). Description: per repo, the number of types, the unresolved
    ones with their reasons, and from preflight's `shape <endpoint>` lines
    the endpoints the mock API cannot serve, with the screens of
    `redesign/screens/brief.json` that call them, and the model you ran on.

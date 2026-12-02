@@ -179,6 +179,33 @@ function envInputProblems(nxJson) {
         `nx.json: targetDefaults.${name} changes how lint runs, so lint could read less than the whole app (D31)`,
       );
   }
+  // The gates' results come from this machine: a remote cache could hand
+  // back another run's success (D31, D36).
+  for (const key of [
+    'nxCloudId',
+    'nxCloudUrl',
+    'nxCloudAccessToken',
+    'nxCloudEncryptionKey',
+    'tasksRunnerOptions',
+  ])
+    if (nxJson && key in nxJson)
+      problems.push(
+        `nx.json: ${key} is set, so lint, tests and builds could be answered from a remote cache; a person removes it (the kit's workspaces do not use Nx Cloud)`,
+      );
+  for (const name of [
+    'test',
+    'build',
+    'e2e',
+    '@nx/playwright:playwright',
+    '@nx/vite:test',
+  ])
+    if (
+      nxJson?.targetDefaults?.[name] &&
+      'command' in nxJson.targetDefaults[name]
+    )
+      problems.push(
+        `nx.json: targetDefaults.${name} runs a command of its own, so the app's gates might not run (D31)`,
+      );
   if (!(named.default ?? []).includes('sharedGlobals'))
     problems.push(
       'nx.json: namedInputs.default does not include sharedGlobals',
@@ -289,11 +316,22 @@ export const LINT_END = '// end of the graph-rag kit block';
 export const API_CLIENT = 'src/app/api';
 /** The .prettierignore line that keeps formatters off the generated API client (D36). */
 export const PRETTIER_IGNORED = `${APP}/${API_CLIENT}/`;
+/** All the lines: the client, Next.js's mock-api route and the e2e helper, which api-client writes too. */
+export const PRETTIER_IGNORED_ALL = [
+  PRETTIER_IGNORED,
+  `${APP}/src/app/mock-api/`,
+  `${E2E}/src/support/mock-api.ts`,
+];
 
 /** .prettierignore with the API client's line added when it is missing. */
 export function withPrettierIgnore(text) {
-  if (text.split('\n').some((l) => l.trim() === PRETTIER_IGNORED)) return text;
-  return `${text.trimEnd()}${text.trim() ? '\n\n' : ''}# graph-rag kit: the generated API client is compared byte for byte (D36)\n${PRETTIER_IGNORED}\n`;
+  const lines = text.split('\n').map((l) => l.trim());
+  const missing = PRETTIER_IGNORED_ALL.filter((l) => !lines.includes(l));
+  if (!missing.length) return text;
+  const heading = lines.includes(PRETTIER_IGNORED)
+    ? ''
+    : '# graph-rag kit: what api-client writes is compared byte for byte (D36)\n';
+  return `${text.trimEnd()}${text.trim() ? '\n' : ''}${heading && text.trim() ? '\n' : ''}${heading}${missing.join('\n')}\n`;
 }
 
 /** The app config that provides a transport (provideHttpClient, a gRPC transport); relative to the app. */
@@ -727,6 +765,16 @@ function kitLintEntries(framework, state) {
     ],
     'graph-rag-kit/marble-tests': ['error', { root }],
     'graph-rag-kit/ui-projection': ['error', { root, folder: 'src/app/ui/' }],
+    // D36: a screen imports only its own view of the API client.
+    'graph-rag-kit/screen-api': [
+      'error',
+      {
+        root,
+        app: 'src/app',
+        reserved: ['api', 'ui', 'mock-api'],
+        style: framework === 'angular' ? 'constant' : 'camel',
+      },
+    ],
   };
   const tsComments = [
     'error',
@@ -1527,6 +1575,26 @@ export function wiringProblems({ framework, state, read }) {
       problems.push(
         `${at('project.json')}: the lint target is set by hand; Nx infers it from eslint.config.mjs, so lint reads the whole app (D31)`,
       );
+    // The app's other gates run as Nx or the framework's plugin runs them:
+    // a command of the team's could report success without running them.
+    for (const [name, target] of Object.entries(targets)) {
+      if (name === 'redesign-env' || !target || typeof target !== 'object')
+        continue;
+      if (
+        'command' in target ||
+        (target.options && 'command' in target.options)
+      )
+        problems.push(
+          `${at('project.json')}: target ${name} runs a command of its own; the app's targets are the framework plugin's (D31); ${fix}`,
+        );
+      else if (
+        typeof target.executor === 'string' &&
+        !/^@(nx|angular|angular-devkit)\//.test(target.executor)
+      )
+        problems.push(
+          `${at('project.json')}: target ${name} runs ${target.executor}; the app's targets are the framework plugin's (D31); ${fix}`,
+        );
+    }
     if (targets['redesign-env']?.command !== ENV_TARGET.command)
       problems.push(
         `${at('project.json')}: the redesign-env target is missing or changed; ${fix}`,
@@ -1535,6 +1603,28 @@ export function wiringProblems({ framework, state, read }) {
       if (!targets[name]?.dependsOn?.includes('redesign-env'))
         problems.push(
           `${at('project.json')}: target ${name} does not depend on redesign-env, so it can run on stale settings; ${fix}`,
+        );
+  }
+  // The e2e project's targets are the Playwright plugin's.
+  const e2eProject = read(`${E2E}/project.json`);
+  if (e2eProject !== null) {
+    let targets = {};
+    try {
+      targets = JSON.parse(e2eProject).targets ?? {};
+    } catch {
+      problems.push(`${E2E}/project.json is not JSON`);
+    }
+    for (const [name, target] of Object.entries(targets))
+      if (
+        target &&
+        typeof target === 'object' &&
+        ('command' in target ||
+          (target.options && 'command' in target.options) ||
+          (typeof target.executor === 'string' &&
+            !/^@nx\//.test(target.executor)))
+      )
+        problems.push(
+          `${E2E}/project.json: target ${name} is not the Playwright plugin's, so the smoke and acceptance tests might not run (D36); ${fix}`,
         );
   }
   const nxText = read('nx.json');
@@ -1551,9 +1641,12 @@ export function wiringProblems({ framework, state, read }) {
   const prettierIgnore = (read('.prettierignore') ?? '')
     .split('\n')
     .map((l) => l.trim());
-  if (!prettierIgnore.includes(PRETTIER_IGNORED))
+  const unlisted = PRETTIER_IGNORED_ALL.filter(
+    (l) => !prettierIgnore.includes(l),
+  );
+  if (unlisted.length)
     problems.push(
-      `.prettierignore does not list ${PRETTIER_IGNORED}, so a formatter would rewrite the generated API client; ${fix}`,
+      `.prettierignore does not list ${unlisted.join(', ')}, so a formatter would rewrite what api-client writes; ${fix}`,
     );
   else if (prettierIgnore.some((l) => l.startsWith('!') && l.includes(APP)))
     problems.push(

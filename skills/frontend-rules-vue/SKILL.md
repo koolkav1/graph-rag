@@ -46,7 +46,10 @@ They add to `vue-best-practices`, `vue-pinia-best-practices`,
 | `src/redesign-env.ts`                       | Build-time settings, rewritten before every build and gitignored; read it                                                                              |
 | `src/app/App.vue` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner                                                                  |
 
-The layout is advice, except where a rule below names a lint id. The API
+The layout is advice, except where a rule below names a lint id, and
+except that `npx --no kit-tools ci` (`check-conversion`) fails a folder
+of `src/app/` that is neither an approved screen nor `api`, `ui` or
+`mock-api`, and a converted screen without its entry file or route. The API
 client's methods return Promises of the inventory's types, whatever the
 transport (mock, REST or gRPC).
 
@@ -140,7 +143,13 @@ transport (mock, REST or gRPC).
 in the inventory; `npx --no kit-tools ci` (`check-api-client`) fails when
 a file there is edited, added or removed. Its `index.ts` exports:
 
-- `api`, the app's client. Stores and composables call it.
+- One view per screen of the brief, holding only the methods of that
+  screen's endpoints: `checkAnInvoiceApi` for the screen
+  `check-an-invoice`. Stores and composables call it. A screen's code
+  imports only its own view, `ApiError` and types (`import type`), and
+  nothing else in the app imports any of it: lint:
+  `graph-rag-kit/screen-api`.
+- `api`, the whole client the views call through; only specs use it.
 - `ApiClient`: one method per endpoint, named after its action
   (`getInvoice`), taking one object of its parameters and, for a request
   body, `body`; it returns a Promise of the response type. Each method's
@@ -154,12 +163,12 @@ a file there is edited, added or removed. Its `index.ts` exports:
 The app gets the mock until a person sets `REDESIGN_API_URL` (in `.env`)
 to a backend's URL.
 
-In a spec, replace one method with `vi.spyOn(api,
+In a spec, replace one method with `vi.spyOn(checkAnInvoiceApi,
 'getInvoice').mockResolvedValue(invoice)`, and call `vi.restoreAllMocks()`
 after each test; `createMockApi()` gives sample values to start from.
 
-A method that is not there means the brief does not name its endpoint,
-or the inventory lacks the endpoint or its shapes (`api-client` lists the
+A method that is not in a screen's view means the brief does not name
+its endpoint for that screen, or the inventory lacks the endpoint or its shapes (`api-client` lists the
 endpoints it left out): stop and report it (rule 1).
 
 ## State
@@ -189,6 +198,6 @@ replaces the team's. A person puts the block back with
 - `npx nx run-many -t build lint test -p redesign-web` passes.
 - `npx nx run redesign-web-e2e:e2e` passes (once per machine:
   `npx playwright install chromium`).
-- `npx --no kit-tools ci` reports `ok    check-redesign-web` and
-  `ok    check-api-client`.
+- `npx --no kit-tools ci` reports `ok    check-redesign-web`,
+  `ok    check-api-client` and `ok    check-conversion`.
 - Every advice rule above holds in the files you changed.

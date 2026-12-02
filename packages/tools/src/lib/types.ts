@@ -1087,3 +1087,16 @@ export interface ScreensBrief {
   screens: ScreensBriefScreen[];
   model: string;
 }
+
+/** The acceptance-verifier role's reading of one screen's tests (D36). */
+export interface AcceptanceVerify {
+  screen: string;
+  spec_hash: string;
+  scenarios: {
+    id: string;
+    steps: { step: string; quotes: string[] }[];
+    verdict: 'covers' | 'partial' | 'fails';
+    note: string | null;
+  }[];
+  model: string;
+}

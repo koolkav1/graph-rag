@@ -181,7 +181,7 @@ Only a GitHub Actions workflow ships.
 **D17. Agent roles are portable skills.**
 Each role (backend explorer, frontend explorer, taxonomy, decipher, verifier,
 delta writer, delta verifier, ticket matcher, triage judge, gap analyst,
-design brief, chat panel builder, job analyst, screen ranker) is a skill with its instructions,
+design brief, chat panel builder, job analyst, screen ranker, screen builder, acceptance verifier) is a skill with its instructions,
 output schema and self-check. Small per-harness wrapper files carry the model
 setting and point at the skill: `.cursor/agents/`, `.claude/agents/`,
 `.github/agents/*.agent.md`. "Subagent missing" falls back to "load the skill".
@@ -229,7 +229,7 @@ capabilities repo.
 
 Written by this kit: `preflight`, `build-extractor`, `git-history-mine`,
 `jira-fetch`, `capability-taxonomy`, the role skills (D17, including
-`screen-ranker`), `graph-load`, `triage-judge`, `gap-analyst`,
+`screen-ranker`, `screen-builder` and `acceptance-verifier`), `graph-load`, `triage-judge`, `gap-analyst`,
 `design-brief`, `chat-panel-builder`, `job-analyst` and
 `tailwind-v4-tokens`, and, each in its framework's set, `ngrx-signalstore`
 and one `frontend-rules-<framework>` per redesign framework (Angular,
@@ -425,6 +425,7 @@ framework:
 | 200 lines per file                          | `max-lines` (blank lines and comments not counted; specs and `src/app/api/` exempt)                                                                                          |
 | Token-only styling                          | `better-tailwindcss/*`, `no-restricted-syntax` (arbitrary values in strings in code, writing `element.style`), `no-restricted-imports` (a stylesheet outside the entry file) |
 | Projected content in reusable components    | `graph-rag-kit/ui-projection` (every component file in `src/app/ui/` takes content through `<ng-content>`, `<slot>` or `children`)                                           |
+| A screen reaches only its own endpoints     | `graph-rag-kit/screen-api` (code in `src/app/<screen>/` imports from the client only its own view, `ApiError` and types; anything else imports only `ApiError` and types)    |
 | A spec beside every unit, that tests        | `graph-rag-kit/spec-file`                                                                                                                                                    |
 | Marble tests for RxJS                       | `graph-rag-kit/marble-tests`                                                                                                                                                 |
 
@@ -471,7 +472,9 @@ also bans the framework's default library. Code generated into
 `check-api-client` refuses any file in it (D36).
 
 The kit's own rules (`graph-rag-kit/*`) ship in the plugin package as
-`@graph-rag-kit/nx/eslint-plugin`, for what no published rule checks: a
+`@graph-rag-kit/nx/eslint-plugin`, for what no published rule checks: each
+screen's imports from the API client (`screen-api`, which names the
+screen's view from its folder, so it needs no list of screens); a
 spec file beside a file that has a function or a class (arrow functions
 included; entry points, route tables, the app config and `src/testing/`
 helpers exempt), with a test that asserts; a `TestScheduler` in the spec
@@ -506,7 +509,7 @@ generators write and at what they resolved to on 2026-12-01: ESLint
 `eslint-plugin-vue` 10.8.0 and 10.13.0, `eslint-plugin-react-hooks` 7.1.1.
 What lint cannot see stays advice and code review:
 
-- an import of a file inside `src/app/api/` through a path alias (`paths` in a tsconfig, `imports` in `package.json`), which the import rule does not resolve; relative imports, static and `import()`, are banned;
+- an import of the API client, or of a file inside it, through a path alias (`paths` in a tsconfig, `imports` in `package.json`), which neither the import rule nor `screen-api` resolves; relative imports, static and `import()`, are held;
 - a network global reached through another variable, `Reflect`, `eval`, or the DOM (an image `src`, a script tag);
 - a generated stub outside the app without its generator's suffix;
 - a package outside the lists (packages are a person's change, and agents add none);
@@ -553,8 +556,10 @@ tool's palette is used and marked provisional.
 Every design starts as HTML: Stitch's export, or Claude Design's HTML export.
 A deterministic `normalize-design` tool converts Stitch's inline Tailwind v3
 config to a v4 `@theme`, maps values onto the tokens (failing on any it cannot
-map) and removes the CDN script. The framework conversion skill then writes
-components. Stitch's officially documented exports are HTML/CSS and Figma;
+map) and removes the CDN script. A builder role then writes components
+from it: `chat-panel-builder` in the existing frontend's conventions (D28),
+`screen-builder` in the redesign app under its `frontend-rules-<framework>`
+skill (D31, D36). Stitch's officially documented exports are HTML/CSS and Figma;
 other export formats are not relied on.
 
 **D35. Stitch automated, Claude Design by hand.**
@@ -572,8 +577,9 @@ swaps them before any design runs, in `redesign/screens/decision.json`,
 signed and bound to the evidence hash like a roadmap decision; the designs
 follow the Phase 5.5 route (D34, D35). Phase 7 is done when the
 screens have routes and navigation, a light/dark toggle defaulting to the
-system setting, and build, lint, unit tests and a Playwright smoke test pass in
-both themes. Data comes from a mock API generated from the inventory's request
+system setting, and build, lint, unit tests, a Playwright smoke test and one
+acceptance test per scenario of each screen's job pass, the Playwright tests
+in both themes. Data comes from a mock API generated from the inventory's request
 and response types, behind an API client that one environment flag can point
 at the real backend later. `kit-tools api-client` writes the whole client
 (build step 5g): one method per endpoint the screens brief names, named
@@ -585,8 +591,12 @@ REST transport over `fetch` with JSON; `ApiError` for a refused call; and
 a spec beside each file with code. `REDESIGN_API_URL` (a build-time
 setting, D37) is the flag: empty, the app gets the mock; set, the REST
 transport at that URL. The entry hands out the app's one client and never
-a way to make another: React, Next.js and Vue import `api`; Angular
-injects `API_CLIENT`, an `InjectionToken`. The client leaves out an
+a way to make another, and gives each screen of the brief a view of
+only its own endpoints' methods: React, Next.js and Vue import
+`checkAnInvoiceApi`, Angular injects `CHECK_AN_INVOICE_API` (an
+`InjectionToken`); a screen imports nothing else from the client
+(`graph-rag-kit/screen-api`, D31), and the whole client (`api`,
+`API_CLIENT`) is for the views and for specs. The client leaves out an
 endpoint whose shapes are missing or unresolved, whose type has no finite
 sample, or whose parameters it would name alike, and lists it. A method
 whose verb is not an HTTP verb (`GRPC`, or an entry kind such as `JOB`)
@@ -594,8 +604,9 @@ is served by the mock only: its REST method rejects with status 501 (for
 `GRPC`, until a gRPC transport is generated). The folder is the
 command's: `check-api-client` in ci fails when a file differs by one byte
 from what the command writes now, or when another file or a link is
-there, so the generator lists the folder in `.prettierignore` and
-`check-redesign-web` holds that line. A pull request that changes the
+there, so the generator lists the folder, the e2e helper and Next.js's
+`mock-api` route in `.prettierignore`, and `check-redesign-web` holds those
+lines. A pull request that changes the
 brief or the shapes, and a kit upgrade, run the command again and commit
 the client with them; `status` asks for the first run. The client lives
 in `apps/redesign-web/src/app/api/` (screens and stores import its
@@ -615,8 +626,43 @@ client, and auth and retries belong to the generated transport in
 `src/app/api/` (not in it yet; see the 5g change log), never to
 hand-written code there. A screen's code lives in
 `src/app/<screen key>/`, so the key `api` is reserved: the screen decision
-refuses it. The capabilities' Gherkin scenarios become
-Playwright acceptance tests. The request and response shapes come from the
+refuses it, as it refuses `ui` (D31's reusable components), `mock-api`
+(below) and `smoke` (the e2e project's smoke test). The capabilities' Gherkin scenarios become
+Playwright acceptance tests. The `screen-builder` role converts one
+approved screen per pull request, in the brief's order (`status` names the
+next, or first a converted screen that no longer passes): its folder, its
+route, and `apps/redesign-web-e2e/src/<key>.spec.ts` with one test per
+scenario of the screen's job, titled `<scenario id>: <scenario title>`. A
+test's Given steps are answers it sets for the mock with
+`mockApi(page, answers)`, a helper `api-client` writes into the e2e
+project: each answer resolves or rejects calls of one method whose
+argument holds what its `args` name (an object value in any key order),
+and any other call gets the mock's samples. In the browser the helper sets
+them before the page loads; in Next.js, whose mock runs on the server, it
+also posts them to the app's `mock-api` route, which `api-client` writes
+too, which takes only the helper's JSON with its header, keeps at most a
+thousand answers, and answers 404 once `REDESIGN_API_URL` names a backend.
+The server keeps answers for the whole run, and a Next.js page keeps what
+it read for the same arguments, so every answer names `args` and each
+scenario uses its own ids. Then the `acceptance-verifier` role, which did
+not write the tests, quotes for every step of every scenario the lines of
+its test that carry it out, with a verdict, in
+`apps/redesign-web-e2e/src/<key>.verify.json`, bound to the spec's hash.
+`kit-tools check-conversion`, in ci, holds each converted screen to its
+entry file and route and to using its view, to one test per scenario with
+that title (none skipped, marked to fail or under another name for
+`test`), each setting answers before opening the screen and asserting, to
+answers only of the screen's own methods, and to a reading of this
+version of the spec whose quotes are all in their tests and whose
+verdicts do not fail; every folder of `src/app/` is an approved screen or
+a reserved key, and a route to an approved screen has its folder.
+`check-pr` refuses a pull request that changes a screen together with
+anything under `redesign/`, or two screens. The shipped
+`capabilities-checks` workflow runs lint, unit tests, build and the
+Playwright tests, smoke and acceptance, once the app exists, with Nx's
+env files, `NODE_OPTIONS` and Nx Cloud off, and `kit-tools
+check-acceptance` reads Playwright's JSON report: every scenario's test
+and the smoke test passed in both themes, run as written. The request and response shapes come from the
 inventory's `types` and `params` (D14) of the brief's snapshot; while an
 endpoint the brief names lacks them, `status` names
 `prompts/phase7-types.md`, which extends the extractor, and `api-client`
@@ -1983,3 +2029,77 @@ a model use recorded outputs, so the gates are tested without model calls.
     the upgrade notes run `api-client` again; the skills give every reason
     a method can be missing, and the Angular skill's `app.config.ts` row
     no longer provides the client's transport.
+- 2026-12-02, Phase 7's conversion (build step 5g, second pull request):
+  - **Choices** (the person running the kit, 2026-12-02): the
+    `screen-builder` role writes the acceptance tests and a script checks
+    them, rather than generated stubs the role fills; tests set the mock's
+    answers per scenario, rather than living with its samples; one pull
+    request per screen; the shipped workflow runs Playwright.
+  - **Answers by argument.** A first idea keyed answers by method. In
+    Next.js the mock runs inside `"use cache"` functions on the server,
+    where no browser setting reaches and a cached read outlives a test, so
+    answers match by method and argument, and the skill gives each
+    scenario its own ids. In Next.js answers reach the server through a
+    generated `mock-api` route; it keeps them in the server's process
+    (`globalThis`), which the route and the pages share. The route is not
+    in `src/app/api/` (lint bans route segments there), so its key is
+    reserved, and `api-client` writes it and its spec, and ci compares
+    them, like the e2e helper.
+  - **What the check reads.** Test titles, `mockApi`, `expect`, `goto` and
+    `method:` are read from the spec text with comments blanked, and a
+    screen's calls from `api.<method>` in its folder. A screen that holds
+    the client under another name, or a test that builds a title at run
+    time, escapes the check; the skill says how to write them, lint and
+    the tests themselves do the rest.
+  - **Scenarios are the job's.** A screen's tests cover every scenario of
+    its job's use cases (`redesign/jobs/jobs.json`), titled as in the
+    brief's snapshot. The scenarios speak from the backend's side; the
+    role acts as the screen's user to cause each request, and a scenario
+    the screen can only partly show keeps its test and is reported.
+  - **Preflight** gains `--phase convert`: the app, a current API client,
+    the role and rules skills, and the next screen.
+- 2026-12-02, review of build step 5g, second pull request (three Opus 5.5
+  reviewers at max effort: correctness, enforcement, hygiene and docs; the
+  person running the kit chose to fix everything found, the views and a
+  verifier role included):
+  - **Tests that never ran passed.** `check-conversion` read the spec's
+    text, so `test.describe.skip`, `test.skip()` in a test or hook,
+    `test.fail()`, a renamed `test`, a `grepInvert` in the Playwright
+    config or a title in a string all passed. The spec is now read with
+    comments and strings told apart and every way to skip refused, and
+    `check-acceptance` reads what the run proved, which a config edit
+    cannot hide.
+  - **The screen's endpoints were a regex.** `api.<method>` in the
+    screen's folder was all the check read; an alias, a helper in `ui/`
+    or another folder got past it. Each screen now gets its own view of
+    the client, and the kit's `screen-api` lint rule lets a screen import
+    nothing else from it.
+  - **The same role wrote the screen and its gate.** The
+    `acceptance-verifier` role, the delta-verifier's pattern, now reads
+    the tests step by step, and the script checks every quote.
+  - **Committed env files ran code in every gate.** Nx loads `.env`-style
+    files from a project into each task, so a committed `.e2e.env` with
+    `NODE_OPTIONS` made every Nx gate pass. ci refuses committed env files,
+    the workflow turns Nx's loading, `NODE_OPTIONS` and Nx Cloud off, and
+    the template `.gitignore` covers `*.env`. ci also refuses Nx Cloud
+    settings in `nx.json`, and a command or a foreign executor in place
+    of the app's or the e2e project's targets.
+  - **A convert pull request could shrink its own scenarios** by editing
+    `redesign/jobs/jobs.json`; `check-pr` now refuses a screen and
+    `redesign/` together, and two screens.
+  - **Status and the prompts said to commit only `src/app/api/`**, while
+    `api-client` also writes the e2e helper and the Next.js route; they
+    name all three now, as `.prettierignore` does.
+  - **Smaller fixes**: a seeded error's `endpoint` is the endpoint id; an
+    object in `args` matches in any key order and as a subset; the route
+    takes only the helper's requests and keeps at most a thousand
+    answers; `smoke` is reserved; files in `mock-api/` other than the
+    route are refused; a route without its folder fails; under
+    `tanstack-query` an error scenario's query does not retry a 4xx.
+  - **Still limits.** The Playwright config is the team's (a global
+    teardown could rewrite the report before it is read); a person
+    protects the workflow itself (code owners on `.github/`, an agent
+    token without workflow rights); `check-conversion` re-checks every
+    converted screen on every pull request; the screens' evidence hash
+    does not cover the use cases' scenarios, which `check-pr`'s rule
+    stands in for; a read with no argument can be answered once per run.

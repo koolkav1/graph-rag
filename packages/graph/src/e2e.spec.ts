@@ -2470,7 +2470,7 @@ describe('Phase 7: the sample app', () => {
     );
     status = await ok(runTools('status'));
     expect(status).toContain(
-      'the API client in apps/redesign-web/src/app/api is not what api-client writes now',
+      'the API client, or a file api-client writes for the acceptance tests, is not what api-client writes now',
     );
     const check = await runTools('check-api-client');
     expect(check.code).toBe(1);
@@ -2484,5 +2484,268 @@ describe('Phase 7: the sample app', () => {
       recursive: true,
       force: true,
     });
+  });
+
+  it('then names each screen to convert, and check-conversion holds a converted screen to its job (5g)', async () => {
+    const app = (rel: string) => join(caps, 'apps/redesign-web', rel);
+    const write = (path: string, text: string) => {
+      mkdirSync(join(path, '..'), { recursive: true });
+      writeFileSync(path, text);
+    };
+    writeFileSync(
+      join(caps, 'kit-install.json'),
+      `${JSON.stringify({ redesignWeb: { framework: 'react', state: 'tanstack-query' } })}\n`,
+    );
+    await ok(runTools('api-client'));
+    let status = await ok(runTools('status'));
+    expect(status).toContain('0 of 5 screens are converted');
+    expect(status).toContain(
+      'next (agent): Follow prompts/phase7-convert.md for the screen close-the-month (Close the month)',
+    );
+    expect(await ok(runTools('preflight', '--phase', 'convert'))).toContain(
+      'ok    next screen: close-the-month (Close the month); 0 of 5 converted',
+    );
+
+    // The screen-builder role's work, as check-conversion reads it.
+    write(
+      app('src/app/close-the-month/close-the-month.tsx'),
+      "import { closeTheMonthApi } from '../api';\n\nexport const lock = (id: string) => closeTheMonthApi.lockInvoice({ id });\nexport function CloseTheMonth() {\n  return <h1>Close the month</h1>;\n}\n",
+    );
+    write(
+      app('src/app/routes.tsx'),
+      "export const routes = [\n  { path: '/close-the-month', title: 'Close the month', element: null },\n];\n",
+    );
+    const e2e = (rel: string) => join(caps, 'apps/redesign-web-e2e/src', rel);
+    const spec = e2e('close-the-month.spec.ts');
+    const test = `import { expect, test } from '@playwright/test';
+import { mockApi } from './support/mock-api';
+
+test('invoicing.locking.c23d: Lock an invoice', async ({ page }) => {
+  await mockApi(page, [{ method: 'lockInvoice', args: { id: 'open-1' }, resolve: null }]);
+  await page.goto('/close-the-month');
+  await page.getByRole('button', { name: 'Lock open-1' }).click();
+  await expect(page.getByText('Locked')).toBeVisible();
+});
+`;
+    write(spec, test);
+    let checked = await runTools('check-conversion');
+    expect(checked.err).toContain(
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.verify.json is missing; the acceptance-verifier role reads the tests against the scenarios',
+    );
+    // The acceptance-verifier's reading, bound to this version of the spec.
+    const reading = {
+      screen: 'close-the-month',
+      spec_hash: (
+        await ok(
+          runTools(
+            'hash-file',
+            '--file',
+            'apps/redesign-web-e2e/src/close-the-month.spec.ts',
+          ),
+        )
+      ).trim(),
+      scenarios: [
+        {
+          id: 'invoicing.locking.c23d',
+          steps: [
+            {
+              step: 'Given a user with the "Finance.Admin" role',
+              quotes: ["await page.goto('/close-the-month');"],
+            },
+            {
+              step: 'When the user locks an invoice by id',
+              quotes: [
+                "await page.getByRole('button', { name: 'Lock open-1' }).click();",
+              ],
+            },
+            {
+              step: 'Then the invoice status is set to "Locked"',
+              quotes: ["await expect(page.getByText('Locked')).toBeVisible();"],
+            },
+          ],
+          verdict: 'covers',
+          note: null,
+        },
+      ],
+      model: 'recorded-acceptance-verifier',
+    };
+    const verify = e2e('close-the-month.verify.json');
+    write(verify, `${JSON.stringify(reading, null, 2)}\n`);
+    expect(await ok(runTools('check-conversion'))).toContain(
+      'check-conversion: ok',
+    );
+    status = await ok(runTools('status'));
+    expect(status).toContain('1 of 5 screens are converted');
+    expect(status).toContain(
+      'for the screen correct-a-closed-month (Correct a closed month)',
+    );
+
+    // What the Playwright run proved: each scenario's test, and the smoke
+    // test, passed in both themes.
+    const run = (
+      tests: {
+        file: string;
+        title: string;
+        theme: string;
+        annotations?: string[];
+        status?: string;
+      }[],
+    ) => ({
+      config: { projects: [{ name: 'light' }, { name: 'dark' }] },
+      suites: [...new Set(tests.map((t) => t.file))].map((file) => ({
+        title: file,
+        file,
+        specs: [
+          ...new Set(tests.filter((t) => t.file === file).map((t) => t.title)),
+        ].map((title) => ({
+          title,
+          file,
+          tests: tests
+            .filter((t) => t.file === file && t.title === title)
+            .map((t) => ({
+              projectName: t.theme,
+              expectedStatus: t.annotations?.includes('fail')
+                ? 'failed'
+                : 'passed',
+              status: t.status ?? 'expected',
+              annotations: (t.annotations ?? []).map((type) => ({ type })),
+              results: [
+                { status: t.status === 'skipped' ? 'skipped' : 'passed' },
+              ],
+            })),
+        })),
+      })),
+    });
+    const passed = ['light', 'dark'].flatMap((theme) => [
+      { file: 'smoke.spec.ts', title: 'follows the system theme', theme },
+      {
+        file: 'close-the-month.spec.ts',
+        title: 'invoicing.locking.c23d: Lock an invoice',
+        theme,
+      },
+    ]);
+    const results = join(work, 'playwright-results.json');
+    writeFileSync(results, JSON.stringify(run(passed)));
+    expect(
+      await ok(runTools('check-acceptance', '--results', results)),
+    ).toContain('check-acceptance: ok');
+    writeFileSync(
+      results,
+      JSON.stringify(
+        run([
+          passed[0]!,
+          passed[1]!,
+          passed[2]!,
+          { ...passed[3]!, annotations: ['fail'] },
+        ]),
+      ),
+    );
+    const doctored = await runTools('check-acceptance', '--results', results);
+    expect(doctored.code).toBe(1);
+    expect(doctored.err).toContain(
+      'close-the-month: the test of invoicing.locking.c23d did not pass in the dark theme: marked fail',
+    );
+    writeFileSync(
+      results,
+      JSON.stringify(run(passed.filter((t) => t.theme === 'light'))),
+    );
+    expect(
+      (await runTools('check-acceptance', '--results', results)).err,
+    ).toContain(
+      'close-the-month: the test of invoicing.locking.c23d did not run in the dark theme',
+    );
+
+    // A quote that is not in the test, or a verdict that it fails, fails.
+    write(
+      verify,
+      JSON.stringify({
+        ...reading,
+        scenarios: [
+          {
+            ...reading.scenarios[0],
+            steps: [
+              reading.scenarios[0]!.steps[0],
+              reading.scenarios[0]!.steps[1],
+              {
+                step: 'Then the invoice status is set to "Locked"',
+                quotes: ['await expect(true).toBe(true);'],
+              },
+            ],
+            verdict: 'fails',
+            note: 'nothing checks the status',
+          },
+        ],
+      }),
+    );
+    checked = await runTools('check-conversion');
+    expect(checked.err).toContain(
+      'quotes "await expect(true).toBe(true);" for "Then the invoice status is set to "Locked"", which is not in its test',
+    );
+    expect(checked.err).toContain(
+      'the acceptance-verifier finds that the test of invoicing.locking.c23d does not carry out its scenario: nothing checks the status',
+    );
+    // A broken converted screen comes first in status.
+    expect(await ok(runTools('status'))).toContain(
+      'next (agent): Follow prompts/phase7-convert.md for the screen close-the-month, to fix it',
+    );
+    write(verify, `${JSON.stringify(reading, null, 2)}\n`);
+
+    // A test retitled, one more, one skipped, no mock answer; a folder
+    // that is no screen; a route to a screen without its folder. Any
+    // change to the spec needs a new reading.
+    write(
+      spec,
+      test
+        .replace('c23d: Lock an invoice', 'c23d: Locks an invoice')
+        .replace(
+          "  await mockApi(page, [{ method: 'lockInvoice', args: { id: 'open-1' }, resolve: null }]);\n",
+          '',
+        ) +
+        "\ntest('invoicing.invoices.faed: Look up a missing invoice', async ({ page }) => {\n  test.skip(true, 'not yet');\n  await mockApi(page, [{ method: 'getInvoice', args: { id: 'missing-1' }, reject: { status: 404 } }]);\n  await page.goto('/close-the-month');\n  await expect(page).toHaveTitle(/x/);\n});\n",
+    );
+    write(app('src/app/shared/format.ts'), 'export const x = 1;\n');
+    write(
+      app('src/app/routes.tsx'),
+      "export const routes = [\n  { path: '/close-the-month', title: 'Close the month', element: null },\n  { path: '/check-an-invoice', title: 'Check an invoice', element: null },\n];\n",
+    );
+    const failed = await runTools('check-conversion');
+    expect(failed.code).toBe(1);
+    for (const problem of [
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.spec.ts titles invoicing.locking.c23d "invoicing.locking.c23d: Locks an invoice"; the scenario\'s title is "invoicing.locking.c23d: Lock an invoice"',
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.spec.ts: invoicing.locking.c23d sets no answers for the mock',
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.spec.ts has the test "invoicing.invoices.faed: Look up a missing invoice", which is not a scenario of the job',
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.spec.ts uses test.skip, fixme or fail inside a test or hook',
+      'close-the-month: apps/redesign-web-e2e/src/close-the-month.verify.json read another version of',
+      'apps/redesign-web/src/app/shared/ is not an approved screen of redesign/screens/brief.json',
+      'check-an-invoice: apps/redesign-web/src/app/routes.tsx routes /check-an-invoice, but apps/redesign-web/src/app/check-an-invoice/ does not exist',
+    ])
+      expect(failed.err).toContain(problem);
+    // ci runs it with the app's other checks.
+    expect((await runTools('ci')).err).toContain(
+      'check-conversion: close-the-month',
+    );
+
+    // One screen per pull request, against the brief and jobs merged.
+    git('checkout', '-q', '-b', 'convert-two');
+    write(
+      app('src/app/check-an-invoice/check-an-invoice.tsx'),
+      'export const c = 1;\n',
+    );
+    const briefPath = join(caps, 'redesign/screens/brief.json');
+    writeFileSync(briefPath, `${readFileSync(briefPath, 'utf8')}\n`);
+    commit('Two screens and the brief');
+    const pr = await runTools('check-pr', '--base', 'main');
+    expect(pr.err).toContain(
+      'this pull request changes the screens check-an-invoice, close-the-month; one screen per pull request (D36)',
+    );
+    expect(pr.err).toContain(
+      'a screen is converted against the brief and jobs already merged, so they change in a pull request of their own (D36)',
+    );
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'convert-two');
+
+    rmSync(join(caps, 'kit-install.json'), { force: true });
+    for (const dir of ['apps/redesign-web/src', 'apps/redesign-web-e2e'])
+      rmSync(join(caps, dir), { recursive: true, force: true });
   });
 });

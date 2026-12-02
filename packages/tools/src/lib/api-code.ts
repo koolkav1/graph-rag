@@ -372,3 +372,14 @@ export function literal(value: unknown, pad = ''): string {
   if (!entries.length) return '{}';
   return `{\n${entries.map(([k, v]) => `${inner}${propertyKey(k)}: ${literal(v, inner)},`).join('\n')}\n${pad}}`;
 }
+
+/**
+ * The name of a screen's view of the API client (D36): `closeTheMonthApi`,
+ * or in Angular the token `CLOSE_THE_MONTH_API`. The lint rule
+ * graph-rag-kit/screen-api derives the same name from the screen's folder.
+ */
+export function viewName(key: string, framework: string): string {
+  if (framework === 'angular')
+    return `${/^[0-9]/.test(key) ? 'N' : ''}${key.toUpperCase().replace(/-/g, '_')}_API`;
+  return `${camel(key)}Api`;
+}

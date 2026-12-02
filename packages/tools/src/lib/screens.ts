@@ -28,6 +28,13 @@ import type {
 /** How many screens Phase 7 designs (D36). */
 export const SCREEN_COUNT = 5;
 
+/** Folders of apps/redesign-web/src/app/ that are not screens, and what they hold. */
+export const RESERVED_SCREEN_KEYS = new Map([
+  ['api', 'its API client'],
+  ['ui', 'its reusable components'],
+  ['mock-api', "Next.js's route for the mock's answers"],
+]);
+
 export const loadScreenInputs = (paths: Paths) =>
   loadChecked<ScreenInputs>(paths.screenInputs, 'screen-inputs');
 export const loadScreenRanking = (paths: Paths) =>
@@ -189,11 +196,14 @@ export function decisionProblems(
         `the decision names "${s}", which is not a job in the inputs`,
       );
   // A screen's code lives in apps/redesign-web/src/app/<key>/, and
-  // src/app/api/ is the API client's (D36).
-  if (d.screens.includes('api'))
-    problems.push(
-      'the decision names "api", which is reserved: the redesign app keeps its API client in src/app/api/ (D36); a person renames the job',
-    );
+  // src/app/api/ is the API client's (D36), src/app/ui/ the reusable
+  // components' (D31), src/app/mock-api/ Next.js's route for the mock's
+  // answers.
+  for (const [key, why] of RESERVED_SCREEN_KEYS)
+    if (d.screens.includes(key))
+      problems.push(
+        `the decision names "${key}", which is reserved: the redesign app keeps ${why} in src/app/${key}/ (D36); a person renames the job`,
+      );
   if (d.screens.length !== inputs.count)
     problems.push(
       `the decision names ${d.screens.length} screens; Phase 7 designs ${inputs.count} (D36)`,

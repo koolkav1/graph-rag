@@ -18,7 +18,7 @@
       "default": true
     },
     "design": {
-      "description": "Phases 5.5 to 7: the design brief, chat panel builder, job analyst and screen ranker roles, Tailwind v4 tokens, and Google Stitch's DESIGN.md skills.",
+      "description": "Phases 5.5 to 7: the design brief, chat panel builder, job analyst, screen ranker, screen builder and acceptance verifier roles, Tailwind v4 tokens, and Google Stitch's DESIGN.md skills.",
       "default": false
     },
     "framework-angular": {
@@ -328,6 +328,24 @@
       "agent": {
         "tier": "reader",
         "description": "Ranks every user job by Jira ticket volume, clients asking and entry points covered, with a reason for each; the first five are the proposed screens of the redesign, which a person approves or swaps. Used only by the Phase 7 screens run."
+      }
+    },
+    {
+      "name": "screen-builder",
+      "set": "design",
+      "mode": "local",
+      "agent": {
+        "tier": "builder",
+        "description": "Converts one approved screen into the redesign app from its normalized design, through the generated API client, with a Playwright acceptance test per scenario of the screen's job; check-conversion checks it. Used only by the Phase 7 convert run."
+      }
+    },
+    {
+      "name": "acceptance-verifier",
+      "set": "design",
+      "mode": "local",
+      "agent": {
+        "tier": "verifier",
+        "description": "Reads one converted screen's Playwright acceptance tests against its job's scenarios, quoting the test lines that carry out each Given, When and Then, and judges each test; check-conversion checks every quote. Used only by the Phase 7 convert run."
       }
     },
     {

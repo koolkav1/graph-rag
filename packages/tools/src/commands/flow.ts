@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { API_DIR, apiClientDrift, apiModel } from '../lib/api-client.js';
+import { conversionProblems, conversionState } from '../lib/conversion.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
 import { git } from '../lib/git.js';
@@ -559,14 +560,51 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
       stage:
         client === 'missing'
           ? `${shaped}; the API client is not generated yet`
-          : `${shaped}; the API client in ${API_DIR} is not what api-client writes now`,
-      next: `Run npx --no kit-tools api-client, check the app with npx nx run-many -t lint test build -p redesign-web, and commit ${API_DIR}/ in a pull request titled "Phase 7: API client"`,
+          : `${shaped}; the API client, or a file api-client writes for the acceptance tests, is not what api-client writes now`,
+      next: `Run npx --no kit-tools api-client, check the app with npx nx run-many -t lint test build -p redesign-web, and commit everything it wrote (${API_DIR}/, apps/redesign-web-e2e/src/support/mock-api.ts${record.framework === 'next' ? ', apps/redesign-web/src/app/mock-api/' : ''}) in a pull request titled "Phase 7: API client"`,
+      who: 'agent',
+      pending: [...pending, ...unresolved],
+    };
+  // One screen per pull request, in the brief's order (D36).
+  const conversion = conversionState(p);
+  const left = (conversion?.screens ?? []).filter(
+    (s) => !conversion!.converted.includes(s.key),
+  );
+  const generated = `${shaped}, and the API client is generated`;
+  // A screen merged earlier that no longer passes (the jobs or scenarios
+  // changed, or the kit's checks did) comes before the next one.
+  let broken: string[] = [];
+  try {
+    broken = conversion?.converted.length
+      ? conversionProblems(p, record.framework)
+      : [];
+  } catch (err) {
+    broken = [(err as Error).message];
+  }
+  if (broken.length) {
+    const key =
+      conversion?.converted.find((k) =>
+        broken.some((b) => b.startsWith(`${k}:`)),
+      ) ?? null;
+    return {
+      stage: `${generated}; a converted screen does not pass check-conversion (${broken[0]})`,
+      next: key
+        ? `Follow prompts/phase7-convert.md for the screen ${key}, to fix it: npx --no kit-tools check-conversion lists what fails`
+        : 'Fix what npx --no kit-tools check-conversion lists',
+      who: 'agent',
+      pending: [...pending, ...unresolved],
+    };
+  }
+  if (left.length)
+    return {
+      stage: `${generated}; ${conversion!.converted.length} of ${conversion!.screens.length} screens are converted`,
+      next: `Follow prompts/phase7-convert.md for the screen ${left[0]!.key} (${left[0]!.title})`,
       who: 'agent',
       pending: [...pending, ...unresolved],
     };
   return {
-    stage: `${shaped}, and the API client is generated`,
-    next: 'Nothing more for now: converting the approved screens into the app (with the acceptance tests) arrives in a later kit release',
+    stage: `${generated}, and every approved screen is converted`,
+    next: 'Nothing more for now: the preview route for the chat panel and a recorded converted app arrive in a later kit release',
     who: 'person',
     pending: [...pending, ...unresolved],
   };
@@ -723,6 +761,9 @@ export const ciCommand: Command = {
         drift = [(err as Error).message];
       }
       step('check-kit-files', drift);
+      // Nx loads .env-style files into every task it runs, and a variable
+      // such as NODE_OPTIONS there can make any gate report success.
+      step('check-env-files', () => envFileProblems(ctx.paths.root));
     }
     // Phase 7: the redesign app's wiring is the installed kit's. Only a
     // change to the app, package.json, nx.json or .gitignore, or a kit
@@ -748,6 +789,17 @@ export const ciCommand: Command = {
         client = [(err as Error).message];
       }
       step('check-api-client', client);
+      // D36: the converted screens and their acceptance tests.
+      const record = redesignWebRecord(ctx.paths.root);
+      if (record && redesignWebInstalled(ctx.paths.root)) {
+        let converted: string[];
+        try {
+          converted = conversionProblems(ctx.paths, record.framework);
+        } catch (err) {
+          converted = [(err as Error).message];
+        }
+        step('check-conversion', converted);
+      }
     }
     if (base)
       step('check-pr', () => checkPr(ctx.paths.root, base, deciderRules(ctx)));
@@ -921,3 +973,22 @@ export const ciCommand: Command = {
     return report(ctx, 'ci', problems, 'all gates passed');
   },
 };
+
+/** Names of the files Nx reads into a task's environment (.env, .env.<x>, .<x>.env, .local.env). */
+const ENV_FILE = /(^|\/)(\.env(\.[^/]+)?|\.[^/]+\.env)$/;
+
+/** Committed files Nx would load into the gates' environment; .env.example aside. */
+export function envFileProblems(root: string): string[] {
+  let tracked: string[];
+  try {
+    tracked = git(root, ['ls-files']).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
+  return tracked
+    .filter((f) => ENV_FILE.test(f) && !f.endsWith('.env.example'))
+    .map(
+      (f) =>
+        `${f} is committed; Nx reads it into every task, so it could change how the gates run. Settings go in .env, which is never committed; a person removes the file`,
+    );
+}

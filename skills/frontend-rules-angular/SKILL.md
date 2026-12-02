@@ -39,7 +39,10 @@ They add to `angular-developer` (Angular itself) and `ngrx-signalstore`
 | `src/redesign-env.ts`                      | Build-time settings, rewritten before every build and gitignored; read it                                                                                                          |
 | `src/app/app.ts` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner. Screens render in its `<router-outlet />`                                                   |
 
-The layout is advice, except where a rule below names a lint id. The API
+The layout is advice, except where a rule below names a lint id, and
+except that `npx --no kit-tools ci` (`check-conversion`) fails a folder
+of `src/app/` that is neither an approved screen nor `api`, `ui` or
+`mock-api`, and a converted screen without its entry file or route. The API
 client's methods return Promises of the inventory's types, whatever the
 transport (mock, REST or gRPC).
 
@@ -171,9 +174,15 @@ transport (mock, REST or gRPC).
 in the inventory; `npx --no kit-tools ci` (`check-api-client`) fails when
 a file there is edited, added or removed. Its `index.ts` exports:
 
-- `API_CLIENT`, the `InjectionToken` of the app's client: inject it where
-  a store's methods are made (`api = inject(API_CLIENT)`), or in a
-  service.
+- One view per screen of the brief, an `InjectionToken` of only the
+  methods of that screen's endpoints: `CHECK_AN_INVOICE_API` for the
+  screen `check-an-invoice`. Inject it where a store's methods are made
+  (`api = inject(CHECK_AN_INVOICE_API)`), or in a service. A screen's code
+  imports only its own view, `ApiError` and types (`import type`), and
+  nothing else in the app imports any of it: lint:
+  `graph-rag-kit/screen-api`.
+- `API_CLIENT`, the whole client the views call through; a spec provides a
+  stand-in for it or for a view.
 - `ApiClient`: one method per endpoint, named after its action
   (`getInvoice`), taking one object of its parameters and, for a request
   body, `body`; it returns a Promise of the response type. Each method's
@@ -191,7 +200,7 @@ In a spec, provide a stand-in:
 
 ```ts
 {
-  provide: API_CLIENT,
+  provide: CLOSE_THE_MONTH_API,
   useValue: createMockApi({
     lockInvoice: () =>
       Promise.reject(new ApiError(409, 'EP-0004', 'already locked')),
@@ -199,8 +208,8 @@ In a spec, provide a stand-in:
 }
 ```
 
-A method that is not there means the brief does not name its endpoint,
-or the inventory lacks the endpoint or its shapes (`api-client` lists the
+A method that is not in a screen's view means the brief does not name
+its endpoint for that screen, or the inventory lacks the endpoint or its shapes (`api-client` lists the
 endpoints it left out): stop and report it (rule 1).
 
 ## State
@@ -230,6 +239,6 @@ replaces the team's. A person puts the block back with
 - `npx nx run-many -t build lint test -p redesign-web` passes.
 - `npx nx run redesign-web-e2e:e2e` passes (once per machine:
   `npx playwright install chromium`).
-- `npx --no kit-tools ci` reports `ok    check-redesign-web` and
-  `ok    check-api-client`.
+- `npx --no kit-tools ci` reports `ok    check-redesign-web`,
+  `ok    check-api-client` and `ok    check-conversion`.
 - Every advice rule above holds in the files you changed.

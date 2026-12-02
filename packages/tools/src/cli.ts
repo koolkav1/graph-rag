@@ -72,8 +72,11 @@ import {
 } from './commands/redesign.js';
 import {
   apiClientCommand,
+  checkAcceptanceCommand,
   checkApiClientCommand,
+  checkConversionCommand,
   checkRedesignWebCommand,
+  hashFileCommand,
   redesignEnvCommand,
 } from './commands/app.js';
 import {
@@ -169,6 +172,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       screensReportCommand,
       redesignEnvCommand,
       apiClientCommand,
+      hashFileCommand,
     ],
   },
   {
@@ -186,6 +190,8 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkBriefCommand,
       checkRedesignWebCommand,
       checkApiClientCommand,
+      checkConversionCommand,
+      checkAcceptanceCommand,
       checkChatCommand,
       checkJobsCommand,
       checkScreensCommand,
