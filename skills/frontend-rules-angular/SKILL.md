@@ -33,16 +33,17 @@ They add to `angular-developer` (Angular itself) and `ngrx-signalstore`
 | `src/app/<screen>/`                        | One folder per approved screen, named by its key in `redesign/screens/decision.json`: the routed component `<screen>.ts` and `.html`, child components, `<screen>.store.ts`, specs |
 | `src/app/ui/`                              | Reusable components that take projected content (rule 12)                                                                                                                          |
 | `src/app/api/`                             | The typed API client, entered through `index.ts`. Written by `api-client`, never by hand (see "The API client")                                                                    |
+| `src/app/preview/`                         | The chat designs preview, served at `/preview/chat` when `REDESIGN_PREVIEW_CHAT` is true; not a screen. Written by `chat-preview`, never by hand                                   |
 | `src/app/app.config.ts`                    | Providers; the API client needs none (`API_CLIENT` is `providedIn: 'root'`, and its REST transport uses `fetch`, not `HttpClient`); it exports `appConfig` only                    |
-| `src/app/app.routes.ts`                    | One lazy route per approved screen, at `/<screen>`, with a `title` so it shows in the navigation                                                                                   |
+| `src/app/app.routes.ts`                    | One lazy route per approved screen, at `/<screen>`, with a `title` so it shows in the navigation, before `...previewRoutes` (the chat designs preview, last)                       |
 | `src/app/devtools.ts`                      | Under `ngrx-signalstore`: the kit's DevTools switch (rule 2); `ci` fails when it is edited                                                                                         |
 | `src/redesign-env.ts`                      | Build-time settings, rewritten before every build and gitignored; read it                                                                                                          |
 | `src/app/app.ts` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner. Screens render in its `<router-outlet />`                                                   |
 
 The layout is advice, except where a rule below names a lint id, and
 except that `npx --no kit-tools ci` (`check-conversion`) fails a folder
-of `src/app/` that is neither an approved screen nor `api`, `ui` or
-`mock-api`, and a converted screen without its entry file or route. The API
+of `src/app/` that is neither an approved screen nor `api`, `ui`,
+`mock-api` or `preview`, and a converted screen without its entry file or route. The API
 client's methods return Promises of the inventory's types, whatever the
 transport (mock, REST or gRPC).
 
@@ -166,6 +167,11 @@ transport (mock, REST or gRPC).
     says how it is provided (advice).
 16. **Loading, empty and error states** for every call a screen makes,
     drawn from its store's signals (advice).
+17. **Text, never raw HTML**: no `[innerHTML]`, `[outerHTML]` or
+    `[srcdoc]` binding, no `innerHTML` or `insertAdjacentHTML` in code, no
+    `bypassSecurityTrust*`: answers carry what users typed. Lint:
+    `no-restricted-syntax`. The chat designs preview in `src/app/preview/`
+    is the kit's and the only exception.
 
 ## The API client
 

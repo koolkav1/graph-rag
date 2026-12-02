@@ -659,9 +659,9 @@ export function checkPr(
   );
   // 6. A converted screen is held to the brief and the jobs of the base
   // branch: its pull request changes neither, and converts one screen
-  // (D36). What api-client writes may change with them.
+  // (D36). What api-client and chat-preview write may change with them.
   const generated =
-    /^apps\/redesign-web\/src\/app\/(api|mock-api)\/|^apps\/redesign-web-e2e\/src\/support\//;
+    /^apps\/redesign-web\/src\/app\/(api|mock-api|preview)\/|^apps\/redesign-web-e2e\/src\/support\//;
   const screenKey = (file: string) =>
     /^apps\/redesign-web\/src\/app\/([^/]+)\//.exec(file)?.[1] ??
     /^apps\/redesign-web-e2e\/src\/([^/]+)\.(spec\.ts|verify\.json)$/.exec(

@@ -80,7 +80,8 @@ Below, `kit` means `npx --no kit-tools`.
 
 - One screen per pull request: never start the next screen in the same
   branch.
-- Never edit `apps/redesign-web/src/app/api/`, `src/app/mock-api/`, the
+- Never edit `apps/redesign-web/src/app/api/`, `src/app/mock-api/`,
+  `src/app/preview/`, the
   e2e project's `support/`, the lint config, `package.json` or a lock file,
   and never run a generator (`nx g ...`): those are the kit's or a
   person's. Add no package.

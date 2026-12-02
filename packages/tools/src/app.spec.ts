@@ -918,13 +918,13 @@ describe('the redesign app', () => {
   it('keeps formatters off the generated API client (D36)', async () => {
     write('.prettierignore', 'dist\n');
     expect((await redesignWebDrift(root)).join('\n')).toContain(
-      '.prettierignore does not list apps/redesign-web/src/app/api/, apps/redesign-web/src/app/mock-api/, apps/redesign-web-e2e/src/support/mock-api.ts, so a formatter would rewrite what api-client writes; a person puts it back with npx nx g @graph-rag-kit/nx:redesign-web',
+      '.prettierignore does not list apps/redesign-web/src/app/api/, apps/redesign-web/src/app/mock-api/, apps/redesign-web-e2e/src/support/mock-api.ts, apps/redesign-web/src/app/preview/, so a formatter would rewrite what api-client and chat-preview write; a person puts it back with npx nx g @graph-rag-kit/nx:redesign-web',
     );
     // An older install that lists only the client gets the other lines.
     const older =
       'dist\n\n# graph-rag kit: the generated API client is compared byte for byte (D36)\napps/redesign-web/src/app/api/\n';
     expect(w.withPrettierIgnore(older)).toBe(
-      `${older}apps/redesign-web/src/app/mock-api/\napps/redesign-web-e2e/src/support/mock-api.ts\n`,
+      `${older}apps/redesign-web/src/app/mock-api/\napps/redesign-web-e2e/src/support/mock-api.ts\napps/redesign-web/src/app/preview/\n`,
     );
     // Nx Cloud, and a command in place of a framework target, fail.
     write(

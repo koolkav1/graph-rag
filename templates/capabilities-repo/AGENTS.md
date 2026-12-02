@@ -48,7 +48,9 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `.gitignore` line for the settings module `src/redesign-env.ts`, which
    the `redesign-env` target writes, and what `api-client` writes: the
    API client in `src/app/api/`, the e2e project's
-   `src/support/mock-api.ts`, and in Next.js the `src/app/mock-api/` route. Change the data and run the
+   `src/support/mock-api.ts`, and in Next.js the `src/app/mock-api/` route,
+   and what `chat-preview` writes: the chat designs preview in
+   `src/app/preview/`. Change the data and run the
    tool again; for the app's wiring a person runs the generator again.
 4. **Copy evidence snippets from the source file.** Never retype, tidy, shorten
    or merge lines. A check re-reads every snippet from git.
@@ -132,6 +134,7 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `apps/redesign-web-e2e/src/<screen>.verify.json`    | Phase 7: the `acceptance-verifier`'s reading of those tests       |
 | `apps/redesign-web/src/app/mock-api/`               | Phase 7, Next.js: the route for the mock's answers (`api-client`) |
 | `apps/redesign-web-e2e/src/support/mock-api.ts`     | Phase 7: answers for the mock (written by `api-client`)           |
+| `apps/redesign-web/src/app/preview/`                | Phase 7: the chat designs preview (written by `chat-preview`)     |
 | `history/`, `jira/`                                 | Git history, Jira issues and ticket links                         |
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)                 |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                          |

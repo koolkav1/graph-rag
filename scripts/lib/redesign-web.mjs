@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { PREVIEW_DIR } from './chat-preview.mjs';
 
 export const APP = 'apps/redesign-web';
 export const E2E = 'apps/redesign-web-e2e';
@@ -124,6 +125,12 @@ export const ENV_SETTINGS = {
   REDESIGN_API_URL: {
     key: 'apiUrl',
     default: '',
+  },
+  // D36: true serves /preview/chat/<state>, the Phase 5.5 chat designs; else
+  // the preview's code is not in the bundle.
+  REDESIGN_PREVIEW_CHAT: {
+    key: 'previewChat',
+    default: false,
   },
 };
 
@@ -316,11 +323,12 @@ export const LINT_END = '// end of the graph-rag kit block';
 export const API_CLIENT = 'src/app/api';
 /** The .prettierignore line that keeps formatters off the generated API client (D36). */
 export const PRETTIER_IGNORED = `${APP}/${API_CLIENT}/`;
-/** All the lines: the client, Next.js's mock-api route and the e2e helper, which api-client writes too. */
+/** All the lines: the client, Next.js's mock-api route and the e2e helper, which api-client writes too, and the chat designs preview, which chat-preview writes (D36). */
 export const PRETTIER_IGNORED_ALL = [
   PRETTIER_IGNORED,
   `${APP}/src/app/mock-api/`,
   `${E2E}/src/support/mock-api.ts`,
+  `${APP}/${PREVIEW_DIR}/`,
 ];
 
 /** .prettierignore with the API client's line added when it is missing. */
@@ -581,6 +589,12 @@ function kitLintEntries(framework, state) {
     selector: 'TSAnyKeyword',
     message: 'Type it, or use unknown (D31).',
   };
+  const rawHtml = `Show text, not raw HTML: markup from the API or a design runs what it holds (D31). The chat designs preview in ${PREVIEW_DIR} is the kit's.`;
+  const rawHtmlRule = {
+    selector:
+      'MemberExpression[property.name=/^(innerHTML|outerHTML|srcdoc)$/], MemberExpression[computed=true][property.value=/^(innerHTML|outerHTML|srcdoc)$/], CallExpression[callee.property.name=/^(insertAdjacentHTML|setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment|bypassSecurityTrust\\w*)$/], CallExpression[callee.name=/^(parseHTMLUnsafe|bypassSecurityTrust\\w*)$/], JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/], Property[key.name=/^(dangerouslySetInnerHTML|innerHTML|outerHTML|srcDoc|srcdoc)$/]',
+    message: rawHtml,
+  };
   const devtools = framework === 'angular' && state === 'ngrx-signalstore';
   const store = devtools
     ? ":matches(CallExpression[callee.name='signalStore'], CallExpression[callee.property.name='signalStore'])"
@@ -623,6 +637,7 @@ function kitLintEntries(framework, state) {
       message: 'Import this under its own name, so lint reads it (D31).',
     },
     anyType,
+    rawHtmlRule,
     // Strings in JSX attributes are the Tailwind rules' (no double report).
     {
       selector: `Literal[value=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute Literal), TemplateElement[value.raw=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute TemplateElement)`,
@@ -771,7 +786,7 @@ function kitLintEntries(framework, state) {
       {
         root,
         app: 'src/app',
-        reserved: ['api', 'ui', 'mock-api'],
+        reserved: ['api', 'ui', 'mock-api', 'preview'],
         style: framework === 'angular' ? 'constant' : 'camel',
       },
     ],
@@ -802,9 +817,10 @@ function kitLintEntries(framework, state) {
   const program = (message) => ['error', { selector: 'Program', message }];
   const entries = [
     '  // D31: the rules lint can check, and the API client seam (D36).',
-    ...entry('Code the API client generates for a transport is not linted.', {
-      ignores: [`${API_CLIENT}/generated/**`],
-    }),
+    ...entry(
+      'Code the API client generates for a transport is not linted, nor the chat designs preview, which ci compares with what chat-preview writes (D36).',
+      { ignores: [`${API_CLIENT}/generated/**`, `${PREVIEW_DIR}/**`] },
+    ),
     ...entry(
       "The kit's own rules; a comment in the code cannot turn a rule off.",
       {
@@ -889,6 +905,10 @@ function kitLintEntries(framework, state) {
               message:
                 'Templates read signals, not observables through the async pipe (D31: signals first).',
             },
+            {
+              selector: 'BoundAttribute[name=/^(innerHTML|outerHTML|srcdoc)$/]',
+              message: rawHtml,
+            },
           ],
           ...kitRules,
         },
@@ -900,6 +920,31 @@ function kitLintEntries(framework, state) {
         files: src.code,
         rules: { 'react-hooks/rules-of-hooks': 'error' },
       }),
+    );
+  if (framework === 'next')
+    entries.push(
+      ...entry(
+        "The root layout's inline script sets the stored theme before the first paint: a constant, not markup.",
+        {
+          files: ['src/app/layout.tsx'],
+          rules: {
+            'no-restricted-syntax': [
+              'error',
+              ...syntax.map((rule) =>
+                rule === rawHtmlRule
+                  ? {
+                      ...rule,
+                      selector: rule.selector.replace(
+                        'JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/]',
+                        "JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/]:not(JSXOpeningElement[name.name='script'] > JSXAttribute[name.name='dangerouslySetInnerHTML'][value.expression.properties.length=1][value.expression.properties.0.value.type='Identifier'])",
+                      ),
+                    }
+                  : rule,
+              ),
+            ],
+          },
+        },
+      ),
     );
   if (framework === 'vue')
     entries.push(
@@ -916,7 +961,11 @@ function kitLintEntries(framework, state) {
           'vue/no-restricted-v-bind': [
             'error',
             { argument: 'style', message: styled },
+            { argument: 'innerHTML', message: rawHtml },
+            { argument: 'outerHTML', message: rawHtml },
+            { argument: 'srcdoc', message: rawHtml },
           ],
+          'vue/no-v-html': 'error',
           'vue/no-restricted-block': [
             'error',
             { element: 'style', message: styled },
@@ -1218,7 +1267,7 @@ export async function effectiveLintProblems({ framework, state, root }) {
     ];
     const problems = [];
     // Every real file: none ignored, none read through another config.
-    const generated = new RegExp(`^${API_CLIENT}/generated/`);
+    const generated = new RegExp(`^(${API_CLIENT}/generated|${PREVIEW_DIR})/`);
     for (const rel of sourceFiles(appDir).filter((r) => !generated.test(r))) {
       const file = join(appDir, rel);
       if (await real.isPathIgnored(file)) {
@@ -1646,7 +1695,7 @@ export function wiringProblems({ framework, state, read }) {
   );
   if (unlisted.length)
     problems.push(
-      `.prettierignore does not list ${unlisted.join(', ')}, so a formatter would rewrite what api-client writes; ${fix}`,
+      `.prettierignore does not list ${unlisted.join(', ')}, so a formatter would rewrite what api-client and chat-preview write; ${fix}`,
     );
   else if (prettierIgnore.some((l) => l.startsWith('!') && l.includes(APP)))
     problems.push(
@@ -1683,8 +1732,14 @@ export function wiringProblems({ framework, state, read }) {
   return problems;
 }
 
-/** The settings module's text for the given environment; throws on a value it cannot read. */
-export function envModule(env) {
+/**
+ * The settings module's text for the given environment; throws on a value it
+ * cannot read. For a framework with a route table (all but Next.js, whose
+ * preview pages check the setting themselves), it also hands the shell the
+ * chat designs preview's routes, or none: with REDESIGN_PREVIEW_CHAT off,
+ * nothing in the build imports the preview, whatever the bundler (D36).
+ */
+export function envModule(env, framework) {
   const lines = [];
   for (const [name, s] of Object.entries(ENV_SETTINGS)) {
     const raw = env[name]?.trim();
@@ -1704,12 +1759,21 @@ export function envModule(env) {
     }
     lines.push(`  ${s.key}: ${JSON.stringify(value)},`);
   }
+  const preview =
+    framework && framework !== 'next'
+      ? [
+          '',
+          '// REDESIGN_PREVIEW_CHAT (D36): the chat designs preview, or none of its code.',
+          `export { previewRoutes } from './app/preview/${env.REDESIGN_PREVIEW_CHAT?.trim() === 'true' ? 'routes' : 'off'}';`,
+        ]
+      : [];
   return [
     '// Written by kit-tools redesign-env from the REDESIGN_* settings (the',
     '// environment, then .env) before every build, serve and test. Not committed.',
     'export const redesignEnv = {',
     ...lines,
     '} as const;',
+    ...preview,
     '',
   ].join('\n');
 }

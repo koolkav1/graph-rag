@@ -266,7 +266,10 @@ scenario of the screen's job, each telling the mock what to answer. An
 `acceptance-verifier` agent that did not write them quotes, for every
 step, the test lines that carry it out; `kit-tools check-conversion`
 checks the tests and the quotes, and the shipped workflow runs the tests
-and checks their results (`kit-tools check-acceptance`).
+and checks their results (`kit-tools check-acceptance`). Built with
+`REDESIGN_PREVIEW_CHAT=true`, the app also shows the chat panel's designs
+at `/preview/chat`, drawn with its theme, for review
+(`kit-tools chat-preview` writes the page from them).
 
 ## Harness support
 
@@ -312,9 +315,11 @@ says so, and the generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order (next: the rest of Phase 7, the
-  chat panel's preview route in the sample app and a recorded converted
-  app)
+- Phase prompts and tools, in phase order (next: the rest of Phase 7, a
+  recorded converted app the kit's own tests replay; then the backend's
+  API and data contracts)
+- A real chat panel in the sample app, talking to the triage service, once
+  the app has a real backend to sit beside
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
   Graph). The kit talks to the graph through one interface, so each is a new
   adapter.

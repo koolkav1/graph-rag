@@ -1,9 +1,15 @@
 import { Route } from '@angular/router';
+import { previewRoutes } from '../redesign-env';
 import { Start } from './start';
 
 /**
  * One route per approved screen (redesign/screens/decision.json), at
  * /<screen key>, in the decision's order. A route with a title is listed in
- * the navigation.
+ * the navigation. previewRoutes is the chat designs preview (D36), which
+ * the settings module hands over only when REDESIGN_PREVIEW_CHAT is true;
+ * keep it last.
  */
-export const appRoutes: Route[] = [{ path: '', component: Start }];
+export const appRoutes: Route[] = [
+  { path: '', component: Start },
+  ...previewRoutes,
+];

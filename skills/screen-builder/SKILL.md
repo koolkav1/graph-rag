@@ -42,8 +42,9 @@ The caller gives the screen's key, `<key>`. Paths starting `redesign/` or
    `src/app/app.routes.ts` (`path: '<key>'`, no slash), React's
    `src/app/routes.tsx` (`path: '/<key>'`), Next.js's navigation
    `src/app/screens.ts` (`href: '/<key>'`; the folder is the route) or
-   Vue's `src/router/index.ts` (`path: '/<key>'`).
-2. **Never edit** `src/app/api/`, `src/app/mock-api/`,
+   Vue's `src/router/index.ts` (`path: '/<key>'`), before
+   `...previewRoutes`, which stays last.
+2. **Never edit** `src/app/api/`, `src/app/mock-api/`, `src/app/preview/`,
    `apps/redesign-web-e2e/src/support/`, the `<key>.verify.json` the
    `acceptance-verifier` writes, `redesign/`, the shell's other files, the
    lint config, the Playwright config, `project.json`, `package.json` or a

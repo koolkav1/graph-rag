@@ -36,20 +36,21 @@ They add to `vue-best-practices`, `vue-pinia-best-practices`,
 
 ## Where code lives
 
-| Path                                        | Holds                                                                                                                                                  |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/app/<screen>/`                         | One folder per approved screen, named by its key in `redesign/screens/decision.json`: `<Screen>View.vue`, child components, `<screen>.store.ts`, specs |
-| `src/app/ui/`                               | Reusable components that take content through `<slot>` (rule 9)                                                                                        |
-| `src/app/api/`                              | The typed API client, entered through `index.ts`. Written by `api-client`, never by hand (see "The API client")                                        |
-| `src/router/index.ts`                       | One lazy route per approved screen, at `/<screen>`, with `meta.title` so it shows in the navigation                                                    |
-| `src/main.ts`                               | Plugins (Pinia, the router) and the one stylesheet import                                                                                              |
-| `src/redesign-env.ts`                       | Build-time settings, rewritten before every build and gitignored; read it                                                                              |
-| `src/app/App.vue` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner                                                                  |
+| Path                                        | Holds                                                                                                                                                           |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/<screen>/`                         | One folder per approved screen, named by its key in `redesign/screens/decision.json`: `<Screen>View.vue`, child components, `<screen>.store.ts`, specs          |
+| `src/app/ui/`                               | Reusable components that take content through `<slot>` (rule 9)                                                                                                 |
+| `src/app/api/`                              | The typed API client, entered through `index.ts`. Written by `api-client`, never by hand (see "The API client")                                                 |
+| `src/app/preview/`                          | The chat designs preview, served at `/preview/chat` when `REDESIGN_PREVIEW_CHAT` is true; not a screen. Written by `chat-preview`, never by hand                |
+| `src/router/index.ts`                       | One lazy route per approved screen, at `/<screen>`, with `meta.title` so it shows in the navigation, before `...previewRoutes` (the chat designs preview, last) |
+| `src/main.ts`                               | Plugins (Pinia, the router) and the one stylesheet import                                                                                                       |
+| `src/redesign-env.ts`                       | Build-time settings, rewritten before every build and gitignored; read it                                                                                       |
+| `src/app/App.vue` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner                                                                           |
 
 The layout is advice, except where a rule below names a lint id, and
 except that `npx --no kit-tools ci` (`check-conversion`) fails a folder
-of `src/app/` that is neither an approved screen nor `api`, `ui` or
-`mock-api`, and a converted screen without its entry file or route. The API
+of `src/app/` that is neither an approved screen nor `api`, `ui`,
+`mock-api` or `preview`, and a converted screen without its entry file or route. The API
 client's methods return Promises of the inventory's types, whatever the
 transport (mock, REST or gRPC).
 
@@ -135,6 +136,11 @@ transport (mock, REST or gRPC).
     loading, empty and error states it shows (advice).
 11. **Loading, empty and error states** for every call a view makes, from
     its store (advice).
+12. **Text, never raw HTML**: no `v-html`, no `:innerHTML`,
+    `:outerHTML` or `:srcdoc`, no `innerHTML` or `insertAdjacentHTML` in
+    code: answers carry what users typed. Lint: `vue/no-v-html`,
+    `vue/no-restricted-v-bind`, `no-restricted-syntax`. The chat designs
+    preview in `src/app/preview/` is the kit's and the only exception.
 
 ## The API client
 
