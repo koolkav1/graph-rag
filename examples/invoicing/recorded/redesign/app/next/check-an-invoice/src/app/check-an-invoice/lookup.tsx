@@ -1,19 +1,23 @@
 import { Suspense } from 'react';
-import { loadInvoice, lookupError } from './data';
+import { lookUpInvoice, lookupError } from './data';
 import { InvoiceSummary } from './invoice-summary';
 
 /** The page's search parameters, as Next.js hands them over. */
-export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+export type SearchParams = Promise<
+  Record<string, string | string[] | undefined>
+>;
 
 /** The id in the address (`?id=`), trimmed; empty when there is none. */
-export function idOf(params: Record<string, string | string[] | undefined>): string {
+export function idOf(
+  params: Record<string, string | string[] | undefined>,
+): string {
   const id = params['id'];
   return (Array.isArray(id) ? (id[0] ?? '') : (id ?? '')).trim();
 }
 
 /** The invoice the address names, or why it cannot be shown. */
 export async function InvoiceResult({ id }: { id: string }) {
-  const lookup = await loadInvoice(id);
+  const lookup = await lookUpInvoice(id);
   if (!lookup.found)
     return (
       <p role="alert" className="mt-4 text-status-bug">

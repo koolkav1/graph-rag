@@ -1,6 +1,6 @@
-import type { Invoice } from "../api";
-import { Badge } from "../ui/badge";
-import { Panel } from "../ui/panel";
+import type { Invoice } from '../api';
+import { Badge } from '../ui/badge';
+import { Panel } from '../ui/panel';
 
 /** What a person on the phone needs: who, the status, the date and the total. */
 export function InvoiceSummary({ invoice }: { invoice: Invoice }) {

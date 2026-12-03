@@ -1,5 +1,5 @@
-import { Button } from "../ui/button";
-import { Field } from "../ui/field";
+import { Button } from '../ui/button';
+import { Field } from '../ui/field';
 
 /** An amount to credit; hands it over when it is a positive number. */
 export function CreditForm({
@@ -14,7 +14,7 @@ export function CreditForm({
       className="flex items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        const amount = Number(new FormData(event.currentTarget).get("amount"));
+        const amount = Number(new FormData(event.currentTarget).get('amount'));
         if (Number.isFinite(amount) && amount > 0) onCredit(amount);
       }}
     >

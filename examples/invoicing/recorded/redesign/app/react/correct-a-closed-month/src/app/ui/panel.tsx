@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId } from 'react';
 
 /** A titled section of a screen; its title names it for assistive technology. */
 export function Panel({

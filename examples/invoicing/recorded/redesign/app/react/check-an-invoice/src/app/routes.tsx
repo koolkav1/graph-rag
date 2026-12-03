@@ -1,24 +1,24 @@
-import { lazy, type ReactNode, Suspense } from "react";
-import { previewRoutes } from "../redesign-env";
-import { Start } from "./start";
+import { lazy, type ReactNode, Suspense } from 'react';
+import { previewRoutes } from '../redesign-env';
+import { Start } from './start';
 
 const CloseTheMonth = lazy(() =>
-  import("./close-the-month/close-the-month").then((m) => ({
+  import('./close-the-month/close-the-month').then((m) => ({
     default: m.CloseTheMonth,
   })),
 );
 const CorrectAClosedMonth = lazy(() =>
-  import("./correct-a-closed-month/correct-a-closed-month").then((m) => ({
+  import('./correct-a-closed-month/correct-a-closed-month').then((m) => ({
     default: m.CorrectAClosedMonth,
   })),
 );
 const ResolveABillingQuery = lazy(() =>
-  import("./resolve-a-billing-query/resolve-a-billing-query").then((m) => ({
+  import('./resolve-a-billing-query/resolve-a-billing-query').then((m) => ({
     default: m.ResolveABillingQuery,
   })),
 );
 const CheckAnInvoice = lazy(() =>
-  import("./check-an-invoice/check-an-invoice").then((m) => ({
+  import('./check-an-invoice/check-an-invoice').then((m) => ({
     default: m.CheckAnInvoice,
   })),
 );
@@ -39,10 +39,10 @@ export interface AppRoute {
  * REDESIGN_PREVIEW_CHAT is true; keep it last.
  */
 export const routes: AppRoute[] = [
-  { path: "/", element: <Start /> },
+  { path: '/', element: <Start /> },
   {
-    path: "/close-the-month",
-    title: "Close the month",
+    path: '/close-the-month',
+    title: 'Close the month',
     element: (
       <Suspense fallback={loading}>
         <CloseTheMonth />
@@ -50,8 +50,8 @@ export const routes: AppRoute[] = [
     ),
   },
   {
-    path: "/correct-a-closed-month",
-    title: "Correct a closed month",
+    path: '/correct-a-closed-month',
+    title: 'Correct a closed month',
     element: (
       <Suspense fallback={loading}>
         <CorrectAClosedMonth />
@@ -59,8 +59,8 @@ export const routes: AppRoute[] = [
     ),
   },
   {
-    path: "/resolve-a-billing-query",
-    title: "Billing queries",
+    path: '/resolve-a-billing-query',
+    title: 'Billing queries',
     element: (
       <Suspense fallback={loading}>
         <ResolveABillingQuery />
@@ -68,8 +68,8 @@ export const routes: AppRoute[] = [
     ),
   },
   {
-    path: "/check-an-invoice",
-    title: "Check an invoice",
+    path: '/check-an-invoice',
+    title: 'Check an invoice',
     element: (
       <Suspense fallback={loading}>
         <CheckAnInvoice />

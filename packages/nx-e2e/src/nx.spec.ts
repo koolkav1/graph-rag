@@ -5,9 +5,12 @@
 // it back. Once with npm, once with pnpm (skipped when pnpm is not on PATH).
 // Then, in the npm workspace, a person installs the Phase 7 sample app with
 // the redesign-web generator: it builds, lints, passes its unit tests and
-// the Playwright smoke test in both themes, and ci holds its wiring.
+// the Playwright smoke test in both themes, and ci holds its wiring. Then
+// it replays the example's recorded converted app, one screen per pull
+// request, and the app's gates pass.
 // KIT_E2E_FRAMEWORKS picks the frameworks (default angular; CI runs react,
-// vue and next in a job of their own); KIT_E2E_PACKAGE_MANAGERS the setups.
+// vue and next in a job of their own); KIT_E2E_PACKAGE_MANAGERS the setups;
+// KEEP_E2E=1 keeps the workspaces (in $TMPDIR/graph-rag-kit-e2e-*).
 
 import { execFileSync, execSync } from 'node:child_process';
 import {
@@ -1622,7 +1625,7 @@ function previewProbe(repo: string, framework: string) {
 }
 
 /** A recorded output of the example, parsed. */
-const recorded = (rel: string) =>
+const readRecorded = (rel: string) =>
   JSON.parse(readFileSync(join(EXAMPLE, 'recorded', rel), 'utf8'));
 
 /**
@@ -1635,8 +1638,8 @@ function shapedInventory(repo: string): string[] {
     repo,
     `npx --no kit-tools config-from-env --force --env-file ${join(EXAMPLE, 'example.env')}`,
   );
-  const inventory = recorded('1.1/inventory/invoicing-backend.json');
-  const shapes = recorded('1.1/types/invoicing-backend.json');
+  const inventory = readRecorded('1.1/inventory/invoicing-backend.json');
+  const shapes = readRecorded('1.1/types/invoicing-backend.json');
   const ids: Record<string, string> = {
     'InvoicesController.getInvoice': 'EP-0001',
     'InvoicesController.issueCreditNote': 'EP-0002',
@@ -1658,7 +1661,7 @@ function shapedInventory(repo: string): string[] {
   ];
   for (const [rel, value] of [
     [data[0]!, inventory],
-    [data[1]!, recorded('redesign/screens/brief.json')],
+    [data[1]!, readRecorded('redesign/screens/brief.json')],
   ] as const) {
     mkdirSync(join(repo, rel, '..'), { recursive: true });
     writeFileSync(join(repo, rel), `${JSON.stringify(value, null, 2)}\n`);
@@ -1731,11 +1734,17 @@ function apiClientProbe(repo: string, framework: string) {
   writeFileSync(configPath, config);
 }
 
-/** The example's recorded converted app (D36, build step 5g): per framework, one folder per screen pull request (its files under apps/redesign-web); in e2e/, each screen's acceptance tests and the acceptance-verifier's reading of them, the same in every framework. */
+/**
+ * The example's recorded converted app (D36, build step 5g): per framework,
+ * one folder per screen pull request (its files under apps/redesign-web);
+ * in e2e/, each screen's acceptance tests and the acceptance-verifier's
+ * reading of them, the same in every framework.
+ */
 const RECORDED_APP = join(EXAMPLE, 'recorded', 'redesign', 'app');
 
 /**
- * The rest of what the pipeline has written once screens are converted:
+ * The rest of what the pipeline has written by the time a screen is
+ * converted:
  * the 1.1 scenarios (EP-0001 and EP-0004 changed in the walk, EP-0002
  * carried from 1.0), their permanent ids, the approved screens and the
  * jobs.
@@ -1751,7 +1760,7 @@ function conversionInputs(repo: string) {
     ['1.1', 'EP-0004'],
   ])
     write(`snapshots/1.1/data/scenarios/${endpoint}.json`, {
-      ...recorded(`${snapshot}/data/scenarios/${endpoint}.json`),
+      ...readRecorded(`${snapshot}/data/scenarios/${endpoint}.json`),
       snapshot: '1.1',
     });
   const id = (
@@ -1802,17 +1811,21 @@ function conversionInputs(repo: string) {
     'redesign/screens/decision.json',
     'redesign/jobs/jobs.json',
   ])
-    write(rel, recorded(rel));
+    write(rel, readRecorded(rel));
 }
 
 /**
  * The recorded converted app, replayed as Phase 7 builds it: one screen per
  * pull request, in the brief's order, each passing check-conversion and
- * check-pr against the main branch. Then the gates once on the whole app:
- * lint, unit tests, build, every acceptance test in both themes, and what
- * the run proved. A test changed after the verifier read it fails all
- * three. This is the drift alarm for the recording: a kit change that
- * breaks a converted screen fails here.
+ * check-pr against the main branch. Then the app's gates once on the whole
+ * app: lint, unit tests, build, ci's checks of the app, every acceptance
+ * test in both themes, and what the run proved (check-acceptance). Any
+ * change to a test after the verifier read it fails check-conversion (the
+ * reading binds to the spec's hash); this one, which expects what the
+ * screen does not show, also fails Playwright and check-acceptance. It is
+ * the recording's drift alarm: a kit change that breaks a converted screen
+ * fails here (on CI it blocks for Angular; React, Vue and Next.js run in
+ * the job that is not required yet).
  */
 function replayConvertedApp(repo: string, framework: string) {
   const app = join(repo, 'apps', 'redesign-web');
@@ -1831,7 +1844,9 @@ function replayConvertedApp(repo: string, framework: string) {
   );
 
   const keys = (
-    recorded('redesign/screens/brief.json') as { screens: { key: string }[] }
+    readRecorded('redesign/screens/brief.json') as {
+      screens: { key: string }[];
+    }
   ).screens.map((s) => s.key);
   expect(keys).toHaveLength(5);
   for (const key of keys) {
@@ -1876,7 +1891,7 @@ function replayConvertedApp(repo: string, framework: string) {
       repo,
       `PLAYWRIGHT_JSON_OUTPUT_FILE=${results} npx nx run redesign-web-e2e:e2e --skip-nx-cache --reporter=line,json ${spec}`,
     );
-  // Thirteen scenario tests and the smoke test, in both themes.
+  // Twelve scenario tests and the smoke test, in both themes.
   const passed = acceptance();
   expect(passed.out, passed.out).toContain('26 passed');
   expect(passed.code).toBe(0);
@@ -1913,6 +1928,9 @@ function replayConvertedApp(repo: string, framework: string) {
   writeFileSync(specPath, spec);
   rmSync(results, { force: true });
 }
+
+/** The frameworks whose install test passed, which the replay builds on. */
+const installed = new Set<string>();
 
 describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
   it('is installed by a person with redesign-web, builds, lints, tests, and passes the smoke test in both themes', () => {
@@ -2083,12 +2101,13 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
       'npx nx g @graph-rag-kit/nx:redesign-web --skills=false --no-interactive',
     );
     expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+    installed.add(framework);
   }, 1_800_000);
 
-  it('takes the recorded converted app one screen per pull request, then passes every gate (5g)', () => {
+  it("takes the recorded converted app one screen per pull request, then passes the app's gates (5g)", () => {
     const repo = join(work, `app-${framework}`);
-    if (!existsSync(join(repo, 'apps', 'redesign-web')))
-      throw new Error('the install test of this framework must run first');
+    if (!installed.has(framework))
+      throw new Error('the install test of this framework must pass first');
     replayConvertedApp(repo, framework);
   }, 1_800_000);
 });

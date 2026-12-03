@@ -23,7 +23,9 @@ export function LookupForm() {
         const id = idFrom(event.currentTarget);
         if (id)
           startTransition(() =>
-            router.push(`/resolve-a-billing-query?id=${encodeURIComponent(id)}`),
+            router.push(
+              `/resolve-a-billing-query?id=${encodeURIComponent(id)}`,
+            ),
           );
       }}
     >

@@ -1,11 +1,11 @@
-import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import { Field } from "../ui/field";
-import { reasonOf, useCloseTheMonth } from "./use-close-the-month";
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Field } from '../ui/field';
+import { reasonOf, useCloseTheMonth } from './use-close-the-month';
 
 /** The id typed into a form's "id" field, trimmed. */
 export function idFrom(form: HTMLFormElement): string {
-  return String(new FormData(form).get("id") ?? "").trim();
+  return String(new FormData(form).get('id') ?? '').trim();
 }
 
 // The brief lists only the lock endpoint, so the month picker and the table

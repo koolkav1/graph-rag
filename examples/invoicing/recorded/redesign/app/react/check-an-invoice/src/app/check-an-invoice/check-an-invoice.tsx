@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { InvoiceSummary } from "./invoice-summary";
-import { LookupForm } from "./lookup-form";
-import { lookupError, useCheckAnInvoice } from "./use-check-an-invoice";
+import { useState } from 'react';
+import { InvoiceSummary } from './invoice-summary';
+import { LookupForm } from './lookup-form';
+import { lookupError, useCheckAnInvoice } from './use-check-an-invoice';
 
 export function CheckAnInvoice() {
-  const [id, setId] = useState("");
+  const [id, setId] = useState('');
   const invoice = useCheckAnInvoice(id);
   return (
     <>
@@ -12,7 +12,14 @@ export function CheckAnInvoice() {
       <p className="mt-2 text-text-muted">
         Look an invoice up by its id to tell a customer where it stands.
       </p>
-      <LookupForm busy={invoice.isFetching} onLookUp={setId} />
+      <LookupForm
+        busy={invoice.isFetching}
+        onLookUp={(next) => {
+          // The same id again reads again, so a failed look-up can be retried.
+          if (next === id) void invoice.refetch();
+          else setId(next);
+        }}
+      />
       {invoice.isFetching && (
         <p role="status" className="mt-4 text-text-muted">
           Looking up the invoice
@@ -23,7 +30,7 @@ export function CheckAnInvoice() {
           {lookupError(invoice.error)}
         </p>
       )}
-      {invoice.data && <InvoiceSummary invoice={invoice.data} />}
+      {invoice.isSuccess && <InvoiceSummary invoice={invoice.data} />}
     </>
   );
 }

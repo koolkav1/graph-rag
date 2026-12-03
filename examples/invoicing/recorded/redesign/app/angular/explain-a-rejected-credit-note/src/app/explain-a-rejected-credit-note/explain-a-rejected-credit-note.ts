@@ -4,9 +4,9 @@ import { Field } from '../ui/field';
 import { Panel } from '../ui/panel';
 import { ExplainARejectedCreditNoteStore } from './explain-a-rejected-credit-note.store';
 
-// The brief lists no read endpoint for this screen, so the invoice is named
-// by its id: the person types the credit note asked for, and the screen
-// tries it to learn why the backend refuses it.
+// This screen has only the credit-note endpoint, so it issues the credit
+// note a customer asked for and explains a refusal in plain words. There is
+// no endpoint to read a refused credit note, so the invoice is named by its id.
 @Component({
   selector: 'app-explain-a-rejected-credit-note',
   imports: [Button, Field, Panel],
@@ -17,10 +17,10 @@ import { ExplainARejectedCreditNoteStore } from './explain-a-rejected-credit-not
 export class ExplainARejectedCreditNote {
   protected readonly store = inject(ExplainARejectedCreditNoteStore);
 
-  protected tryCreditNote(event: Event, id: string, amount: number): void {
+  protected issueCreditNote(event: Event, id: string, amount: number): void {
     event.preventDefault();
     const invoice = id.trim();
     if (invoice && Number.isFinite(amount) && amount > 0)
-      void this.store.tryCreditNote({ id: invoice, amount });
+      void this.store.issueCreditNote({ id: invoice, amount });
   }
 }

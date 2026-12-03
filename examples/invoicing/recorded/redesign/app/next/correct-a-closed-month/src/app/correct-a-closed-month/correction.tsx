@@ -41,12 +41,22 @@ function Outcome({ outcome }: { outcome: CorrectionOutcome }) {
             : `The credit note was refused: ${outcome.reason}`}
         </p>
       );
+    case 'invalid':
+      return (
+        <p role="alert" className="mt-4 text-status-bug">
+          The correction was refused: an invoice id, and for a credit note a
+          positive amount, are needed
+        </p>
+      );
     default:
       return null;
   }
 }
 
-/** One invoice id, then the two corrections a closed month allows. */
+/**
+ * One invoice id, then the two corrections a closed month allows. One runs at
+ * a time: while either call runs both buttons are disabled and neither starts.
+ */
 export function Correction() {
   const [id, setId] = useState('');
   const [outcome, correct, busy] = useActionState(correctInvoice, IDLE);
@@ -67,7 +77,7 @@ export function Correction() {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (invoice)
+            if (invoice && !busy)
               startTransition(() => correct({ kind: 'lock', id: invoice }));
           }}
         >
@@ -80,7 +90,7 @@ export function Correction() {
           onSubmit={(event) => {
             event.preventDefault();
             const amount = amountFrom(event.currentTarget);
-            if (invoice && amount !== null)
+            if (invoice && amount !== null && !busy)
               startTransition(() =>
                 correct({ kind: 'credit', id: invoice, amount }),
               );

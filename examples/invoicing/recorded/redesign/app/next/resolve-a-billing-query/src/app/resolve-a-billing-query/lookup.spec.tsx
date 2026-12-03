@@ -16,8 +16,10 @@ describe('InvoiceResult', () => {
       number: 'A-0001',
     });
     render(await InvoiceResult({ id: 'inv-1' }));
-    expect(screen.getByRole('region', { name: 'Invoice A-0001' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Credit' })).toBeTruthy();
+    const region = screen.getByRole('region', { name: 'Invoice A-0001' });
+    expect(region.textContent).toContain(invoice.customer);
+    expect(region.querySelectorAll('button[type="submit"]').length).toBe(1);
+    expect(screen.getByRole('button').textContent).toBe('Credit');
   });
 
   it('says when no invoice has that id', async () => {
@@ -37,6 +39,16 @@ describe('InvoiceResult', () => {
     render(await InvoiceResult({ id: 'other-1' }));
     expect(screen.getByRole('alert').textContent).toBe(
       'The invoice could not be looked up: Forbidden',
+    );
+  });
+
+  it('says when the backend cannot be reached, as its own alert', async () => {
+    vi.spyOn(resolveABillingQueryApi, 'getInvoice').mockRejectedValue(
+      new Error('offline'),
+    );
+    render(await InvoiceResult({ id: 'down-1' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The invoice could not be looked up: the backend could not be reached',
     );
   });
 });

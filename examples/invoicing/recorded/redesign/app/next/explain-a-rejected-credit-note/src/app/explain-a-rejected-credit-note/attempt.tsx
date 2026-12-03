@@ -4,9 +4,9 @@ import { startTransition, useActionState } from 'react';
 import { Button } from '../ui/button';
 import { Field } from '../ui/field';
 import { Panel } from '../ui/panel';
-import { type AttemptOutcome, type CreditNote, tryCreditNote } from './actions';
+import { type CreditNote, type IssueOutcome, issueNote } from './actions';
 
-const IDLE: AttemptOutcome = { kind: 'idle' };
+const IDLE: IssueOutcome = { kind: 'idle' };
 
 const INPUT =
   'rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body';
@@ -33,9 +33,9 @@ export function creditNoteFrom(form: HTMLFormElement): CreditNote | null {
   return id && Number.isFinite(amount) && amount > 0 ? { id, amount } : null;
 }
 
-/** Tries the credit note typed in and explains a refusal in plain words. */
+/** Issues the credit note typed in and explains a refusal in plain words. */
 export function Attempt() {
-  const [outcome, attempt, busy] = useActionState(tryCreditNote, IDLE);
+  const [outcome, issue, busy] = useActionState(issueNote, IDLE);
   return (
     <>
       <form
@@ -43,20 +43,31 @@ export function Attempt() {
         onSubmit={(event) => {
           event.preventDefault();
           const note = creditNoteFrom(event.currentTarget);
-          if (note) startTransition(() => attempt(note));
+          if (note) startTransition(() => issue(note));
         }}
       >
         <Field label="Invoice id">
           <input name="id" type="text" className={INPUT} />
         </Field>
         <Field label="Amount">
-          <input name="amount" type="number" min="0" step="0.01" className={INPUT} />
+          <input
+            name="amount"
+            type="number"
+            min="0"
+            step="0.01"
+            className={INPUT}
+          />
         </Field>
-        <Button busy={busy}>Try the credit note</Button>
+        <Button busy={busy}>Issue credit note</Button>
       </form>
-      {outcome.kind === 'accepted' && (
+      {outcome.kind === 'issued' && (
         <p role="status" className="mt-4">
-          The credit note went through, so there is nothing to explain.
+          {`Credit note of ${outcome.amount.toFixed(2)} issued against invoice ${outcome.id}`}
+        </p>
+      )}
+      {outcome.kind === 'failed' && (
+        <p role="alert" className="mt-4 text-status-bug">
+          {`The credit note could not be issued: ${outcome.reason}`}
         </p>
       )}
       {outcome.kind === 'refused' && (

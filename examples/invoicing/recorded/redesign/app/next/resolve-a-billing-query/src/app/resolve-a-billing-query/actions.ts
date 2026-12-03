@@ -18,7 +18,10 @@ export async function creditInvoice(
   const id = typeof note.id === 'string' ? note.id.trim() : '';
   const amount = Number(note.amount);
   if (!id || !Number.isFinite(amount) || amount <= 0)
-    return { kind: 'refused', reason: 'an invoice id and a positive amount are needed' };
+    return {
+      kind: 'refused',
+      reason: 'an invoice id and a positive amount are needed',
+    };
   try {
     await resolveABillingQueryApi.issueCreditNote({ id, body: { amount } });
   } catch (error) {

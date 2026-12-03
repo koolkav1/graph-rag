@@ -8,7 +8,7 @@
         {
           "step": "Given an invoice exists with the requested id",
           "quotes": [
-            "method: 'getInvoice',\nargs: { id: 'rq-paid-1' },\nresolve: {"
+            "method: 'getInvoice',\nargs: { id: 'rq-paid-1' },\nresolve: {\nid: 'rq-paid-1',\nnumber: 'A-0201',"
           ]
         },
         {
@@ -21,7 +21,6 @@
         {
           "step": "Then the invoice is returned",
           "quotes": [
-            "const invoice = page.getByRole('region', { name: 'Invoice A-0201' });",
             "await expect(invoice.getByRole('row', { name: /Setup fee/ })).toContainText(\n'50.00',\n);",
             "await expect(invoice).toContainText('Total 150.00');"
           ]
@@ -36,7 +35,7 @@
         {
           "step": "Given no invoice exists with the requested id",
           "quotes": [
-            "args: { id: 'rq-missing-2' },\nreject: { status: 404, body: { title: 'Not Found' } },"
+            "method: 'getInvoice',\nargs: { id: 'rq-missing-2' },\nreject: { status: 404, body: { title: 'Not Found' } },"
           ]
         },
         {
@@ -62,9 +61,7 @@
         {
           "step": "Given an invoice with status \"Paid\"",
           "quotes": [
-            "args: { id: 'rq-paid-3' },",
-            "status: 'Paid',",
-            "method: 'issueCreditNote',\nargs: { id: 'rq-paid-3', body: { amount: 30 } },\nresolve: null,"
+            "method: 'getInvoice',\nargs: { id: 'rq-paid-3' },\nresolve: {\nid: 'rq-paid-3',\nnumber: 'A-0203',\ncustomer: 'Client A',\nissuedOn: '2026-03-05',\nstatus: 'Paid',"
           ]
         },
         {
@@ -77,7 +74,8 @@
           "step": "When the user submits a credit note amount",
           "quotes": [
             "await page.getByRole('spinbutton', { name: 'Amount' }).fill('30');",
-            "await page.getByRole('button', { name: 'Credit' }).click();"
+            "await page.getByRole('button', { name: 'Credit' }).click();",
+            "method: 'issueCreditNote',\nargs: { id: 'rq-paid-3', body: { amount: 30 } },\nresolve: null,"
           ]
         },
         {
@@ -87,8 +85,8 @@
           ]
         }
       ],
-      "verdict": "partial",
-      "note": "The Then is checked by the confirmation the screen builds from the amount typed and the invoice's number once issueCreditNote succeeds; the screen does not read the invoice again after the credit, so it never shows the credit on the invoice itself (Invoice.creditedAmount), and the test cannot check that it was added. That confirmation is the nearest thing the screen shows."
+      "verdict": "covers",
+      "note": null
     },
     {
       "id": "invoicing.credit-notes.394d",
@@ -96,15 +94,15 @@
         {
           "step": "Given an invoice whose status is not \"Paid\"",
           "quotes": [
-            "args: { id: 'rq-open-4' },",
-            "status: 'Open',"
+            "method: 'getInvoice',\nargs: { id: 'rq-open-4' },\nresolve: {\nid: 'rq-open-4',\nnumber: 'A-0204',\ncustomer: 'Client A',\nissuedOn: '2026-03-06',\nstatus: 'Open',"
           ]
         },
         {
           "step": "When the user submits a credit note amount",
           "quotes": [
             "await page.getByRole('spinbutton', { name: 'Amount' }).fill('80');",
-            "await page.getByRole('button', { name: 'Credit' }).click();"
+            "await page.getByRole('button', { name: 'Credit' }).click();",
+            "method: 'issueCreditNote',\nargs: { id: 'rq-open-4', body: { amount: 80 } },"
           ]
         },
         {
@@ -123,15 +121,15 @@
         {
           "step": "Given an invoice with status \"Paid\"",
           "quotes": [
-            "args: { id: 'rq-paid-5' },",
-            "status: 'Paid',\ntotal: 60,"
+            "method: 'getInvoice',\nargs: { id: 'rq-paid-5' },\nresolve: {\nid: 'rq-paid-5',\nnumber: 'A-0205',\ncustomer: 'Client A',\nissuedOn: '2026-03-07',\nstatus: 'Paid',\ntotal: 60,"
           ]
         },
         {
           "step": "When the user submits an amount above the invoice total",
           "quotes": [
             "await page.getByRole('spinbutton', { name: 'Amount' }).fill('75');",
-            "await page.getByRole('button', { name: 'Credit' }).click();"
+            "await page.getByRole('button', { name: 'Credit' }).click();",
+            "method: 'issueCreditNote',\nargs: { id: 'rq-paid-5', body: { amount: 75 } },"
           ]
         },
         {

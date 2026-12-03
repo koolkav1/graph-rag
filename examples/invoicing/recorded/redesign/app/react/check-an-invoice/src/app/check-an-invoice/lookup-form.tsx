@@ -1,5 +1,5 @@
-import { Button } from "../ui/button";
-import { Field } from "../ui/field";
+import { Button } from '../ui/button';
+import { Field } from '../ui/field';
 
 /** A search box for an invoice id; hands over the id, trimmed, when it is not empty. */
 export function LookupForm({
@@ -16,7 +16,7 @@ export function LookupForm({
       onSubmit={(event) => {
         event.preventDefault();
         const id = String(
-          new FormData(event.currentTarget).get("id") ?? "",
+          new FormData(event.currentTarget).get('id') ?? '',
         ).trim();
         if (id) onLookUp(id);
       }}

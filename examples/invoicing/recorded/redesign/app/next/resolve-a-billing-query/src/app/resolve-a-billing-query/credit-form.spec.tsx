@@ -39,9 +39,10 @@ describe('CreditForm', () => {
     );
   });
 
-  it('does nothing without a positive amount', () => {
+  it('does nothing without a positive amount', async () => {
     const issue = vi.spyOn(resolveABillingQueryApi, 'issueCreditNote');
     credit('0');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(issue).not.toHaveBeenCalled();
   });
 });

@@ -87,16 +87,33 @@ and that no other fact of the frozen 1.1 inventory may change. Then
 the `screen-builder` role writes them, in each of the four frameworks.
 `app/<framework>/<screen>/` holds one screen's pull request, as files under
 `apps/redesign-web/`: the screen's folder, the `ui/` components it is the
-first to use, and the route file once that screen is merged. `app/e2e/`
-holds each screen's Playwright acceptance tests, one per scenario of its
-job, and the `acceptance-verifier` role's reading of them; both are the
-same in every framework, which shows the same page. The plugin's
-end-to-end test (`packages/nx-e2e`) replays them in a freshly generated app
-of each framework: one screen per pull request in the brief's order, each
-passing `check-conversion` and `check-pr`, then lint, the unit tests, the
-build, every acceptance test in both themes and `check-acceptance` once,
-and a test changed after its reading fails. It is the recording's drift
-alarm: a kit change that breaks a converted screen, in the client, the lint
-rules or the app's shell, fails it. Fix the screens in a scratch app, copy
-them back here, and have the tests read again if they changed (the
-reading binds to the spec's hash).
+first to use, and the route table as it reads after that screen (in
+Next.js, the navigation in `src/app/screens.ts`). `app/e2e/` holds each
+screen's Playwright acceptance tests, one per scenario of its job, and the
+`acceptance-verifier` role's reading of them; both serve all four
+frameworks, since every framework shows the same page.
+
+The plugin's end-to-end test (`packages/nx-e2e`) replays them in the app
+its install test generated, for each framework: one screen per pull
+request in the brief's order, each passing `check-conversion` and
+`check-pr`, then lint, the unit tests, the build, ci's checks of the app,
+every acceptance test in both themes and `check-acceptance` once; and a
+test changed after its reading fails. It is the recording's drift alarm:
+a change to the kit (the client, the lint rules, the app's shell) or to
+the example (its scenarios, jobs, brief or types) that breaks a converted
+screen fails it. On CI it blocks for Angular; React, Vue and Next.js run
+in a job that is not required yet (D30), so read its result.
+
+To refresh the recording:
+
+1. Run `KEEP_E2E=1 KIT_E2E_FRAMEWORKS=<framework> npx nx run nx-e2e:e2e`.
+   The workspace stays in `$TMPDIR/graph-rag-kit-e2e-*/app-<framework>`,
+   as the replay left it.
+2. Fix the screen there until `npx nx run-many -t lint test build -p
+redesign-web` and `npx nx run redesign-web-e2e:e2e` pass.
+3. Copy each changed file into the folder of the screen whose pull request
+   first wrote it. A change to the route table goes into that screen's
+   route file and every later screen's.
+4. A changed test needs a new reading: have the `acceptance-verifier` role
+   read it, copy the spec and its `.verify.json` into `app/e2e/`, and
+   replay all four frameworks (the reading binds to the spec's hash).

@@ -64,7 +64,7 @@ export const ResolveABillingQueryStore = signalStore(
           const invoice = await api.getInvoice({ id });
           if (call === latest) patchState(store, { invoice, loading: false });
         } catch (error) {
-          // A 404 is an answer: it shows at once, with no retry.
+          // A 404 is an answer: it shows at once.
           if (call === latest)
             patchState(store, {
               loading: false,
@@ -72,16 +72,21 @@ export const ResolveABillingQueryStore = signalStore(
             });
         }
       },
-      /** Issues a credit note of `amount` against the invoice shown. */
+      /**
+       * Issues a credit note of `amount` against the invoice shown. Its result
+       * is dropped if another invoice is shown by the time it arrives.
+       */
       async credit(amount: number): Promise<void> {
         const invoice = store.invoice();
         if (!invoice) return;
         patchState(store, { ...noCredit, crediting: true });
         try {
           await api.issueCreditNote({ id: invoice.id, body: { amount } });
-          patchState(store, { credited: amount, crediting: false });
+          if (store.invoice() === invoice)
+            patchState(store, { credited: amount, crediting: false });
         } catch (error) {
-          patchState(store, { crediting: false, creditError: reasonOf(error) });
+          if (store.invoice() === invoice)
+            patchState(store, { crediting: false, creditError: reasonOf(error) });
         }
       },
     };

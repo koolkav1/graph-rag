@@ -15,7 +15,8 @@
           "step": "When the user locks an invoice by id",
           "quotes": [
             "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cc-open-1');",
-            "await page.getByRole('button', { name: 'Lock' }).click();"
+            "await page.getByRole('button', { name: 'Lock' }).click();",
+            "{ method: 'lockInvoice', args: { id: 'cc-open-1' }, resolve: null },"
           ]
         },
         {
@@ -26,7 +27,7 @@
         }
       ],
       "verdict": "partial",
-      "note": "The brief gives this screen only the lock endpoint (EP-0004), which answers with nothing, so the screen cannot read the invoice back to show that its status is now \"Locked\": it shows a fixed Locked badge once the lock call succeeds. The test checks that confirmation, with the id the person typed, which is the nearest thing the screen shows. The Finance.Admin role is not modelled by the mock; the test only opens the screen."
+      "note": "correct-a-closed-month has EP-0004 and EP-0002 but no read of an invoice, so for the use case 'Confirm the invoice is locked' it cannot show whether an invoice is already locked: it can only lock one, and the Locked badge comes from lockInvoice resolving for cc-open-1, not from the invoice's status read back. The test proves the lock call's id (an unmatched write is refused) and the screen's Locked report, the nearest thing it shows."
     },
     {
       "id": "invoicing.credit-notes.b7cc",
@@ -59,7 +60,7 @@
         }
       ],
       "verdict": "partial",
-      "note": "The screen has no read endpoint (the brief gives it EP-0004 and EP-0002 only), so it cannot show the invoice's status: the Given that cc-paid-2 is \"Paid\" is only implied by the mock accepting the credit note, and nothing on the page shows it. Nor can it show the credit note on the invoice; the Then is checked by the confirmation the screen builds from the id and amount typed once the call succeeds, the nearest thing it shows."
+      "note": "correct-a-closed-month has EP-0004 and EP-0002 but no getInvoice, so it cannot show that cc-paid-2 is Paid (or that it is locked): the Given is stood in for only by the issueCreditNote answer resolving, i.e. the backend accepting the credit. Likewise the screen cannot show the credit on the invoice; it confirms from the write resolving with the arguments the answer binds (id cc-paid-2, amount 40). The design's reason field is absent because CreditNoteRequest has none."
     }
   ],
   "model": "claude-opus-5-5"

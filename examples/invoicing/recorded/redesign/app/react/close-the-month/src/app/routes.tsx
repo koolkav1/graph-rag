@@ -1,9 +1,9 @@
-import { lazy, type ReactNode, Suspense } from "react";
-import { previewRoutes } from "../redesign-env";
-import { Start } from "./start";
+import { lazy, type ReactNode, Suspense } from 'react';
+import { previewRoutes } from '../redesign-env';
+import { Start } from './start';
 
 const CloseTheMonth = lazy(() =>
-  import("./close-the-month/close-the-month").then((m) => ({
+  import('./close-the-month/close-the-month').then((m) => ({
     default: m.CloseTheMonth,
   })),
 );
@@ -24,10 +24,10 @@ export interface AppRoute {
  * REDESIGN_PREVIEW_CHAT is true; keep it last.
  */
 export const routes: AppRoute[] = [
-  { path: "/", element: <Start /> },
+  { path: '/', element: <Start /> },
   {
-    path: "/close-the-month",
-    title: "Close the month",
+    path: '/close-the-month',
+    title: 'Close the month',
     element: (
       <Suspense fallback={loading}>
         <CloseTheMonth />

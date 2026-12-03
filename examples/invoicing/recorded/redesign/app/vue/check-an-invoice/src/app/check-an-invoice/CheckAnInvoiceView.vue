@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { useCheckAnInvoiceStore } from './check-an-invoice.store';
+import { useCheckAnInvoice } from './check-an-invoice.store';
 import InvoiceSummary from './InvoiceSummary.vue';
 import LookupForm from './LookupForm.vue';
 
-const store = useCheckAnInvoiceStore();
+const store = useCheckAnInvoice();
 const { invoice, looking, failure } = storeToRefs(store);
 </script>
 

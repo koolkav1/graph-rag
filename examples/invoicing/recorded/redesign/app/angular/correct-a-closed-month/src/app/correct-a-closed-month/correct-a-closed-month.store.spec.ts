@@ -71,4 +71,22 @@ describe('CorrectAClosedMonthStore', () => {
     expect(store.creditError()).toBe('Only paid invoices can be credited');
     expect(store.crediting()).toBe(false);
   });
+
+  it('starts neither action while one is running', async () => {
+    let answer: () => void = () => undefined;
+    const { api, store } = storeWith({
+      lockInvoice: vi.fn(() => new Promise<void>((resolve) => (answer = resolve))),
+    });
+    const locking = store.lock('cc-3');
+    expect(store.busy()).toBe(true);
+    await store.issueCreditNote({ id: 'cc-3', amount: 5 });
+    await store.lock('cc-4');
+    expect(api.issueCreditNote).not.toHaveBeenCalled();
+    expect(api.lockInvoice).toHaveBeenCalledTimes(1);
+    answer();
+    await locking;
+    expect(store.busy()).toBe(false);
+    expect(store.locked()).toBe('cc-3');
+    expect(store.credited()).toBeNull();
+  });
 });

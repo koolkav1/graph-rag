@@ -649,8 +649,13 @@ scenario of the screen's job, titled `<scenario id>: <scenario title>`. A
 test's Given steps are answers it sets for the mock with
 `mockApi(page, answers)`, a helper `api-client` writes into the e2e
 project: each answer resolves or rejects calls of one method whose
-argument holds what its `args` name (an object value in any key order),
-and any other call gets the mock's samples. In the browser the helper sets
+argument holds what its `args` name (an object value in any key order).
+A read no answer matches gets the mock's sample; once a test has set
+answers, a write (POST, PUT, PATCH or DELETE) no answer matches is refused
+with an `ApiError` of status 501, so a test that expects a write proves
+its arguments (a gRPC method's verb says nothing either way, so it gets
+the sample). With no answers set, as when a person tries the app, every
+call gets the sample. In the browser the helper sets
 them before the page loads; in Next.js, whose mock runs on the server, it
 also posts them to the app's `mock-api` route, which `api-client` writes
 too, which takes only the helper's JSON with its header, keeps at most a
@@ -2237,39 +2242,87 @@ a model use recorded outputs, so the gates are tested without model calls.
     tests were written.
   - **Layout.** `app/<framework>/<screen>/` holds one screen's pull
     request as files under `apps/redesign-web/`: the screen's folder, the
-    `ui/` components it is the first to use, and the route file once that
-    screen is merged. The acceptance tests and readings sit once, in
-    `app/e2e/`, rather than per framework as planned: every framework
-    shows the same page by role and name, so the same tests and the same
-    reading hold for all four.
+    `ui/` components it is the first to use, and the route table as it
+    reads after that screen (in Next.js, the navigation). The acceptance
+    tests and readings sit once, in `app/e2e/`, rather than in each
+    framework's `e2e/src/` as the plan had it: every framework shows the
+    same page by role and name, so the same tests and the same reading
+    hold for all four.
   - **The replay** (`packages/nx-e2e`, a second test per framework, after
     the install test): the pipeline's records a conversion needs (the
     shaped 1.1 inventory, the 1.1 scenarios and their ids, the approved
     screens, the brief and the jobs) and the API client are committed;
     then each screen is a branch and a commit, in the brief's order, that
     passes `check-conversion` and `check-pr --base main` and is merged.
-    Then lint, the unit tests, the build, every acceptance test in both
-    themes and `check-acceptance` once, and a test changed after its
-    reading fails `check-conversion`, Playwright and `check-acceptance`.
-    It is the recording's drift alarm (the example's README says how to
-    refresh it). Two departures from the plan: `status` is not run per
-    commit, because it walks every phase and the replay carries only what
-    Phase 7's conversion reads (the graph package's end-to-end test holds
-    `status` through Phase 7); and of `ci`'s checks the replay runs the
-    app's (`check-redesign-web`, `check-api-client`, `check-chat-preview`,
+    Then lint, the unit tests, the build, ci's checks of the app, every
+    acceptance test in both themes and `check-acceptance` once. Any change
+    to a test after its reading fails `check-conversion`; the replay's
+    change, to expect what the screen does not show, also fails Playwright
+    and `check-acceptance`. It is the recording's drift alarm (the
+    example's README says how to refresh it). It blocks for Angular only:
+    React, Vue and Next.js run in the job that is not required yet (D30).
+    The plan ran `status`, `check-conversion` and `check-pr` on each
+    commit, then all of `ci`. Two departures: `status` is not run, because
+    it walks every phase and the replay carries only what Phase 7's
+    conversion reads (the graph package's end-to-end test holds `status`
+    through Phase 7); and of `ci`'s checks the replay runs the app's
+    (`check-redesign-web`, `check-api-client`, `check-chat-preview`,
     `check-conversion`), since `check-jobs` and `check-screens` need
-    Phases 5 and 6's records.
-  - **What the screens could not follow in the designs**, as the role
-    reports it: the brief gives close-the-month only the lock endpoint, so
-    it has no month picker or table of the month's invoices; the person
-    locks an invoice by its id. Correct-a-closed-month and
-    explain-a-rejected-credit-note have no read endpoint, so they name the
-    invoice by its id, and `CreditNoteRequest` has no reason field. The
-    verifier marks seven of the thirteen readings `partial` for this: a
-    Given about the invoice's status, or a Then about the invoice after a
-    credit, rests on the mock's answer, not on anything the screen shows.
-    Endpoints a design assumes but the backend lacks are on the roadmap.
+    Phases 5 and 6's records. The replay copies whole route files, so a
+    change to the shell's route template is overwritten there, not tested.
+  - **Where the screens depart from their designs**, as the role reports
+    it. The brief gives close-the-month only the lock endpoint, so it has
+    no month picker or table of the month's invoices: the person locks an
+    invoice by its id. Correct-a-closed-month has no read endpoint, so it
+    names the invoice by its id; `CreditNoteRequest` has no reason field;
+    and it gains a lock panel for its job's lock scenario.
+    Explain-a-rejected-credit-note has only the endpoint that issues a
+    credit note, and nothing reads a refused one, so it is a page that
+    issues the credit note a customer asked for and explains a refusal in
+    plain words (the person's choice over a page that only says what it
+    lacks); its button says so. Buttons read "Look up" and "Credit" where
+    the designs say "Check", "Find" and "Credit this invoice". The
+    verifier marks five of the twelve tests `partial`, all on the three
+    screens with no read endpoint: a Given about the invoice's status, or
+    a Then about it after a lock or a credit, rests on the mock's answer
+    rather than on anything the screen shows. Endpoints a design assumes
+    but the backend lacks are on the roadmap.
   - **Per framework.** Angular's lint refuses a `<label>` around projected
-    content, so its `Field` takes the control's id; Next.js calls the API
-    client only on the server (cached reads keyed by the address, server
-    actions for writes), where the mock's answers live.
+    content, so its `Field` takes the control's id; Vue's components have
+    two-word names (`ActionButton`, `TitledPanel`), as its lint requires;
+    Next.js calls the API client only on the server (cached reads keyed by
+    the address, server actions for writes), where the mock's answers
+    live, and its route announcer has role `alert` on every page, so the
+    tests look for a screen's alert or status inside `main`. The theme has
+    no error colour, so errors use `status-bug`; a company theme should
+    add one. Next.js's cached reads are keyed by the invoice id alone and
+    its server actions call the backend for anyone who can reach the app:
+    fine while the app has no sign-in, to revisit before a real backend
+    with roles is attached.
+- 2026-12-03, review of build step 5g, fourth pull request (three Opus 5.5
+  reviewers at max effort: correctness, enforcement and security, hygiene
+  and docs):
+  - **A success answer for a write proved nothing**: it equalled the
+    mock's own default, so a test passed if the screen sent the wrong id
+    or amount, or no request. The generated mock now refuses a write no
+    answer matches once a test has set answers (D36), and the skills say
+    so; a wrong lock id now fails its test in both themes.
+  - **The explain screen wrote to read**: to explain a refusal it sent
+    the credit note again, and one the backend now accepted was issued.
+    It now says it issues the credit note (above), and only a refusal
+    (a 4xx) is explained; another failure is an alert.
+  - **Screen bugs**: correct-a-closed-month let the lock and the credit
+    note run together (two results, or a second credit note in Vue); now
+    one action runs at a time. Angular's billing queries showed a late
+    credit result against the invoice looked up since; React's look-up
+    did nothing for the same id twice and could show two statuses; Vue's
+    stores kept a screen's results across navigation; Next.js's error
+    page never read again and its correction action turned a malformed
+    request into a lock; Angular's panel title showed as a tooltip.
+  - **Smaller fixes**: unit specs that could not fail; the skills'
+    examples looked for an alert outside `main` and asserted the mock's
+    own text; React and copied Next.js files used double quotes, unlike
+    the shell; comments that described code that is not there; test data
+    shaped like the example's Jira keys; the counts and the departures in
+    the entry above; the end-to-end test's descriptions, its guard on the
+    install test, and the README's refresh steps.

@@ -8,13 +8,13 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { Panel } from './panel';
 
-function render(title: string, text: string) {
+function render(heading: string, text: string) {
   const paragraph = document.createElement('p');
   paragraph.textContent = text;
   const ref = createComponent(Panel, {
     environmentInjector: TestBed.inject(EnvironmentInjector),
     projectableNodes: [[paragraph]],
-    bindings: [inputBinding('title', () => title)],
+    bindings: [inputBinding('heading', () => heading)],
   });
   TestBed.inject(ApplicationRef).attachView(ref.hostView);
   ref.changeDetectorRef.detectChanges();

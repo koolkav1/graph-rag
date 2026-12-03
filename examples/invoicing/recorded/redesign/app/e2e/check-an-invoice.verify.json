@@ -8,7 +8,7 @@
         {
           "step": "Given an invoice exists with the requested id",
           "quotes": [
-            "method: 'getInvoice',\nargs: { id: 'ci-paid-1' },\nresolve: {"
+            "method: 'getInvoice',\nargs: { id: 'ci-paid-1' },\nresolve: {\nid: 'ci-paid-1',\nnumber: 'A-0101',"
           ]
         },
         {
@@ -21,8 +21,6 @@
         {
           "step": "Then the invoice is returned",
           "quotes": [
-            "const invoice = page.getByRole('region', { name: 'Invoice A-0101' });",
-            "await expect(invoice).toContainText('Paid');",
             "await expect(invoice).toContainText('2026-03-02');",
             "await expect(invoice).toContainText('120.00');"
           ]
@@ -37,7 +35,7 @@
         {
           "step": "Given no invoice exists with the requested id",
           "quotes": [
-            "args: { id: 'ci-missing-1' },\nreject: { status: 404, body: { title: 'Not Found' } },"
+            "method: 'getInvoice',\nargs: { id: 'ci-missing-1' },\nreject: { status: 404, body: { title: 'Not Found' } },"
           ]
         },
         {

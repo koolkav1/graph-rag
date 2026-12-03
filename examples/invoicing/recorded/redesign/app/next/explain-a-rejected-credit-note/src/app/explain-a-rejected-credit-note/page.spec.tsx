@@ -5,15 +5,26 @@ import ExplainARejectedCreditNotePage from './page';
 vi.mock('next/cache');
 
 describe('ExplainARejectedCreditNotePage', () => {
-  it('asks for the credit note to try', () => {
+  it('asks for the credit note to issue', () => {
     render(<ExplainARejectedCreditNotePage />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      'Rejected credit notes',
+    );
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Rejected credit notes' }),
-    ).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'Invoice id' })).toBeTruthy();
-    expect(screen.getByRole('spinbutton', { name: 'Amount' })).toBeTruthy();
+      screen.getByText(/^Issue the credit note a customer/).textContent,
+    ).toBe(
+      'Issue the credit note a customer asked for. If the backend refuses it, this page says why in plain words.',
+    );
+    expect(screen.getAllByRole('textbox', { name: 'Invoice id' })).toHaveLength(
+      1,
+    );
+    expect(screen.getAllByRole('spinbutton', { name: 'Amount' })).toHaveLength(
+      1,
+    );
     expect(
-      screen.getByRole('button', { name: 'Try the credit note' }),
-    ).toBeTruthy();
+      screen
+        .getByRole('button', { name: 'Issue credit note' })
+        .getAttribute('type'),
+    ).toBe('submit');
   });
 });

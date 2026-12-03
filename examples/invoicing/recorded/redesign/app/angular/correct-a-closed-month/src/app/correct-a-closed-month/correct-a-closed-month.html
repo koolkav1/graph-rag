@@ -13,12 +13,12 @@
     />
   </app-field>
 </div>
-<app-panel title="Lock the invoice">
+<app-panel heading="Lock the invoice">
   <form (submit)="lock($event, invoiceId.value)">
-    <app-button [busy]="store.locking()">Lock</app-button>
+    <app-button [busy]="store.busy()">Lock</app-button>
   </form>
 </app-panel>
-<app-panel title="Issue a credit note">
+<app-panel heading="Issue a credit note">
   <form
     class="flex items-end gap-2"
     (submit)="issueCreditNote($event, invoiceId.value, amount.valueAsNumber)"
@@ -34,7 +34,7 @@
         class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
       />
     </app-field>
-    <app-button [busy]="store.crediting()">Issue credit note</app-button>
+    <app-button [busy]="store.busy()">Issue credit note</app-button>
   </form>
 </app-panel>
 @if (store.locked(); as id) {

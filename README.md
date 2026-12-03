@@ -321,9 +321,10 @@ says so, and the generated app shows a banner saying so.
 - Phase prompts and tools, in phase order (next: the backend's API and data
   contracts)
 - Endpoints the approved screens' designs assume but the backend lacks,
-  such as a list of a month's invoices for closing the month: Phase 7
-  converts a screen with the endpoints the brief names, and the gap shows
-  only in the screen's pull request
+  such as a list of a month's invoices for closing the month, or a read of
+  a refused credit note for explaining it: Phase 7 converts a screen with
+  the endpoints the brief names, and the gap shows only in the screen's
+  pull request
 - A real chat panel in the sample app, talking to the triage service, once
   the app has a real backend to sit beside
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner
@@ -341,7 +342,7 @@ This is an [Nx](https://nx.dev) workspace. Run tasks through Nx:
 ```sh
 npm ci
 npx nx run-many -t build typecheck test -p tools graph nx  # kit-tools, kit-graph (incl. the end-to-end example) and the plugin
-npx nx run nx-e2e:e2e           # the plugin from a local registry, set up as in the Quick start (npm, and pnpm if installed)
+npx nx run nx-e2e:e2e           # the plugin from a local registry, set up as in the Quick start (npm, and pnpm if installed), then the sample app and the recorded converted app; KIT_E2E_FRAMEWORKS=angular,react,vue,next picks the frameworks, KEEP_E2E=1 keeps the workspaces
 npx nx run kit:test:scripts     # installer, kit-file, vendoring and deny-list tests
 npx nx run kit:check:vendor     # vendored skills match their pinned upstream
 npx nx run kit:check:deny-list  # no private terms (needs .private/deny-list.txt)

@@ -3,9 +3,9 @@ import { storeToRefs } from 'pinia';
 import CreditForm from './CreditForm.vue';
 import InvoiceDetails from './InvoiceDetails.vue';
 import LookupForm from './LookupForm.vue';
-import { useResolveABillingQueryStore } from './resolve-a-billing-query.store';
+import { useResolveABillingQuery } from './resolve-a-billing-query.store';
 
-const store = useResolveABillingQueryStore();
+const store = useResolveABillingQuery();
 const { invoice, looking, failure, crediting, credit } = storeToRefs(store);
 </script>
 

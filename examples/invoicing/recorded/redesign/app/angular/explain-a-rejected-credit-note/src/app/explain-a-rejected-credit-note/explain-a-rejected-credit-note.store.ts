@@ -35,45 +35,61 @@ export function inPlainWords(reason: string): string {
   return PLAIN[reason] ?? 'The backend gave a reason this screen does not know.';
 }
 
+/** Whether the backend refused the call (a 4xx), rather than failing to answer it. */
+export function isRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+}
+
 export interface CreditNote {
   id: string;
   amount: number;
 }
 
 interface ExplainARejectedCreditNoteState {
-  /** The credit note last tried. */
-  tried: CreditNote | null;
-  trying: boolean;
-  accepted: boolean;
-  /** The backend's reason for refusing it. */
-  reason: string | null;
+  /** The credit note last asked for. */
+  asked: CreditNote | null;
+  issuing: boolean;
+  issued: boolean;
+  /** The backend's reason for refusing it (a 4xx). */
+  refusal: string | null;
+  /** Why the call failed in another way (a 5xx, or no answer). */
+  failure: string | null;
 }
 
 const initialState: ExplainARejectedCreditNoteState = {
-  tried: null,
-  trying: false,
-  accepted: false,
-  reason: null,
+  asked: null,
+  issuing: false,
+  issued: false,
+  refusal: null,
+  failure: null,
 };
 
-/** Tries a credit note, to learn whether the backend takes it and why not. */
+/** Issues a credit note, and keeps the backend's reason when it refuses it. */
 export const ExplainARejectedCreditNoteStore = signalStore(
   withDevtools('explain-a-rejected-credit-note'),
   withState(initialState),
-  withComputed(({ reason }) => ({
+  withComputed(({ refusal }) => ({
     plainReason: computed(() => {
-      const given = reason();
+      const given = refusal();
       return given === null ? null : inPlainWords(given);
     }),
   })),
   withMethods((store, api = inject(EXPLAIN_A_REJECTED_CREDIT_NOTE_API)) => ({
-    async tryCreditNote(note: CreditNote): Promise<void> {
-      patchState(store, { tried: note, trying: true, accepted: false, reason: null });
+    /** Issues a credit note, unless one is already being issued. */
+    async issueCreditNote(note: CreditNote): Promise<void> {
+      if (store.issuing()) return;
+      patchState(store, { ...initialState, asked: note, issuing: true });
       try {
         await api.issueCreditNote({ id: note.id, body: { amount: note.amount } });
-        patchState(store, { trying: false, accepted: true });
+        patchState(store, { issuing: false, issued: true });
       } catch (error) {
-        patchState(store, { trying: false, reason: reasonOf(error) });
+        const reason = reasonOf(error);
+        patchState(
+          store,
+          isRefusal(error)
+            ? { issuing: false, refusal: reason }
+            : { issuing: false, failure: reason },
+        );
       }
     },
   })),

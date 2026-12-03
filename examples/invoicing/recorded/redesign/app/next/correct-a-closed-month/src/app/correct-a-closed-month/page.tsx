@@ -8,8 +8,8 @@ export default function CorrectAClosedMonthPage() {
     <>
       <h1 className="text-2xl font-semibold">Correct a closed month</h1>
       <p className="mt-2 text-text-muted">
-        An invoice in a closed month is locked and never edited: correct it
-        with a credit note.
+        An invoice in a closed month is locked and never edited: correct it with
+        a credit note.
       </p>
       <Correction />
     </>

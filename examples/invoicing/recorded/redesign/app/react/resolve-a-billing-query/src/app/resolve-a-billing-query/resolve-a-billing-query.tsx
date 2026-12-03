@@ -1,15 +1,15 @@
-import { useState } from "react";
-import { CreditForm } from "./credit-form";
-import { InvoiceDetails } from "./invoice-details";
-import { LookupForm } from "./lookup-form";
+import { useState } from 'react';
+import { CreditForm } from './credit-form';
+import { InvoiceDetails } from './invoice-details';
+import { LookupForm } from './lookup-form';
 import {
   lookupError,
   reasonOf,
   useResolveABillingQuery,
-} from "./use-resolve-a-billing-query";
+} from './use-resolve-a-billing-query';
 
 export function ResolveABillingQuery() {
-  const [id, setId] = useState("");
+  const [id, setId] = useState('');
   const { invoice, credit } = useResolveABillingQuery(id);
   return (
     <>
@@ -18,10 +18,13 @@ export function ResolveABillingQuery() {
         Find the invoice a customer asks about, then credit part or all of it.
       </p>
       <LookupForm
-        busy={invoice.isFetching}
+        busy={invoice.isFetching || credit.isPending}
         onLookUp={(next) => {
+          if (credit.isPending) return;
           credit.reset();
-          setId(next);
+          // The same id again reads again, so a failed look-up can be retried.
+          if (next === id) void invoice.refetch();
+          else setId(next);
         }}
       />
       {invoice.isFetching && (
@@ -34,17 +37,20 @@ export function ResolveABillingQuery() {
           {lookupError(invoice.error)}
         </p>
       )}
-      {invoice.data && (
+      {invoice.isSuccess && (
         <InvoiceDetails invoice={invoice.data}>
           <CreditForm
-            busy={credit.isPending}
-            onCredit={(amount) => credit.mutate(amount)}
+            busy={credit.isPending || invoice.isFetching}
+            onCredit={(amount) => {
+              if (!credit.isPending && !invoice.isFetching)
+                credit.mutate(amount);
+            }}
           />
         </InvoiceDetails>
       )}
-      {invoice.data && credit.isSuccess && (
+      {invoice.isSuccess && !invoice.isFetching && credit.isSuccess && (
         <p role="status" className="mt-4">
-          Credit note of {credit.variables.toFixed(2)} added to invoice{" "}
+          Credit note of {credit.variables.toFixed(2)} added to invoice{' '}
           {invoice.data.number}
         </p>
       )}

@@ -15,7 +15,8 @@
           "step": "When the user locks an invoice by id",
           "quotes": [
             "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cm-open-1');",
-            "await page.getByRole('button', { name: 'Lock' }).click();"
+            "await page.getByRole('button', { name: 'Lock' }).click();",
+            "{ method: 'lockInvoice', args: { id: 'cm-open-1' }, resolve: null },"
           ]
         },
         {
@@ -26,7 +27,7 @@
         }
       ],
       "verdict": "partial",
-      "note": "The brief gives this screen only the lock endpoint (EP-0004), which answers with nothing, so the screen cannot read the invoice back to show that its status is now \"Locked\": it shows a fixed Locked badge once the lock call succeeds. The test checks that confirmation, with the id the person typed, which is the nearest thing the screen shows. The Finance.Admin role is not modelled by the mock; the test only opens the screen."
+      "note": "close-the-month has only EP-0004 (lockInvoice), no read of an invoice, so it cannot show the invoice's status as the backend holds it: the Locked badge is drawn from lockInvoice resolving for the id typed, not read back. The design's month picker and table of the month's invoices with their status are absent; the person types an id. The test proves the lock call is made for cm-open-1 (an unmatched write is refused) and that the screen reports it Locked, the nearest thing it can show."
     }
   ],
   "model": "claude-opus-5-5"

@@ -1,16 +1,16 @@
-import { useState } from "react";
-import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import { Field } from "../ui/field";
-import { Panel } from "../ui/panel";
-import { reasonOf, useCorrectAClosedMonth } from "./use-correct-a-closed-month";
+import { useState } from 'react';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
+import { Field } from '../ui/field';
+import { Panel } from '../ui/panel';
+import { reasonOf, useCorrectAClosedMonth } from './use-correct-a-closed-month';
 
 const INPUT =
-  "rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body";
+  'rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body';
 
 /** A positive amount typed into a form's "amount" field, or null. */
 export function amountFrom(form: HTMLFormElement): number | null {
-  const amount = Number(new FormData(form).get("amount"));
+  const amount = Number(new FormData(form).get('amount'));
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
@@ -18,8 +18,8 @@ export function amountFrom(form: HTMLFormElement): number | null {
 // by its id rather than shown, and CreditNoteRequest has no reason field:
 // the design's reason box is left out.
 export function CorrectAClosedMonth() {
-  const [id, setId] = useState("");
-  const { lock, credit, lockInvoice, issueCreditNote } =
+  const [id, setId] = useState('');
+  const { lock, credit, busy, lockInvoice, issueCreditNote } =
     useCorrectAClosedMonth();
   const invoice = id.trim();
   return (
@@ -46,7 +46,7 @@ export function CorrectAClosedMonth() {
             if (invoice) lockInvoice(invoice);
           }}
         >
-          <Button busy={lock.isPending}>Lock</Button>
+          <Button busy={busy}>Lock</Button>
         </form>
       </Panel>
       <Panel title="Issue a credit note">
@@ -68,7 +68,7 @@ export function CorrectAClosedMonth() {
               className={INPUT}
             />
           </Field>
-          <Button busy={credit.isPending}>Issue credit note</Button>
+          <Button busy={busy}>Issue credit note</Button>
         </form>
       </Panel>
       {lock.isSuccess && (
@@ -78,7 +78,7 @@ export function CorrectAClosedMonth() {
       )}
       {credit.isSuccess && (
         <p role="status" className="mt-4">
-          Credit note of {credit.variables.amount.toFixed(2)} added to invoice{" "}
+          Credit note of {credit.variables.amount.toFixed(2)} added to invoice{' '}
           {credit.variables.id}
         </p>
       )}

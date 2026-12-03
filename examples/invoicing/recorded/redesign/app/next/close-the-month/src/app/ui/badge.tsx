@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode } from 'react';
 
 /** A short label beside a value, such as an invoice's status. */
 export function Badge({ children }: { children: ReactNode }) {

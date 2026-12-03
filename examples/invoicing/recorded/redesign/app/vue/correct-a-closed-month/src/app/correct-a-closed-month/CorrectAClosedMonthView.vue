@@ -7,13 +7,14 @@ import StatusBadge from '../ui/StatusBadge.vue';
 import TitledPanel from '../ui/TitledPanel.vue';
 import {
   positiveAmount,
-  useCorrectAClosedMonthStore,
+  useCorrectAClosedMonth,
 } from './correct-a-closed-month.store';
 
 // The brief lists no read endpoint for this screen, so the invoice is named
 // by its id rather than shown, and CreditNoteRequest has no reason field:
-// the design's reason box is left out.
-const store = useCorrectAClosedMonthStore();
+// the design's reason box is left out. One action runs at a time: while
+// either call runs, both buttons are disabled.
+const store = useCorrectAClosedMonth();
 const { busy, outcome } = storeToRefs(store);
 const id = ref('');
 // A number input's v-model gives a number, or '' while it is empty.
@@ -50,7 +51,7 @@ const credit = (): void => {
   </div>
   <TitledPanel title="Lock the invoice">
     <form @submit.prevent="lock">
-      <ActionButton :busy="busy === 'lock'">
+      <ActionButton :busy="busy !== null">
         Lock
       </ActionButton>
     </form>
@@ -69,7 +70,7 @@ const credit = (): void => {
           class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
         >
       </FormField>
-      <ActionButton :busy="busy === 'credit'">
+      <ActionButton :busy="busy !== null">
         Issue credit note
       </ActionButton>
     </form>

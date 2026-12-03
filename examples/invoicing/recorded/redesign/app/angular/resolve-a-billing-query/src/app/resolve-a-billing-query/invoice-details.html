@@ -1,4 +1,4 @@
-<app-panel [title]="'Invoice ' + invoice().number">
+<app-panel [heading]="'Invoice ' + invoice().number">
   <p>
     {{ invoice().customer }}, issued on {{ invoice().issuedOn }}
     <app-badge>{{ invoice().status }}</app-badge>

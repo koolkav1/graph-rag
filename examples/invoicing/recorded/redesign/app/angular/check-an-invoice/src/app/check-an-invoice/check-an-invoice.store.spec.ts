@@ -72,10 +72,10 @@ describe('CheckAnInvoiceStore', () => {
     );
     const first = store.lookUp('old');
     const second = store.lookUp('new');
-    answers['new']({ ...invoice, number: 'INV-NEW' });
+    answers['new']({ ...invoice, number: 'A-0002' });
     await second;
-    answers['old']({ ...invoice, number: 'INV-OLD' });
+    answers['old']({ ...invoice, number: 'A-0003' });
     await first;
-    expect(store.invoice()?.number).toBe('INV-NEW');
+    expect(store.invoice()?.number).toBe('A-0002');
   });
 });

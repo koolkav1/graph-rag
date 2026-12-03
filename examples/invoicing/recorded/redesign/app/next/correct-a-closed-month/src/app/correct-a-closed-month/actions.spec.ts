@@ -1,14 +1,17 @@
 import { updateTag } from 'next/cache';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, correctAClosedMonthApi } from '../api';
-import { correctInvoice } from './actions';
+import { type Correction, correctInvoice } from './actions';
 
 vi.mock('next/cache');
 
 const idle = { kind: 'idle' } as const;
 
 describe('correctInvoice', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(updateTag).mockClear();
+  });
 
   it('locks the invoice and refreshes it', async () => {
     const lock = vi
@@ -66,12 +69,28 @@ describe('correctInvoice', () => {
     });
   });
 
-  it('calls nothing without an id and a positive amount', async () => {
+  it('refuses anything but a lock or a credit note with valid fields, calling nothing', async () => {
     const issue = vi.spyOn(correctAClosedMonthApi, 'issueCreditNote');
     const lock = vi.spyOn(correctAClosedMonthApi, 'lockInvoice');
-    await correctInvoice(idle, { kind: 'lock', id: ' ' });
-    await correctInvoice(idle, { kind: 'credit', id: 'cc-5', amount: -1 });
+    const malformed = [
+      { kind: 'lock', id: ' ' },
+      { kind: 'lock', id: 7 },
+      { kind: 'credit', id: 'cc-5', amount: -1 },
+      { kind: 'credit', id: 'cc-5', amount: 0 },
+      { kind: 'credit', id: 'cc-5', amount: '40' },
+      { kind: 'credit', id: 'cc-5', amount: Number.NaN },
+      { kind: 'credit', id: 'cc-5' },
+      { kind: 'Lock', id: 'cc-5' },
+      { kind: 'delete', id: 'cc-5' },
+      { id: 'cc-5' },
+      { id: 'cc-5', amount: 40 },
+      null,
+      'lock',
+    ] as unknown as Correction[];
+    for (const given of malformed)
+      expect(await correctInvoice(idle, given)).toEqual({ kind: 'invalid' });
     expect(lock).not.toHaveBeenCalled();
     expect(issue).not.toHaveBeenCalled();
+    expect(updateTag).not.toHaveBeenCalled();
   });
 });

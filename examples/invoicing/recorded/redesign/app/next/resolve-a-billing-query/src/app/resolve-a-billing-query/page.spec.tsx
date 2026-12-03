@@ -8,10 +8,12 @@ vi.mock('./lookup', () => ({ Lookup: () => <p>the invoice</p> }));
 describe('ResolveABillingQueryPage', () => {
   it('offers the look-up, then the invoice the address names', () => {
     render(<ResolveABillingQueryPage searchParams={Promise.resolve({})} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      'Billing queries',
+    );
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Billing queries' }),
-    ).toBeTruthy();
-    expect(screen.getByRole('searchbox', { name: 'Invoice id' })).toBeTruthy();
-    expect(screen.getByText('the invoice')).toBeTruthy();
+      screen.getAllByRole('searchbox', { name: 'Invoice id' }),
+    ).toHaveLength(1);
+    expect(screen.getAllByText('the invoice')).toHaveLength(1);
   });
 });

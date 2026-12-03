@@ -8,10 +8,12 @@ vi.mock('./lookup', () => ({ Lookup: () => <p>the invoice</p> }));
 describe('CheckAnInvoicePage', () => {
   it('offers the look-up, then the invoice the address names', () => {
     render(<CheckAnInvoicePage searchParams={Promise.resolve({})} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+      'Check an invoice',
+    );
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Check an invoice' }),
-    ).toBeTruthy();
-    expect(screen.getByRole('searchbox', { name: 'Invoice id' })).toBeTruthy();
-    expect(screen.getByText('the invoice')).toBeTruthy();
+      screen.getAllByRole('searchbox', { name: 'Invoice id' }),
+    ).toHaveLength(1);
+    expect(screen.getAllByText('the invoice')).toHaveLength(1);
   });
 });

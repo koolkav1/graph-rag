@@ -58,7 +58,8 @@ jobs:
       # (create-nx-workspace, nx add, commit, push) with npm and with pnpm,
       # then installs the Phase 7 sample app in Angular (redesign-web) and
       # runs its build, lint, unit tests and Playwright smoke test in both
-      # themes.
+      # themes. Then it replays the example's recorded converted app, one
+      # screen per pull request, and the app's gates pass.
       - run: npx nx run nx-e2e:e2e
 
   plugin-e2e-frameworks:

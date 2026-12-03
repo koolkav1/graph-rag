@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import type { ReactNode } from 'react';
 
-/** The screens' action button: submits its form unless told otherwise. */
+/** The screens' action button: submits its form, and is disabled while busy. */
 export function Button({
   children,
   busy = false,

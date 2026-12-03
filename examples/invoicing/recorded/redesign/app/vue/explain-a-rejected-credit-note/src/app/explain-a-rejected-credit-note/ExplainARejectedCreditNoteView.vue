@@ -7,13 +7,13 @@ import TitledPanel from '../ui/TitledPanel.vue';
 import {
   inPlainWords,
   positiveAmount,
-  useExplainARejectedCreditNoteStore,
+  useExplainARejectedCreditNote,
 } from './explain-a-rejected-credit-note.store';
 
-// The brief lists no read endpoint for this screen, so the invoice is named
-// by its id: the person types the credit note asked for, and the screen
-// tries it to learn why the backend refuses it.
-const store = useExplainARejectedCreditNoteStore();
+// The brief gives this screen only the credit-note endpoint, so it issues
+// the credit note a customer asked for and explains a refusal in plain
+// words; there is no endpoint to read a refused credit note.
+const store = useExplainARejectedCreditNote();
 const { busy, attempt } = storeToRefs(store);
 const id = ref('');
 // A number input's v-model gives a number, or '' while it is empty.
@@ -22,7 +22,7 @@ const amount = ref<number | string>('');
 const submit = (): void => {
   const invoice = id.value.trim();
   const value = positiveAmount(amount.value);
-  if (invoice && value !== null) void store.tryCreditNote(invoice, value);
+  if (invoice && value !== null) void store.issueCreditNote(invoice, value);
 };
 </script>
 
@@ -31,8 +31,8 @@ const submit = (): void => {
     Rejected credit notes
   </h1>
   <p class="mt-2 text-text-muted">
-    Enter the credit note a customer asked for to see why it did not go
-    through.
+    Issue the credit note a customer asked for. If the backend refuses it,
+    this page says why in plain words.
   </p>
   <form
     class="mt-4 flex items-end gap-2"
@@ -55,15 +55,22 @@ const submit = (): void => {
       >
     </FormField>
     <ActionButton :busy="busy">
-      Try the credit note
+      Issue credit note
     </ActionButton>
   </form>
   <p
-    v-if="attempt?.kind === 'accepted'"
+    v-if="attempt?.kind === 'issued'"
     role="status"
     class="mt-4"
   >
-    The credit note went through, so there is nothing to explain.
+    Credit note of {{ attempt.amount.toFixed(2) }} issued against invoice {{ attempt.id }}
+  </p>
+  <p
+    v-if="attempt?.kind === 'failed'"
+    role="alert"
+    class="mt-4 text-status-bug"
+  >
+    The credit note could not be issued: {{ attempt.reason }}
   </p>
   <TitledPanel
     v-if="attempt?.kind === 'refused'"

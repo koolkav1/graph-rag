@@ -1,5 +1,11 @@
-import { inject } from '@angular/core';
-import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
+import { computed, inject } from '@angular/core';
+import {
+  patchState,
+  signalStore,
+  withComputed,
+  withMethods,
+  withState,
+} from '@ngrx/signals';
 import { ApiError, CORRECT_A_CLOSED_MONTH_API } from '../api';
 import { withDevtools } from '../devtools';
 
@@ -33,7 +39,7 @@ interface CorrectAClosedMonthState {
   creditError: string | null;
 }
 
-// One result shows at a time: each action clears the last one.
+// One action runs at a time, and one result shows: each action clears the last.
 const noResult = { locked: null, credited: null, lockError: null, creditError: null };
 
 const initialState: CorrectAClosedMonthState = {
@@ -46,8 +52,13 @@ const initialState: CorrectAClosedMonthState = {
 export const CorrectAClosedMonthStore = signalStore(
   withDevtools('correct-a-closed-month'),
   withState(initialState),
+  withComputed(({ locking, crediting }) => ({
+    busy: computed(() => locking() || crediting()),
+  })),
   withMethods((store, api = inject(CORRECT_A_CLOSED_MONTH_API)) => ({
+    /** Locks an invoice, unless an action is already running. */
     async lock(id: string): Promise<void> {
+      if (store.busy()) return;
       patchState(store, { ...noResult, locking: true });
       try {
         await api.lockInvoice({ id });
@@ -56,7 +67,9 @@ export const CorrectAClosedMonthStore = signalStore(
         patchState(store, { locking: false, lockError: reasonOf(error) });
       }
     },
+    /** Issues a credit note, unless an action is already running. */
     async issueCreditNote(note: CreditNote): Promise<void> {
+      if (store.busy()) return;
       patchState(store, { ...noResult, crediting: true });
       try {
         await api.issueCreditNote({ id: note.id, body: { amount: note.amount } });

@@ -37,9 +37,10 @@ describe('LockForm', () => {
     );
   });
 
-  it('does nothing without an id', () => {
+  it('does nothing without an id', async () => {
     const call = vi.spyOn(closeTheMonthApi, 'lockInvoice');
     lock('  ');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(call).not.toHaveBeenCalled();
   });
 });

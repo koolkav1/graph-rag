@@ -327,6 +327,12 @@ describe('answers a test sets for the mock (5g)', () => {
       await expect(
         api['issueCreditNote']!({ id: 'a', body: { reason: 'x', amount: 5 } }),
       ).rejects.toMatchObject({ status: 422, endpoint: 'EP-0002' });
+      // Once a test has set answers, a write no answer matches is refused
+      // (a read gets the sample, above); with none set, it succeeds.
+      await expect(
+        api['issueCreditNote']!({ id: 'a', body: { amount: 6 } }),
+      ).rejects.toMatchObject({ status: 501, endpoint: 'EP-0002' });
+      delete store['__REDESIGN_MOCK__'];
       expect(
         await api['issueCreditNote']!({ id: 'a', body: { amount: 6 } }),
       ).toBeUndefined();

@@ -4,12 +4,12 @@ import { ref } from 'vue';
 import ActionButton from '../ui/ActionButton.vue';
 import FormField from '../ui/FormField.vue';
 import StatusBadge from '../ui/StatusBadge.vue';
-import { useCloseTheMonthStore } from './close-the-month.store';
+import { useCloseTheMonth } from './close-the-month.store';
 
 // The brief lists only the lock endpoint, so the month picker and the table
 // of the month's invoices in the design have nothing to show: the person
 // locks each invoice by its id.
-const store = useCloseTheMonthStore();
+const store = useCloseTheMonth();
 const { busy, outcome } = storeToRefs(store);
 const id = ref('');
 

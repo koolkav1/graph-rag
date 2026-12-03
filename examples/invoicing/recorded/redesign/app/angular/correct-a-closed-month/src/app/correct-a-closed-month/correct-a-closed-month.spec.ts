@@ -8,6 +8,8 @@ import {
 } from '../api';
 import { CorrectAClosedMonth } from './correct-a-closed-month';
 
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
 async function render(overrides: Partial<ApiClient> = {}) {
   const api = createMockApi({
     lockInvoice: vi.fn(() => Promise.resolve()),
@@ -22,16 +24,21 @@ async function render(overrides: Partial<ApiClient> = {}) {
   const page = fixture.nativeElement as HTMLElement;
   const set = (selector: string, value: string) =>
     ((page.querySelector(selector) as HTMLInputElement).value = value);
-  const press = async (name: string) => {
-    const buttons = [...page.querySelectorAll('button')];
-    buttons.find((b) => b.textContent?.trim() === name)?.click();
+  const button = (name: string) =>
+    [...page.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+  const flush = async () => {
+    await settle();
     await fixture.whenStable();
+  };
+  const press = async (name: string) => {
+    button(name)?.click();
+    await flush();
   };
   const text = (role: string) =>
     [...page.querySelectorAll(`[role="${role}"]`)].map((e) =>
       e.textContent?.replace(/\s+/g, ' ').trim(),
     );
-  return { api, page, set, press, text };
+  return { api, page, set, press, text, button, flush };
 }
 
 describe('CorrectAClosedMonth', () => {
@@ -39,6 +46,13 @@ describe('CorrectAClosedMonth', () => {
     const { api, page, set, press, text } = await render();
     expect(page.querySelector('h1')?.textContent).toBe('Correct a closed month');
     expect(page.querySelectorAll('input[type="text"]')).toHaveLength(1);
+    const panels = [...page.querySelectorAll('app-panel')];
+    expect(panels.map((p) => p.querySelector('h2')?.textContent?.trim())).toEqual([
+      'Lock the invoice',
+      'Issue a credit note',
+    ]);
+    // A panel's heading is no title attribute, so the panel shows no tooltip.
+    expect(panels.map((p) => p.getAttribute('title'))).toEqual([null, null]);
     set('input[type="text"]', 'cc-1');
     await press('Lock');
     expect(api.lockInvoice).toHaveBeenCalledWith({ id: 'cc-1' });
@@ -85,5 +99,24 @@ describe('CorrectAClosedMonth', () => {
     expect(text('alert')).toEqual([
       'The credit note was refused: Credit note exceeds invoice total',
     ]);
+  });
+
+  it('runs one action at a time, showing only its result', async () => {
+    let answer: () => void = () => undefined;
+    const { api, set, press, text, button, flush } = await render({
+      lockInvoice: vi.fn(() => new Promise<void>((resolve) => (answer = resolve))),
+    });
+    set('input[type="text"]', 'cc-5');
+    set('input[type="number"]', '40');
+    await press('Lock');
+    expect(button('Lock')?.disabled).toBe(true);
+    expect(button('Issue credit note')?.disabled).toBe(true);
+    await press('Issue credit note');
+    expect(api.issueCreditNote).not.toHaveBeenCalled();
+    answer();
+    await flush();
+    expect(button('Issue credit note')?.disabled).toBe(false);
+    expect(text('status')).toEqual(['Invoice cc-5 is Locked']);
+    expect(text('alert')).toEqual([]);
   });
 });

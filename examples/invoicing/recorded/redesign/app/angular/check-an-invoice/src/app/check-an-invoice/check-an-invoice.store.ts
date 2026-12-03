@@ -47,7 +47,7 @@ export const CheckAnInvoiceStore = signalStore(
           const invoice = await api.getInvoice({ id });
           if (call === latest) patchState(store, { invoice, loading: false });
         } catch (error) {
-          // A 404 is an answer: it shows at once, with no retry.
+          // A 404 is an answer: it shows at once.
           if (call === latest)
             patchState(store, { loading: false, error: lookupError(error) });
         }

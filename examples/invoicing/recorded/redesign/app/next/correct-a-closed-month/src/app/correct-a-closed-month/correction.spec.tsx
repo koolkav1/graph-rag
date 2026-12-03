@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, correctAClosedMonthApi } from '../api';
 import { amountFrom, Correction } from './correction';
@@ -66,14 +66,43 @@ describe('Correction', () => {
     );
   });
 
-  it('does nothing without an id', () => {
+  it('does nothing without an id', async () => {
     const lock = vi.spyOn(correctAClosedMonthApi, 'lockInvoice');
     const issue = vi.spyOn(correctAClosedMonthApi, 'issueCreditNote');
     show('');
     fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
     credit('5');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(lock).not.toHaveBeenCalled();
     expect(issue).not.toHaveBeenCalled();
+  });
+
+  it('runs one correction at a time: the second press sends nothing', async () => {
+    let finish = (): void => undefined;
+    const lock = vi
+      .spyOn(correctAClosedMonthApi, 'lockInvoice')
+      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    const issue = vi.spyOn(correctAClosedMonthApi, 'issueCreditNote');
+    show('cc-6');
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole('button')
+          .map((button) => button.hasAttribute('disabled')),
+      ).toEqual([true, true]),
+    );
+    credit('5');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finish();
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'Invoice cc-6 is Locked',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(issue).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

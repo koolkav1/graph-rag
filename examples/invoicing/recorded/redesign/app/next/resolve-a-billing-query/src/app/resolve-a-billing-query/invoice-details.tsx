@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
-import type { Invoice } from "../api";
-import { Badge } from "../ui/badge";
-import { Panel } from "../ui/panel";
+import type { ReactNode } from 'react';
+import type { Invoice } from '../api';
+import { Badge } from '../ui/badge';
+import { Panel } from '../ui/panel';
 
 /** The invoice a customer asks about: its lines and total, then what to do about it. */
 export function InvoiceDetails({
@@ -14,7 +14,7 @@ export function InvoiceDetails({
   return (
     <Panel title={`Invoice ${invoice.number}`}>
       <p>
-        {invoice.customer}, issued on {invoice.issuedOn}{" "}
+        {invoice.customer}, issued on {invoice.issuedOn}{' '}
         <Badge>{invoice.status}</Badge>
       </p>
       <table className="w-full text-left">

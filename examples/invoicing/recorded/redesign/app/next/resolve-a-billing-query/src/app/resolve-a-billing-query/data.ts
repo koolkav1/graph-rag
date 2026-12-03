@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
 import { ApiError, resolveABillingQueryApi } from '../api';
 import type { Invoice } from '../api';
 
@@ -21,8 +22,8 @@ export function reasonOf(error: ApiError): string {
 }
 
 /**
- * The invoice with the id given. A refusal is an answer and is returned; a
- * backend that cannot be reached throws, for error.tsx.
+ * The invoice with the id given, cached. A refusal is an answer and is
+ * returned; a backend that cannot be reached throws, so it is never cached.
  */
 export async function loadInvoice(id: string): Promise<InvoiceLookup> {
   'use cache';
@@ -41,8 +42,32 @@ export async function loadInvoice(id: string): Promise<InvoiceLookup> {
 }
 
 /** What the screen says when a look-up is refused. */
-export function lookupError({ status, reason }: { status: number; reason: string }): string {
+export function lookupError({
+  status,
+  reason,
+}: {
+  status: number;
+  reason: string;
+}): string {
   return status === 404
     ? 'No invoice with that id'
     : `The invoice could not be looked up: ${reason}`;
+}
+
+/**
+ * The invoice with the id given, or why not, the backend that cannot be
+ * reached included (status 0), so the screen shows it as its own alert with
+ * the look-up form still there, and the next look-up reads again.
+ */
+export async function lookUpInvoice(id: string): Promise<InvoiceLookup> {
+  try {
+    return await loadInvoice(id);
+  } catch (error) {
+    unstable_rethrow(error);
+    return {
+      found: false,
+      status: 0,
+      reason: 'the backend could not be reached',
+    };
+  }
 }

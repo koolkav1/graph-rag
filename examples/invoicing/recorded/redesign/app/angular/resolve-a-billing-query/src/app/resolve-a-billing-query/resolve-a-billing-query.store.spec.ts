@@ -103,10 +103,34 @@ describe('ResolveABillingQueryStore', () => {
     });
     const first = store.lookUp('old');
     const second = store.lookUp('new');
-    answers['new']({ ...invoice, number: 'INV-NEW' });
+    answers['new']({ ...invoice, number: 'A-0002' });
     await second;
-    answers['old']({ ...invoice, number: 'INV-OLD' });
+    answers['old']({ ...invoice, number: 'A-0003' });
     await first;
-    expect(store.invoice()?.number).toBe('INV-NEW');
+    expect(store.invoice()?.number).toBe('A-0002');
+  });
+
+  it('drops a credit result that arrives after another invoice is shown', async () => {
+    const credits: ((outcome: Promise<void>) => void)[] = [];
+    const { store } = storeWith({
+      getInvoice: ({ id }) =>
+        Promise.resolve({ ...invoice, id, number: id === 'rq-1' ? 'A-0002' : 'A-0003' }),
+      issueCreditNote: () => new Promise((resolve) => credits.push(resolve)),
+    });
+    await store.lookUp('rq-1');
+    const accepted = store.credit(30);
+    await store.lookUp('rq-2');
+    credits[0](Promise.resolve());
+    await accepted;
+    expect(store.invoice()?.number).toBe('A-0003');
+    expect(store.credited()).toBeNull();
+    expect(store.crediting()).toBe(false);
+
+    await store.lookUp('rq-1');
+    const refused = store.credit(500);
+    await store.lookUp('rq-2');
+    credits[1](Promise.reject(new ApiError(400, 'EP', 'x', { title: 'No' })));
+    await refused;
+    expect(store.creditError()).toBeNull();
   });
 });
