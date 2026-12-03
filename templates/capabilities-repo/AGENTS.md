@@ -48,7 +48,7 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `.gitignore` line for the settings module `src/redesign-env.ts`, which
    the `redesign-env` target writes, and what `api-client` writes: the
    API client in `src/app/api/`, the e2e project's
-   `src/support/mock-api.ts`, and in Next.js the `src/app/mock-api/` route,
+   `src/support/mock-api.ts`, and in Next.js the `src/app/mock-api/` route;
    and what `chat-preview` writes: the chat designs preview in
    `src/app/preview/`. Change the data and run the
    tool again; for the app's wiring a person runs the generator again.

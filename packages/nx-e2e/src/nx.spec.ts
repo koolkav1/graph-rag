@@ -395,6 +395,15 @@ function probesFor(framework: string): Probes {
       'export const paint = (el: HTMLElement, html: string) => {\n  el.innerHTML = html;\n};\n',
       [],
     ],
+    'src/app/probe/raw-html-set.ts': [
+      "export const paint = (el: HTMLElement, html: string) => {\n  Reflect.set(el, 'innerHTML', html);\n};\n",
+      ['no-restricted-syntax'],
+    ],
+    // The preview is a picture for review, never a part of the app (D36).
+    'src/app/probe/uses-preview.ts': [
+      "import { CHAT_DESIGNS } from '../preview/designs';\n\nexport const designs = CHAT_DESIGNS;\n",
+      ['no-restricted-syntax'],
+    ],
     'src/app/probe/alias.ts': [
       `import { ${{ angular: "Component as Cmp } from '@angular/core'", react: "createElement as ce } from 'react'", next: "createElement as ce } from 'react'", vue: "defineComponent as dc } from 'vue'" }[framework]};\n\nexport const made = ${{ angular: 'Cmp', react: 'ce', next: 'ce', vue: 'dc' }[framework]};\n`,
       ['no-restricted-syntax'],
@@ -492,6 +501,11 @@ function probesFor(framework: string): Probes {
     ngComponent(probes, 'src/app/probe/inner-html.ts', '', [], {
       body: " protected readonly html = ''; ",
       html: '<div [innerHTML]="html"></div>\n',
+      htmlRules: ['no-restricted-syntax'],
+    });
+    ngComponent(probes, 'src/app/probe/inner-html-case.ts', '', [], {
+      body: " protected readonly html = ''; ",
+      html: '<div [innerHtml]="html"></div>\n',
       htmlRules: ['no-restricted-syntax'],
     });
     ngComponent(probes, 'src/app/probe/async-pipe.ts', '', [], {
@@ -620,6 +634,10 @@ function probesFor(framework: string): Probes {
       'export const Raw = ({ html }: { html: string }) => (\n  <div dangerouslySetInnerHTML={{ __html: html }} />\n);\n',
       ['no-restricted-syntax'],
     ];
+    probes['src/app/probe/srcdoc.tsx'] = [
+      'export const Framed = ({ html }: { html: string }) => <iframe title="f" srcdoc={html} />;\n',
+      ['no-restricted-syntax'],
+    ];
     probes['src/app/probe/spread-style.tsx'] = [
       "export const Spread = () => <p {...{ style: { display: 'block' } }}>s</p>;\n",
       ['no-restricted-syntax'],
@@ -669,6 +687,14 @@ function probesFor(framework: string): Probes {
     probes['src/app/probe/VHtml.vue'] = [
       '<script setup lang="ts">\nconst html = \'\';\n</script>\n\n<template>\n  <div v-html="html"></div>\n</template>\n',
       ['vue/no-v-html'],
+    ];
+    probes['src/app/probe/BoundHtml.vue'] = [
+      '<script setup lang="ts">\nconst html = \'\';\n</script>\n\n<template>\n  <div :inner-h-t-m-l.camel="html"></div>\n</template>\n',
+      ['vue/no-restricted-v-bind'],
+    ];
+    probes['src/app/probe/BoundHtmlObject.vue'] = [
+      '<script setup lang="ts">\nconst html = \'\';\n</script>\n\n<template>\n  <div v-bind="{ innerHTML: html }"></div>\n</template>\n',
+      ['vue/no-restricted-syntax'],
     ];
     probes['src/app/probe/StyleBlock.vue'] = [
       '<script setup lang="ts"></script>\n\n<template>\n  <p>s</p>\n</template>\n\n<style>\np {\n  display: block;\n}\n</style>\n',
@@ -1451,6 +1477,8 @@ test('shows a chat design inside its box, in the app theme', async ({ page }) =>
   const box = page.locator('[data-chat-design]');
   await expect(box).toHaveAttribute('inert', '');
   await expect(box.getByText('${DESIGN_TEXT}')).toBeVisible();
+  // The design's body classes sit inside the box, so they cannot undo it.
+  await expect(box).toHaveClass(/transform-gpu/);
   // The design's fixed panel stays inside the box.
   const outer = (await box.boundingBox())!;
   const panel = (await box.locator('aside').boundingBox())!;
@@ -1460,12 +1488,21 @@ test('shows a chat design inside its box, in the app theme', async ({ page }) =>
   expect(panel.y + panel.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
   // Its classes have CSS (Tailwind read the designs), and follow the toggle.
   const background = () =>
-    box.evaluate((el) => getComputedStyle(el).backgroundColor);
+    box.evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundColor);
   const before = await background();
   expect(before).not.toBe('rgba(0, 0, 0, 0)');
   await page.getByRole('button', { name: /switch to the (light|dark) theme/i }).click();
   await expect.poll(background).not.toBe(before);
   expect(errors).toEqual([]);
+});
+
+test('is not served when the setting is off', async ({ page }) => {
+  const response = await page.goto('/preview/chat/chat-result-bug');
+  await page.waitForLoadState('networkidle');
+  // Next.js answers 404; the other apps have no such route.
+  if (response?.status() !== 404)
+    await expect(page.locator('[data-chat-design]')).toHaveCount(0);
+  await expect(page.getByText('${DESIGN_TEXT}')).toHaveCount(0);
 });
 `;
 
@@ -1531,23 +1568,19 @@ function previewProbe(repo: string, framework: string) {
     framework === 'next'
       ? [join(app, '.next', 'static')]
       : [join(repo, 'dist', 'apps', 'redesign-web'), join(app, 'dist')];
-  const server = [join(app, '.next', 'server')];
   const shipped = () => filesUnder(browser);
   expect(shipped().length).toBeGreaterThan(0);
   expect(shipped().some((t) => t.includes(DESIGN_TEXT))).toBe(false);
-  // On: built in (on the server for Next.js, whose pages render there).
+  // On: built in. Next.js renders the pages on the server, whatever the
+  // setting, so Playwright below shows they answer 404 when it is off.
   const on = run(
     repo,
     'REDESIGN_PREVIEW_CHAT=true npx nx run redesign-web:build --skip-nx-cache',
   );
   expect(on.code, on.out).toBe(0);
-  expect(
-    filesUnder(framework === 'next' ? server : browser).some((t) =>
-      t.includes(DESIGN_TEXT),
-    ),
-  ).toBe(true);
-  if (framework === 'next')
-    expect(shipped().some((t) => t.includes(DESIGN_TEXT))).toBe(false);
+  expect(shipped().some((t) => t.includes(DESIGN_TEXT))).toBe(
+    framework !== 'next',
+  );
 
   // Playwright, with the browser set to light and to dark.
   sh(
@@ -1568,6 +1601,12 @@ function previewProbe(repo: string, framework: string) {
   );
   expect(e2e.out, e2e.out).toContain('2 passed');
   expect(e2e.code).toBe(0);
+  const off = run(
+    repo,
+    'npx nx run redesign-web-e2e:e2e --skip-nx-cache --grep=setting.is.off',
+  );
+  expect(off.out, off.out).toContain('2 passed');
+  expect(off.code).toBe(0);
   rmSync(specPath);
 
   // Without designs, the preview is empty again and ci passes.
@@ -1575,7 +1614,9 @@ function previewProbe(repo: string, framework: string) {
   sh(repo, 'npx --no kit-tools chat-preview');
   expect(
     readFileSync(join(app, 'src', 'app', 'preview', 'designs.ts'), 'utf8'),
-  ).toContain('export const CHAT_DESIGNS: readonly ChatDesign[] = [];');
+  ).toContain(
+    'export const CHAT_DESIGNS: readonly ChatDesign[] = Object.freeze([]);',
+  );
   sh(repo, 'npx --no kit-tools redesign-env');
 }
 

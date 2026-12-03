@@ -22,7 +22,7 @@ tests; lint holds the screen to its own view of the API client;
 `kit-tools check-acceptance` reads what the Playwright run proved. You
 run the checks and open the pull request. You never edit what the tools
 write (the API client, the e2e project's `support/`, Next.js's
-`mock-api` route).
+`mock-api` route, the chat designs preview).
 
 Roles are subagents of the same name. If one is missing, start a general
 subagent and tell it to load the skill of that name; say so in the pull

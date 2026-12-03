@@ -75,7 +75,9 @@ sizes and radii keep Tailwind's own scale. The same block sets D31's code
 rules as errors, in every framework: TypeScript only, no `any`, 200 lines
 per file, the chosen state library only, a spec beside every unit, marble
 tests for RxJS streams, generic reusable components in `src/app/ui/`, and
-only `src/app/api/` (and Angular's `app.config.ts`) reaching the network;
+only `src/app/api/` (and Angular's `app.config.ts`) reaching the network,
+and text, never raw HTML (the chat designs preview in `src/app/preview/`,
+which lint skips and ci compares, excepted);
 plus each framework's own (Angular: standalone, signal inputs, control
 flow, OnPush, templates in `.html` files, signals first, the Redux
 DevTools in development builds only; React and Next.js: function
@@ -108,9 +110,12 @@ npx nx migrate --run-migrations
 
 Every release replaces the kit-owned files with its own. `kit-tools ci` (and
 `nx run capabilities:ci`) fails when one of them differs from the installed
-version. Once the sample app has its API client
-(`apps/redesign-web/src/app/api/`), also run `npx --no kit-tools api-client`
-and commit what it changes.
+version. Once the sample app exists, also run
+`npx --no kit-tools api-client` (once it has its API client,
+`apps/redesign-web/src/app/api/`) and `npx --no kit-tools chat-preview`,
+and commit what they change. An app made before the chat designs preview also needs
+`import { previewRoutes } from '../redesign-env';` in its route table and
+`...previewRoutes` as the last route; `check-chat-preview` names the file.
 
 MIT licensed. Source, decisions and the full flow: the graph-rag kit
 repository.

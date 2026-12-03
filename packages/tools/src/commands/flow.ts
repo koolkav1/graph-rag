@@ -576,7 +576,7 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
   }
   if (preview.length)
     unresolved.push(
-      `The chat designs preview (/preview/chat, D36) is not what chat-preview writes now (${preview[0]}): run npx --no kit-tools chat-preview and commit apps/redesign-web/src/app/preview/ in a pull request of its own`,
+      `The chat designs preview (/preview/chat, D36): ${preview[0]}${preview.length > 1 ? ` (and ${preview.length - 1} more: npx --no kit-tools check-chat-preview lists them)` : ''}`,
     );
   // One screen per pull request, in the brief's order (D36).
   const conversion = conversionState(p);

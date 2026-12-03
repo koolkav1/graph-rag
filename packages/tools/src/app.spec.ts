@@ -529,6 +529,17 @@ describe('the redesign app', () => {
       expect(problems.join('\n')).toContain(p);
   });
 
+  it('fails when the settings target fixes a setting in the repo (review of 5g)', async () => {
+    const project = JSON.parse(read(`${w.APP}/project.json`));
+    project.targets['redesign-env'].options = {
+      env: { REDESIGN_PREVIEW_CHAT: 'true' },
+    };
+    write(`${w.APP}/project.json`, JSON.stringify(project));
+    expect((await redesignWebDrift(root)).join('\n')).toContain(
+      'the redesign-env target is missing or changed (it has options; the settings come from the environment, never the repo)',
+    );
+  });
+
   it('fails when the wiring is there but not in effect (review of 5e)', async () => {
     // Before: each of these passed check-redesign-web while lint no longer
     // held the app to the theme's tokens.

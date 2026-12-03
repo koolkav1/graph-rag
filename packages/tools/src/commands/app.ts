@@ -1,5 +1,6 @@
 // Phase 7, the sample app: the build-time settings module, the wiring
-// check for apps/redesign-web, and its generated API client.
+// check for apps/redesign-web, its generated API client and its chat
+// designs preview.
 
 import {
   existsSync,
@@ -20,7 +21,11 @@ import {
   strayFiles,
 } from '../lib/api-client.js';
 import { acceptanceProblems } from '../lib/acceptance.js';
-import { chatPreview, chatPreviewDrift } from '../lib/chat-preview.js';
+import {
+  chatPreview,
+  chatPreviewDrift,
+  linkOnPath,
+} from '../lib/chat-preview.js';
 import { conversionProblems, specHash } from '../lib/conversion.js';
 import { UserError } from '../lib/io.js';
 import {
@@ -147,6 +152,13 @@ export const chatPreviewCommand: Command = {
     const framework = appFramework(root);
     const preview = chatPreview(ctx.paths, framework, ctx.env);
     const dir = join(root, preview.dir);
+    for (const rel of preview.files.keys()) {
+      const link = linkOnPath(root, `${preview.dir}/${rel}`);
+      if (link)
+        throw new UserError(
+          `${link} is a symbolic link; chat-preview writes only into real folders: replace it with a folder (D36)`,
+        );
+    }
     let changed = 0;
     for (const [rel, text] of preview.files) {
       const path = join(dir, rel);

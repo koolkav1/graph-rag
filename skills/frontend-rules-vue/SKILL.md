@@ -140,7 +140,8 @@ transport (mock, REST or gRPC).
     `:outerHTML` or `:srcdoc`, no `innerHTML` or `insertAdjacentHTML` in
     code: answers carry what users typed. Lint: `vue/no-v-html`,
     `vue/no-restricted-v-bind`, `no-restricted-syntax`. The chat designs
-    preview in `src/app/preview/` is the kit's and the only exception.
+    preview in `src/app/preview/` is the kit's and the only exception; never
+    import from it (lint refuses it).
 
 ## The API client
 
@@ -205,5 +206,6 @@ replaces the team's. A person puts the block back with
 - `npx nx run redesign-web-e2e:e2e` passes (once per machine:
   `npx playwright install chromium`).
 - `npx --no kit-tools ci` reports `ok    check-redesign-web`,
-  `ok    check-api-client` and `ok    check-conversion`.
+  `ok    check-api-client`, `ok    check-chat-preview` and
+  `ok    check-conversion`.
 - Every advice rule above holds in the files you changed.

@@ -64,9 +64,12 @@ Below, `kit` means `npx --no kit-tools` and `graph` means
    `DESIGN.md` never goes back to Stitch. If a value maps onto no token, do not
    edit anything: list the values in the pull request; a person adds a
    token or asks for the screen again.
-7. **Validate.** `kit validate`, then `kit ci`.
+7. **Validate.** `kit validate`. If `apps/redesign-web/src/app/preview/`
+   exists, `kit chat-preview`: ci compares the app's chat designs preview
+   with the normalized designs. Then `kit ci`.
 8. **Pull request.** Commit everything under `redesign/` (and
-   `inputs/design/` only if a person put tokens there in this branch).
+   `inputs/design/` only if a person put tokens there in this branch), and
+   whatever `chat-preview` changed in `apps/redesign-web/src/app/preview/`.
    Title: "Phase 5.5: chat design". Description: the disclaimer above, the
    states and where each design came from (Stitch or Claude Design), the
    values left for the conversion (`arbitrary` in each `normalize.json`),

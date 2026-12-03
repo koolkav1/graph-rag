@@ -8,7 +8,7 @@
     "redesign-web": {
       "factory": "./dist/generators/redesign-web/redesign-web",
       "schema": "./dist/generators/redesign-web/schema.json",
-      "description": "Create apps/redesign-web, the Phase 7 sample app (Angular, React, Next.js or Vue), with the kit's Tailwind, theme and lint wiring; run again to put the wiring back. A person runs it, never an agent."
+      "description": "Create apps/redesign-web, the Phase 7 sample app (Angular, React, Next.js or Vue), with the kit's Tailwind, theme and lint wiring and the chat designs preview; run again to put the wiring back. A person runs it, never an agent."
     }
   }
 }

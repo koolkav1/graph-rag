@@ -34,6 +34,7 @@ interface PreviewModule {
   routeTableProblems(
     framework: string,
     read: (rel: string) => string | null,
+    where?: string,
   ): string[];
 }
 
@@ -59,6 +60,20 @@ const reader =
     return readFileSync(path, 'utf8');
   };
 
+/**
+ * The first symbolic link on the way to a file under a root, its own name
+ * left out, or null: chat-preview neither writes nor reads through one.
+ */
+export function linkOnPath(root: string, rel: string): string | null {
+  const parts = rel.split('/');
+  for (let i = 1; i < parts.length; i++) {
+    const sub = parts.slice(0, i).join('/');
+    if (lstatSync(join(root, sub), { throwIfNoEntry: false })?.isSymbolicLink())
+      return sub;
+  }
+  return null;
+}
+
 export interface ChatPreview {
   /** The folder, relative to the workspace. */
   dir: string;
@@ -77,15 +92,17 @@ export function chatPreview(
 ): ChatPreview {
   const m = previewModule(env);
   let designs: ChatDesign[];
+  let files: Map<string, string>;
   try {
     designs = m.previewDesigns(reader(paths.root));
+    files = m.chatPreviewFiles(framework, designs);
   } catch (err) {
     throw new UserError((err as Error).message);
   }
   return {
     dir: `${REDESIGN_APP}/${m.PREVIEW_DIR}`,
     designs,
-    files: m.chatPreviewFiles(framework, designs),
+    files,
     written: (text) =>
       text.startsWith(m.PREVIEW_HEADER) ||
       text.startsWith(m.PREVIEW_MARKUP_HEADER),
@@ -107,7 +124,7 @@ export function chatPreviewDrift(
   const record = redesignWebRecord(root);
   if (!record) return [];
   const m = previewModule(env);
-  const fix = 'run npx --no kit-tools chat-preview and commit the result';
+  const fix = `run npx --no kit-tools chat-preview and commit ${REDESIGN_APP}/src/app/preview/ with the change that moved the designs or the kit (ci fails until then)`;
   let preview: ChatPreview;
   try {
     preview = chatPreview(paths, record.framework, env);
@@ -116,9 +133,21 @@ export function chatPreviewDrift(
     return [`the chat designs preview cannot be written now: ${err.message}`];
   }
   const dir = join(root, preview.dir);
+  const routes = m.routeTableProblems(
+    record.framework,
+    reader(join(root, REDESIGN_APP)),
+    `${REDESIGN_APP}/`,
+  );
+  const link = linkOnPath(root, `${preview.dir}/designs.ts`);
+  if (link)
+    return [
+      `${link} is a symbolic link; ${preview.dir} holds only the files chat-preview writes (D36)`,
+      ...routes,
+    ];
   const problems: string[] = [];
   for (const [rel, text] of preview.files) {
     const path = join(dir, rel);
+    if (linkOnPath(dir, rel)) continue; // linksIn reports it
     const stat = lstatSync(path, { throwIfNoEntry: false });
     if (!stat) problems.push(`${preview.dir}/${rel} is missing; ${fix}`);
     else if (!stat.isSymbolicLink() && readFileSync(path, 'utf8') !== text)
@@ -134,8 +163,5 @@ export function chatPreviewDrift(
     problems.push(
       `${preview.dir}/${rel} is not the preview's; ${preview.dir} holds only what chat-preview writes (D36)`,
     );
-  problems.push(
-    ...m.routeTableProblems(record.framework, reader(join(root, REDESIGN_APP))),
-  );
-  return problems;
+  return [...problems, ...routes];
 }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/schema",
   "$id": "GraphRagKitRedesignWeb",
   "title": "Create the redesign sample app",
-  "description": "Creates apps/redesign-web (Phase 7, D30 to D37) with the framework's official Nx plugin, then writes the kit's wiring (Tailwind v4, the redesign theme, the lint block (token-only Tailwind; D31's code rules and the API client seam), the build-time settings target) and the app shell (navigation, light/dark toggle, disclaimer banner, Playwright smoke test in both themes). A person runs it once the screen designs are normalized; agents never do. Run it again to put the wiring back: it never touches the rest of an existing app.",
+  "description": "Creates apps/redesign-web (Phase 7, D30 to D37) with the framework's official Nx plugin, then writes the kit's wiring (Tailwind v4, the redesign theme, the lint block (token-only Tailwind; D31's code rules and the API client seam), the build-time settings target, the chat designs preview when it is missing) and the app shell (navigation, light/dark toggle, disclaimer banner, Playwright smoke test in both themes). A person runs it once the screen designs are normalized; agents never do. Run it again to put the wiring back: it never touches the rest of an existing app.",
   "type": "object",
   "properties": {
     "framework": {

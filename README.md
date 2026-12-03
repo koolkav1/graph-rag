@@ -114,9 +114,12 @@ npx nx migrate --run-migrations
 
 Every release's migration replaces the kit-owned files with its own, and
 `kit-tools ci` fails if they differ from the installed version afterwards.
-Once the sample app has its API client, also run
-`npx --no kit-tools api-client` and commit what it changes: ci compares
-the client with what the installed kit writes.
+Once the sample app exists, also run `npx --no kit-tools api-client`
+(once it has its API client) and `npx --no kit-tools chat-preview`, and
+commit what they change: ci compares both with what the installed kit
+writes. An app made before the chat designs preview also needs
+`import { previewRoutes } from '../redesign-env';` in its route table and
+`...previewRoutes` as the last route; `check-chat-preview` names the file.
 
 ### The flow
 
@@ -269,7 +272,7 @@ checks the tests and the quotes, and the shipped workflow runs the tests
 and checks their results (`kit-tools check-acceptance`). Built with
 `REDESIGN_PREVIEW_CHAT=true`, the app also shows the chat panel's designs
 at `/preview/chat`, drawn with its theme, for review
-(`kit-tools chat-preview` writes the page from them).
+(`kit-tools chat-preview` writes those pages from them).
 
 ## Harness support
 

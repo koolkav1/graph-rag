@@ -126,8 +126,8 @@ export const ENV_SETTINGS = {
     key: 'apiUrl',
     default: '',
   },
-  // D36: true serves /preview/chat/<state>, the Phase 5.5 chat designs; else
-  // the preview's code is not in the bundle.
+  // D36: true serves /preview/chat/<key>, the Phase 5.5 chat designs; else
+  // the build leaves the preview's pages out (in Next.js they answer 404).
   REDESIGN_PREVIEW_CHAT: {
     key: 'previewChat',
     default: false,
@@ -589,10 +589,34 @@ function kitLintEntries(framework, state) {
     selector: 'TSAnyKeyword',
     message: 'Type it, or use unknown (D31).',
   };
-  const rawHtml = `Show text, not raw HTML: markup from the API or a design runs what it holds (D31). The chat designs preview in ${PREVIEW_DIR} is the kit's.`;
+  const rawHtml =
+    'Show text, not raw HTML: markup from the API or a design can run code (D31).';
+  // Raw-HTML properties, in any case and as Angular's attr. bindings name them.
+  const rawProp =
+    '/^(\\[)?(attr\\.)?(innerHTML|outerHTML|srcdoc|dangerouslySetInnerHTML)(\\])?$/i';
+  const rawCall =
+    '/^(insertAdjacentHTML|setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment|parseFromString|\\u0275?bypassSecurityTrust\\w*|\\u0275bypassSanitizationTrust\\w*)$/';
+  // Next.js's root layout sets the stored theme with an inline script.
+  const THEME_SCRIPT =
+    "JSXOpeningElement[name.name='script'] > JSXAttribute[name.name='dangerouslySetInnerHTML'][value.expression.properties.length=1][value.expression.properties.0.value.name='APPLY_STORED_THEME']";
   const rawHtmlRule = {
-    selector:
-      'MemberExpression[property.name=/^(innerHTML|outerHTML|srcdoc)$/], MemberExpression[computed=true][property.value=/^(innerHTML|outerHTML|srcdoc)$/], CallExpression[callee.property.name=/^(insertAdjacentHTML|setHTMLUnsafe|parseHTMLUnsafe|createContextualFragment|bypassSecurityTrust\\w*)$/], CallExpression[callee.name=/^(parseHTMLUnsafe|bypassSecurityTrust\\w*)$/], JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/], Property[key.name=/^(dangerouslySetInnerHTML|innerHTML|outerHTML|srcDoc|srcdoc)$/]',
+    selector: [
+      `MemberExpression[property.name=${rawProp}]`,
+      `MemberExpression[computed=true][property.value=${rawProp}]`,
+      `MemberExpression[computed=true][property.quasis.0.value.raw=${rawProp}]`,
+      `MemberExpression[property.name=${rawCall}]`,
+      `MemberExpression[computed=true][property.value=${rawCall}]`,
+      `CallExpression[callee.name=${rawCall}]`,
+      "MemberExpression[object.name='document'][property.name=/^(write|writeln)$/]",
+      // setProperty(el, 'innerHTML', ...), Reflect.set, setAttribute('srcdoc', ...), @HostBinding('innerHTML').
+      `CallExpression > Literal[value=${rawProp}]`,
+      `CallExpression > TemplateLiteral[quasis.0.value.raw=${rawProp}]`,
+      `JSXAttribute[name.name=${rawProp}]`,
+      `Property[key.name=${rawProp}]`,
+      `Property[key.value=${rawProp}]`,
+      // A document made from a string: a Blob or File of HTML, SVG or XML.
+      'NewExpression[callee.name=/^(Blob|File)$/] Literal[value=/html|svg|xml/i]',
+    ].join(', '),
     message: rawHtml,
   };
   const devtools = framework === 'angular' && state === 'ngrx-signalstore';
@@ -638,6 +662,10 @@ function kitLintEntries(framework, state) {
     },
     anyType,
     rawHtmlRule,
+    {
+      selector: `:matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=/(^|\\x2F)preview(\\x2F|$)/]:not(ExportNamedDeclaration[source.value=/^\\.\\x2Fapp\\x2Fpreview\\x2F(routes|off)$/])`,
+      message: `The chat designs preview (${PREVIEW_DIR}) is a picture for review, not part of the app: only the settings module hands its routes to the route table (D36).`,
+    },
     // Strings in JSX attributes are the Tailwind rules' (no double report).
     {
       selector: `Literal[value=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute Literal), TemplateElement[value.raw=/${esq(ARBITRARY_CLASS)}/]:not(JSXAttribute TemplateElement)`,
@@ -906,7 +934,8 @@ function kitLintEntries(framework, state) {
                 'Templates read signals, not observables through the async pipe (D31: signals first).',
             },
             {
-              selector: 'BoundAttribute[name=/^(innerHTML|outerHTML|srcdoc)$/]',
+              selector:
+                'BoundAttribute[name=/^(innerHTML|outerHTML|srcdoc)$/i]',
               message: rawHtml,
             },
           ],
@@ -924,7 +953,7 @@ function kitLintEntries(framework, state) {
   if (framework === 'next')
     entries.push(
       ...entry(
-        "The root layout's inline script sets the stored theme before the first paint: a constant, not markup.",
+        "The root layout's inline script sets the stored theme before the first paint: APPLY_STORED_THEME, a constant string of the shell's, not markup.",
         {
           files: ['src/app/layout.tsx'],
           rules: {
@@ -934,13 +963,23 @@ function kitLintEntries(framework, state) {
                 rule === rawHtmlRule
                   ? {
                       ...rule,
-                      selector: rule.selector.replace(
-                        'JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/]',
-                        "JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/]:not(JSXOpeningElement[name.name='script'] > JSXAttribute[name.name='dangerouslySetInnerHTML'][value.expression.properties.length=1][value.expression.properties.0.value.type='Identifier'])",
-                      ),
+                      selector: rule.selector
+                        .split(', ')
+                        .map((part) =>
+                          part.startsWith('JSXAttribute[')
+                            ? `${part}:not(${THEME_SCRIPT})`
+                            : part,
+                        )
+                        .join(', '),
                     }
                   : rule,
               ),
+              {
+                selector:
+                  "VariableDeclarator[id.name='APPLY_STORED_THEME']:not([init.type='Literal']):not([init.type='TemplateLiteral'][init.expressions.length=0]), Identifier[name='APPLY_STORED_THEME']:not(Program > VariableDeclaration[kind='const'] > VariableDeclarator > Identifier.id):not(JSXAttribute[name.name='dangerouslySetInnerHTML'] Property > Identifier.value)",
+                message:
+                  "APPLY_STORED_THEME is the shell's constant string, declared once at the top of the file and used only by the theme script (D31).",
+              },
             ],
           },
         },
@@ -961,9 +1000,10 @@ function kitLintEntries(framework, state) {
           'vue/no-restricted-v-bind': [
             'error',
             { argument: 'style', message: styled },
-            { argument: 'innerHTML', message: rawHtml },
-            { argument: 'outerHTML', message: rawHtml },
-            { argument: 'srcdoc', message: rawHtml },
+            {
+              argument: '/^(inner-?h-?t-?m-?l|outer-?h-?t-?m-?l|src-?doc)$/i',
+              message: rawHtml,
+            },
           ],
           'vue/no-v-html': 'error',
           'vue/no-restricted-block': [
@@ -980,6 +1020,15 @@ function kitLintEntries(framework, state) {
               selector:
                 "VAttribute[directive=true][key.argument=null] ObjectExpression > Property[key.name='style']",
               message: styled,
+            },
+            {
+              selector: `VAttribute[directive=true][key.argument=null] ObjectExpression > Property[key.name=${rawProp}], VAttribute[directive=true][key.argument=null] ObjectExpression > Property[key.value=${rawProp}]`,
+              message: rawHtml,
+            },
+            {
+              selector: "VDirectiveKey[argument.type='VExpressionContainer']",
+              message:
+                'Name the attribute or event, so lint can read it (D31).',
             },
           ],
         },
@@ -1644,9 +1693,15 @@ export function wiringProblems({ framework, state, read }) {
           `${at('project.json')}: target ${name} runs ${target.executor}; the app's targets are the framework plugin's (D31); ${fix}`,
         );
     }
-    if (targets['redesign-env']?.command !== ENV_TARGET.command)
+    const envTarget = targets['redesign-env'];
+    // Only the command and cache: options.env would fix a setting in the repo.
+    const extra =
+      envTarget && typeof envTarget === 'object'
+        ? Object.keys(envTarget).filter((key) => !(key in ENV_TARGET))
+        : [];
+    if (envTarget?.command !== ENV_TARGET.command || extra.length)
       problems.push(
-        `${at('project.json')}: the redesign-env target is missing or changed; ${fix}`,
+        `${at('project.json')}: the redesign-env target is missing or changed${extra.length ? ` (it has ${extra.join(', ')}; the settings come from the environment, never the repo)` : ''}; ${fix}`,
       );
     for (const name of ENV_TARGETS[framework])
       if (!targets[name]?.dependsOn?.includes('redesign-env'))

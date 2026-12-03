@@ -1,4 +1,4 @@
-// The chat designs preview (D36): a flagged /preview/chat/<state> route in
+// The chat designs preview (D36): a flagged /preview/chat/<key> route in
 // the redesign app that shows the Phase 5.5 chat designs, drawn with the
 // app's own theme, for a person to review. It is a picture, not part of the
 // app. `kit-tools chat-preview` writes src/app/preview/ from the normalized
@@ -76,21 +76,25 @@ export function previewDesigns(read) {
 
 const HTML_ELEMENTS = new Set(
   `abbr article aside b bdi bdo blockquote br button caption cite code col
-  colgroup data dd del details dfn div dl dt em fieldset figcaption figure
-  footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend
-  li main mark menu meter nav ol optgroup option output p pre progress q rp rt
-  ruby s samp search section select small span strong sub summary sup table
-  tbody td textarea tfoot th thead time tr u ul var wbr`.split(/\s+/),
+  colgroup data dd del details dfn dialog div dl dt em fieldset figcaption
+  figure footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label
+  legend li main mark menu meter nav ol optgroup option output p pre progress
+  q rp rt ruby s samp search section select small span strong sub summary sup
+  table tbody td textarea tfoot th thead time tr u ul var wbr`.split(/\s+/),
 );
 const SVG_ELEMENTS = new Set(
   'svg g path circle ellipse line polyline polygon rect'.split(' '),
 );
-const VOID = new Set(['br', 'col', 'hr', 'img', 'input', 'wbr']);
+/** Elements that never hold anything: an end tag is never waited for. */
+const VOID = new Set(
+  `area base basefont bgsound br col embed frame hr img input keygen link meta
+  param source track wbr`.split(/\s+/),
+);
 /** Dropped with everything in them. */
 const DROPPED = new Set(
   `script style template noscript iframe frame frameset object embed applet
   head title math canvas video audio picture source track map area link meta
-  base noembed noframes xmp plaintext dialog portal slot`.split(/\s+/),
+  base noembed noframes xmp plaintext portal slot`.split(/\s+/),
 );
 /** Their content is text up to their end tag, whatever it holds. */
 const RAW_TEXT = new Set([
@@ -135,6 +139,7 @@ const ELEMENT_ATTRS = {
   del: ['datetime'],
   ins: ['datetime'],
   details: ['open'],
+  dialog: ['open'],
   meter: ['value', 'min', 'max', 'low', 'high', 'optimum'],
   progress: ['value', 'max'],
   ol: ['start', 'reversed', 'type'],
@@ -145,17 +150,23 @@ const SVG_ATTRS = new Set(
   `viewbox width height fill stroke stroke-width stroke-linecap
   stroke-linejoin stroke-dasharray stroke-dashoffset stroke-opacity
   fill-opacity fill-rule clip-rule opacity d cx cy r rx ry x y x1 y1 x2 y2
-  points transform xmlns focusable preserveaspectratio`.split(/\s+/),
+  points focusable preserveaspectratio`.split(/\s+/),
 );
 /** Images only as inline data: a design never makes the app fetch from elsewhere. */
 const DATA_IMAGE = /^data:image\/(png|gif|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/;
 /** SVG values: numbers, names, colours, path data; never url(...) or an entity. */
 const SVG_VALUE = /^[\w\s#.,%+-]*$/;
+/** An SVG transform: its functions over numbers only. */
+const SVG_TRANSFORM =
+  /^(\s*(matrix|translate|scale|rotate|skewX|skewY)\s*\([\d\s.,eE+-]*\)\s*,?)*\s*$/;
 
 function allowedAttr(element, name, value, inSvg) {
   if (/^aria-[a-z-]+$/.test(name)) return true;
   if (GLOBAL_ATTRS.has(name)) return true;
-  if (inSvg) return SVG_ATTRS.has(name) && SVG_VALUE.test(value);
+  if (inSvg)
+    return name === 'transform'
+      ? SVG_TRANSFORM.test(value)
+      : SVG_ATTRS.has(name) && SVG_VALUE.test(value);
   if (name === 'src') return element === 'img' && DATA_IMAGE.test(value);
   return (ELEMENT_ATTRS[element] ?? []).includes(name);
 }
@@ -186,8 +197,13 @@ export function tokenize(html) {
     }
     if (html.startsWith('<!--', i)) {
       flush();
-      const end = html.indexOf('-->', i + 4);
-      i = end === -1 ? html.length : end + 3;
+      // <!--> and <!---> are empty comments, as a browser reads them.
+      if (html.startsWith('<!-->', i)) i += 5;
+      else if (html.startsWith('<!--->', i)) i += 6;
+      else {
+        const end = html.indexOf('-->', i + 4);
+        i = end === -1 ? html.length : end + 3;
+      }
       continue;
     }
     if (html.startsWith('<![CDATA[', i)) {
@@ -219,7 +235,8 @@ export function tokenize(html) {
     const tag = startTag(html, i);
     tokens.push(tag.token);
     i = tag.end;
-    if (RAW_TEXT.has(tag.token.name) && !tag.token.selfClosing) {
+    // A browser ignores the slash of <script/>: its content is still text.
+    if (RAW_TEXT.has(tag.token.name)) {
       const close = new RegExp(`</${tag.token.name}[\\s/>]`, 'i');
       const rest = html.slice(i);
       const m = close.exec(rest);
@@ -295,13 +312,24 @@ function escapeText(text) {
 
 const escapeAttr = (value) => escapeText(value).replaceAll('"', '&quot;');
 
-/** A class list: whitespace collapsed, nothing else changed. */
+/**
+ * Classes that reach past their element or the app: a selector of its own
+ * (`&`, an arbitrary variant), a resource (`url()` and the like), or a
+ * character markup would escape, which Tailwind would then not see.
+ */
+const UNSAFE_CLASS =
+  /[&<>"'`\\]|(^|:)\[.*\]:|(url|image-set|image|cross-fade|element|src)\(/i;
+
+/** A class list: whitespace collapsed, and the classes a design may not use dropped. */
 const classList = (value) =>
-  value.trim().split(/\s+/).filter(Boolean).join(' ');
+  value
+    .split(/\s+/)
+    .filter((c) => c && !UNSAFE_CLASS.test(c))
+    .join(' ');
 
 /**
  * A normalized design's body, through the allowlist: its markup, and the
- * classes of its body element, which the preview box takes.
+ * classes of its body element, which the element holding the markup takes.
  */
 export function cleanDesign(html) {
   const body = /<body\b[^>]*>/i.exec(html);
@@ -316,8 +344,63 @@ export function cleanDesign(html) {
     const close = after.search(/<\/body\s*>/i);
     markup = close === -1 ? after : after.slice(0, close);
   }
-  return { bodyClass: escapeAttr(bodyClass), html: cleanMarkup(markup) };
+  return { bodyClass, html: cleanMarkup(markup) };
 }
+
+// What a browser's parser does on its own, so that the cleaned markup is a
+// tree the browser reads exactly as written: an element it would close
+// early is closed here first, and one it would move is dropped. Otherwise an
+// end tag after it could close the preview's box from the inside.
+
+/** The parser's special elements, among those kept. */
+const SPECIAL = new Set(
+  `article aside blockquote br button caption col colgroup dd details div dl
+  dt fieldset figcaption figure footer h1 h2 h3 h4 h5 h6 header hgroup hr img
+  input li main menu nav ol p pre search section select summary table tbody td
+  textarea tfoot th thead tr ul wbr`.split(/\s+/),
+);
+/** Where a search for an open element stops, among those kept. */
+const SCOPE = new Set(['caption', 'table', 'td', 'th']);
+const BUTTON_SCOPE = new Set([...SCOPE, 'button']);
+/** Start tags that close an open p. */
+const CLOSES_P = new Set(
+  `article aside blockquote details dialog div dl fieldset figcaption figure
+  footer header hgroup main menu nav ol p search section summary ul h1 h2 h3
+  h4 h5 h6 pre table hr li dd dt`.split(/\s+/),
+);
+const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+/** Table parts and the element each must sit in. */
+const TABLE_PARTS = {
+  caption: ['table'],
+  colgroup: ['table'],
+  col: ['table', 'colgroup'],
+  thead: ['table'],
+  tbody: ['table'],
+  tfoot: ['table'],
+  tr: ['table', 'thead', 'tbody', 'tfoot'],
+  td: ['tr'],
+  th: ['tr'],
+};
+/** Elements that hold only table parts; anything else in them would be moved. */
+const TABLE_ONLY = new Set([
+  'table',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'colgroup',
+]);
+/** Generated end tags, as the parser closes them. */
+const IMPLIED_END = new Set([
+  'dd',
+  'dt',
+  'li',
+  'optgroup',
+  'option',
+  'p',
+  'rp',
+  'rt',
+]);
 
 /** Markup with only the allowlist's elements and attributes, every element closed. */
 export function cleanMarkup(markup) {
@@ -325,27 +408,91 @@ export function cleanMarkup(markup) {
   const open = []; // emitted elements: { name, svg }
   let skip = null; // a dropped element: { name, depth }
   const inSvg = () => open.some((e) => e.svg);
+  const top = () => open.at(-1)?.name;
+  const closeFrom = (at) => {
+    while (open.length > at) out.push(`</${open.pop().name}>`);
+  };
+  const inScope = (name, scope = SCOPE) => {
+    for (let i = open.length - 1; i >= 0; i--) {
+      if (open[i].name === name) return i;
+      if (scope.has(open[i].name)) return -1;
+    }
+    return -1;
+  };
+  const closeListItem = (names) => {
+    for (let i = open.length - 1; i >= 0; i--) {
+      const name = open[i].name;
+      if (names.includes(name)) return closeFrom(i);
+      if (SPECIAL.has(name) && name !== 'div' && name !== 'p') return;
+    }
+  };
+  /** Whether the parser would keep a start tag where it stands. */
+  const placed = (name) => {
+    const at = top();
+    if (TABLE_PARTS[name]) return TABLE_PARTS[name].includes(at);
+    if (TABLE_ONLY.has(at)) return false;
+    if (at === 'select') return name === 'option' || name === 'optgroup';
+    if (at === 'optgroup') return name === 'option';
+    if (at === 'option') return false;
+    return name !== 'option' && name !== 'optgroup';
+  };
+  /** Closes what the parser would close before this start tag. */
+  const closeImplied = (name) => {
+    if (name === 'li') closeListItem(['li']);
+    if (name === 'dd' || name === 'dt') closeListItem(['dd', 'dt']);
+    if (CLOSES_P.has(name)) {
+      const p = inScope('p', BUTTON_SCOPE);
+      if (p !== -1) closeFrom(p);
+    }
+    if (HEADINGS.has(name) && HEADINGS.has(top())) closeFrom(open.length - 1);
+    if (name === 'button') {
+      const button = inScope('button');
+      if (button !== -1) closeFrom(button);
+    }
+    if ((name === 'rp' || name === 'rt') && inScope('ruby') !== -1)
+      while (IMPLIED_END.has(top())) closeFrom(open.length - 1);
+  };
   for (const t of tokenize(markup)) {
     if (skip) {
-      if (t.type === 'start' && t.name === skip.name && !t.selfClosing)
+      if (t.type === 'start' && t.name === skip.name && !VOID.has(t.name))
         skip.depth++;
       else if (t.type === 'end' && t.name === skip.name && --skip.depth === 0)
         skip = null;
       continue;
     }
     if (t.type === 'text') {
+      // Text among table parts would be moved out of the table.
+      if (TABLE_ONLY.has(top()) && /\S/.test(t.text)) continue;
       out.push(escapeText(t.text));
       continue;
     }
     if (t.type === 'start') {
       const svg = SVG_ELEMENTS.has(t.name) && (t.name === 'svg' || inSvg());
-      if (DROPPED.has(t.name) || (SVG_ELEMENTS.has(t.name) && !svg)) {
-        // A raw-text element's content is a single text token after it.
-        if (!t.selfClosing && !VOID.has(t.name))
+      if (DROPPED.has(t.name)) {
+        // The slash of <math/> counts, as in SVG; in HTML it is ignored.
+        if (
+          !VOID.has(t.name) &&
+          !(t.selfClosing && (t.name === 'math' || inSvg()))
+        )
           skip = { name: t.name, depth: 1 };
         continue;
       }
-      if (!svg && (inSvg() || !HTML_ELEMENTS.has(t.name))) continue;
+      if (svg ? !placed('svg') : inSvg() || !HTML_ELEMENTS.has(t.name))
+        continue;
+      // An option or group starts after the open option, as the parser has it.
+      if (!svg && (t.name === 'option' || t.name === 'optgroup')) {
+        if (top() === 'option') closeFrom(open.length - 1);
+        if (t.name === 'optgroup' && top() === 'optgroup')
+          closeFrom(open.length - 1);
+      }
+      if (!svg && !placed(t.name)) continue;
+      if (!svg) closeImplied(t.name);
+      // A row straight in a table, or a column, sits in a body or group the parser adds.
+      const implied = { tr: 'tbody', col: 'colgroup' }[t.name];
+      if (implied && top() === 'table') {
+        out.push(`<${implied}>`);
+        open.push({ name: implied, svg: false });
+      }
       const attrs = t.attrs
         .filter((a) => allowedAttr(t.name, a.name, a.value, svg))
         .map((a) =>
@@ -362,14 +509,10 @@ export function cleanMarkup(markup) {
     }
     // An end tag closes its element and any left open inside it.
     const at = open.map((e) => e.name).lastIndexOf(t.name);
-    if (at === -1) continue;
-    while (open.length > at) out.push(`</${open.pop().name}>`);
+    if (at !== -1) closeFrom(at);
   }
-  while (open.length) out.push(`</${open.pop().name}>`);
-  return out
-    .join('')
-    .replace(/\n{2,}/g, '\n')
-    .trim();
+  closeFrom(0);
+  return out.join('').trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -392,24 +535,24 @@ function designsModule(designs) {
   const entries = designs
     .map(
       (d) =>
-        `  {\n    key: ${lit(d.key)},\n    title: ${lit(d.title)},\n    state: ${lit(d.state)},\n    bodyClass: ${lit(d.bodyClass)},\n    html: ${lit(d.html)},\n  },`,
+        `  Object.freeze({\n    key: ${lit(d.key)},\n    title: ${lit(d.title)},\n    state: ${lit(d.state)},\n    bodyClass: ${lit(d.bodyClass)},\n    html: ${lit(d.html)},\n  }),`,
     )
     .join('\n');
   return `${PREVIEW_HEADER} from the normalized chat designs
-// (redesign/chat/designs/<state>/normalized.html), in the chat brief's
+// (redesign/chat/designs/<key>/normalized.html), in the chat brief's
 // order. ${NOTE}
 
 /** One Phase 5.5 chat design: its markup, kept to an allowlist of elements and attributes. */
 export interface ChatDesign {
-  key: string;
-  title: string;
-  state: string;
-  /** The classes of the design's body element, which the preview box takes. */
-  bodyClass: string;
-  html: string;
+  readonly key: string;
+  readonly title: string;
+  readonly state: string;
+  /** The classes of the design's body element, which the element holding the markup takes. */
+  readonly bodyClass: string;
+  readonly html: string;
 }
 
-export const CHAT_DESIGNS: readonly ChatDesign[] = [${entries ? `\n${entries}\n` : ''}];
+export const CHAT_DESIGNS: readonly ChatDesign[] = Object.freeze([${entries ? `\n${entries}\n` : ''}]);
 
 /** The design with this key, if there is one. */
 export function chatDesign(
@@ -417,17 +560,12 @@ export function chatDesign(
 ): ChatDesign | undefined {
   return CHAT_DESIGNS.find((design) => design.key === key);
 }
-
-/** The box a design is shown in: what the design fixes to the window stays inside it. */
-export function boxClass(design: ChatDesign): string {
-  return \`${BOX_CLASS} \${design.bodyClass}\`.trim();
-}
 `;
 }
 
 const DESIGNS_SPEC = `${PREVIEW_HEADER}. ${NOTE}
 import { describe, expect, it } from 'vitest';
-import { boxClass, CHAT_DESIGNS, chatDesign } from './designs';
+import { CHAT_DESIGNS, chatDesign } from './designs';
 
 describe('the chat designs', () => {
   it('have one entry per key', () => {
@@ -438,7 +576,7 @@ describe('the chat designs', () => {
   it('hold no script, style, handler, link or remote resource', () => {
     for (const design of CHAT_DESIGNS)
       expect(design.html).not.toMatch(
-        /<(script|style|iframe|object|embed|link|a)[\\s>]|\\son\\w+=|\\s(href|style|srcset|action)=|javascript:|src="(?!data:image)/i,
+        /<(script|style|iframe|object|embed|link|a)[\\s>]|<[^>]*\\s(on\\w+|href|style|srcset|action)=|<[^>]*(javascript:|\\ssrc="(?!data:image))/i,
       );
   });
 
@@ -447,10 +585,14 @@ describe('the chat designs', () => {
     for (const design of CHAT_DESIGNS) expect(chatDesign(design.key)).toBe(design);
   });
 
-  it('keep what they fix to the window inside their box', () => {
-    const design = { key: 'k', title: 't', state: 's', bodyClass: 'p-1', html: '' };
-    expect(boxClass(design)).toContain('transform-gpu');
-    expect(boxClass(design)).toContain('p-1');
+  it('use no class that reaches past the design or fetches', () => {
+    for (const design of CHAT_DESIGNS)
+      expect(design.bodyClass + design.html).not.toMatch(/&amp;|url\\(|image-set\\(/i);
+  });
+
+  it('cannot be changed', () => {
+    expect(Object.isFrozen(CHAT_DESIGNS)).toBe(true);
+    for (const design of CHAT_DESIGNS) expect(Object.isFrozen(design)).toBe(true);
   });
 });
 `;
@@ -462,7 +604,10 @@ export function chatPreviewFiles(framework, designs) {
     ['designs.spec.ts', DESIGNS_SPEC],
   ]);
   const add = FRAMEWORK_FILES[framework];
-  if (!add) throw new Error(`unknown framework ${framework}`);
+  if (!add)
+    throw new Error(
+      `the redesign app's framework, ${framework}, is not one chat-preview knows (angular, react, next or vue)`,
+    );
   for (const [rel, text] of add(designs)) files.set(rel, text);
   return files;
 }
@@ -484,7 +629,7 @@ export const previewRoutes: Route[] = [
       import('./chat-index').then((m) => m.PreviewChatIndex),
   },
   {
-    path: 'preview/chat/:state',
+    path: 'preview/chat/:design',
     loadComponent: () =>
       import('./chat-state').then((m) => m.PreviewChatState),
   },
@@ -506,10 +651,10 @@ import { previewRoutes as off } from './off';
 import { previewRoutes } from './routes';
 
 describe('the preview routes', () => {
-  it('are the index and one page per state', () => {
+  it('are the index and one page per design', () => {
     expect(previewRoutes.map((route) => route.path)).toEqual([
       'preview/chat',
-      'preview/chat/:state',
+      'preview/chat/:design',
     ]);
   });
 
@@ -570,7 +715,7 @@ describe('PreviewChatIndex', () => {
     await harness.navigateByUrl('/preview/chat');
     const page = harness.routeNativeElement as HTMLElement;
     expect(page.querySelector('h1')?.textContent).toContain('Chat designs');
-    expect(page.querySelectorAll('li a').length).toBe(CHAT_DESIGNS.length);
+    expect(page.querySelectorAll('li').length).toBe(CHAT_DESIGNS.length);
   });
 });
 `,
@@ -584,10 +729,9 @@ describe('PreviewChatIndex', () => {
   inject,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
+import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
-import { boxClass, chatDesign } from './designs';
+import { chatDesign } from './designs';
 
 @Component({
   selector: 'app-preview-chat-state',
@@ -597,30 +741,31 @@ import { boxClass, chatDesign } from './designs';
 })
 export class PreviewChatState {
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly key = toSignal(
-    inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('state'))),
-  );
-  protected readonly design = computed(() => chatDesign(this.key()));
-  protected readonly box = computed(() => {
-    const design = this.design();
-    return design ? boxClass(design) : '';
-  });
+  private readonly params = toSignal(inject(ActivatedRoute).paramMap);
   // The markup is the kit's: chat-preview keeps an allowlist of elements
   // and attributes, and ci compares it. Angular's own sanitizer would drop
   // the design's fields and buttons.
-  protected readonly html = computed<SafeHtml>(() =>
-    this.sanitizer.bypassSecurityTrustHtml(this.design()?.html ?? ''),
-  );
+  protected readonly shown = computed(() => {
+    const design = chatDesign(this.params()?.get('design'));
+    return (
+      design && {
+        design,
+        html: this.sanitizer.bypassSecurityTrustHtml(design.html),
+      }
+    );
+  });
 }
 `,
     ],
     [
       'chat-state.html',
       `${markupHead}<p><a routerLink="/preview/chat" class="underline">All chat designs</a></p>
-@if (design(); as design) {
-  <h1 class="mt-2 text-2xl font-semibold">{{ design.title }}</h1>
-  <p class="mt-1 text-sm">State: {{ design.state }}. ${STATE_INTRO}</p>
-  <div inert data-chat-design [class]="box()" [innerHTML]="html()"></div>
+@if (shown(); as shown) {
+  <h1 class="mt-2 text-2xl font-semibold">{{ shown.design.title }}</h1>
+  <p class="mt-1 text-sm">State: {{ shown.design.state }}. ${STATE_INTRO}</p>
+  <div inert data-chat-design class="${BOX_CLASS}">
+    <div [class]="shown.design.bodyClass" [innerHTML]="shown.html"></div>
+  </div>
 } @else {
   <h1 class="mt-2 text-2xl font-semibold">${MISSING}</h1>
 }
@@ -651,7 +796,7 @@ describe('PreviewChatState', () => {
       const box = page.querySelector('[data-chat-design]') as HTMLElement;
       expect(box.hasAttribute('inert')).toBe(true);
       expect(box.className).toContain('transform-gpu');
-      expect(box.innerHTML.length > 0 || design.html === '').toBe(true);
+      expect((box.firstElementChild?.innerHTML.length ?? 0) > 0 || design.html === '').toBe(true);
     }
   });
 
@@ -687,7 +832,7 @@ export const previewRoutes: { path: string; element: ReactNode }[] = [
     ),
   },
   {
-    path: '/preview/chat/:state',
+    path: '/preview/chat/:design',
     element: (
       <Suspense fallback={null}>
         <PreviewChatState />
@@ -714,10 +859,10 @@ import { previewRoutes as off } from './off';
 import { previewRoutes } from './routes';
 
 describe('the preview routes', () => {
-  it('are the index and one page per state', () => {
+  it('are the index and one page per design', () => {
     expect(previewRoutes.map((route) => route.path)).toEqual([
       '/preview/chat',
-      '/preview/chat/:state',
+      '/preview/chat/:design',
     ]);
   });
 
@@ -754,9 +899,9 @@ describe('the preview routes', () => {
 export const previewRoutes: RouteRecordRaw[] = [
   { path: '/preview/chat', component: () => import('./ChatIndex.vue') },
   {
-    path: '/preview/chat/:state',
+    path: '/preview/chat/:design',
     component: () => import('./ChatState.vue'),
-    props: true,
+    props: (route) => ({ designKey: route.params['design'] }),
   },
 ];
 `,
@@ -776,10 +921,10 @@ import { previewRoutes as off } from './off';
 import { previewRoutes } from './routes';
 
 describe('the preview routes', () => {
-  it('are the index and one page per state', () => {
+  it('are the index and one page per design', () => {
     expect(previewRoutes.map((route) => route.path)).toEqual([
       '/preview/chat',
-      '/preview/chat/:state',
+      '/preview/chat/:design',
     ]);
   });
 
@@ -832,10 +977,10 @@ describe('ChatIndex', () => {
       `${markupHead}<script setup lang="ts">
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-import { boxClass, chatDesign } from './designs';
+import { chatDesign } from './designs';
 
-const props = defineProps<{ state?: string }>();
-const design = computed(() => chatDesign(props.state));
+const props = defineProps<{ designKey?: string }>();
+const design = computed(() => chatDesign(props.designKey));
 </script>
 
 <template>
@@ -844,7 +989,9 @@ const design = computed(() => chatDesign(props.state));
     <h1 class="mt-2 text-2xl font-semibold">{{ design.title }}</h1>
     <p class="mt-1 text-sm">State: {{ design.state }}. ${STATE_INTRO}</p>
     <!-- The markup is the kit's: chat-preview keeps an allowlist of elements and attributes, and ci compares it. -->
-    <div inert data-chat-design :class="boxClass(design)" v-html="design.html"></div>
+    <div inert data-chat-design class="${BOX_CLASS}">
+      <div :class="design.bodyClass" v-html="design.html"></div>
+    </div>
   </template>
   <h1 v-else class="mt-2 text-2xl font-semibold">${MISSING}</h1>
 </template>
@@ -857,8 +1004,8 @@ import { describe, expect, it } from 'vitest';
 import ChatState from './ChatState.vue';
 import { CHAT_DESIGNS } from './designs';
 
-const open = (state: string) =>
-  mount(ChatState, { props: { state }, global: { stubs: { RouterLink: true } } });
+const open = (designKey: string) =>
+  mount(ChatState, { props: { designKey }, global: { stubs: { RouterLink: true } } });
 
 describe('ChatState', () => {
   it('shows each design in an inert box', () => {
@@ -868,6 +1015,7 @@ describe('ChatState', () => {
       const box = page.find('[data-chat-design]');
       expect(box.attributes('inert')).toBeDefined();
       expect(box.classes()).toContain('transform-gpu');
+      expect(box.element.firstElementChild?.innerHTML.length || design.html === '').toBeTruthy();
     }
   });
 
@@ -913,29 +1061,29 @@ describe('the preview index page', () => {
     ...(designs.length
       ? [
           [
-            'chat/[state]/page.tsx',
+            'chat/[design]/page.tsx',
             `${head}import { notFound } from 'next/navigation';
 import { redesignEnv } from '../../../../redesign-env';
 import { PreviewChatState } from '../../chat-state';
 import { CHAT_DESIGNS } from '../../designs';
 
 export function generateStaticParams() {
-  return CHAT_DESIGNS.map((design) => ({ state: design.key }));
+  return CHAT_DESIGNS.map((design) => ({ design: design.key }));
 }
 
 /** One design, served only when REDESIGN_PREVIEW_CHAT is true. */
 export default async function Page({
   params,
 }: {
-  params: Promise<{ state: string }>;
+  params: Promise<{ design: string }>;
 }) {
   if (!redesignEnv.previewChat) notFound();
-  return <PreviewChatState state={(await params).state} />;
+  return <PreviewChatState designKey={(await params).design} />;
 }
 `,
           ],
           [
-            'chat/[state]/page.spec.tsx',
+            'chat/[design]/page.spec.tsx',
             `${head}import { describe, expect, it } from 'vitest';
 import { CHAT_DESIGNS } from '../../designs';
 import { generateStaticParams } from './page';
@@ -943,7 +1091,7 @@ import { generateStaticParams } from './page';
 describe('the preview design pages', () => {
   it('are built for every design', () => {
     expect(generateStaticParams()).toEqual(
-      CHAT_DESIGNS.map((design) => ({ state: design.key })),
+      CHAT_DESIGNS.map((design) => ({ design: design.key })),
     );
   });
 });
@@ -955,8 +1103,8 @@ describe('the preview design pages', () => {
 };
 
 /**
- * The index and state views for React (react-router's Link, the state from
- * the route) and Next.js (next/link, the state from the page's params).
+ * The index and design views for React (react-router's Link, the design's
+ * key from the route) and Next.js (next/link, the key from the page's params).
  */
 function reactViews(link) {
   const router = link === 'react-router-dom';
@@ -971,8 +1119,8 @@ function reactViews(link) {
   const testImports = router
     ? "import { render, screen } from '@testing-library/react';\nimport { MemoryRouter } from 'react-router-dom';"
     : "import { render, screen } from '@testing-library/react';";
-  const stateArg = router ? '' : '{ state }: { state: string }';
-  const stateRead = router ? "  const state = useParams()['state'];\n" : '';
+  const keyArg = router ? '' : '{ designKey }: { designKey: string }';
+  const keyRead = router ? "  const designKey = useParams()['design'];\n" : '';
   return [
     [
       'chat-index.tsx',
@@ -1022,10 +1170,10 @@ describe('PreviewChatIndex', () => {
     [
       'chat-state.tsx',
       `${head}${linkImport}
-import { boxClass, chatDesign } from './designs';
+import { chatDesign } from './designs';
 
-export function PreviewChatState(${stateArg}) {
-${stateRead}  const design = chatDesign(state);
+export function PreviewChatState(${keyArg}) {
+${keyRead}  const design = chatDesign(designKey);
   return (
     <>
       <p>
@@ -1040,12 +1188,12 @@ ${stateRead}  const design = chatDesign(state);
             State: {design.state}. ${STATE_INTRO}
           </p>
           {/* The markup is the kit's: chat-preview keeps an allowlist of elements and attributes, and ci compares it. */}
-          <div
-            inert
-            data-chat-design
-            className={boxClass(design)}
-            dangerouslySetInnerHTML={{ __html: design.html }}
-          />
+          <div inert data-chat-design className="${BOX_CLASS}">
+            <div
+              className={design.bodyClass}
+              dangerouslySetInnerHTML={{ __html: design.html }}
+            />
+          </div>
         </>
       ) : (
         <h1 className="mt-2 text-2xl font-semibold">${MISSING}</h1>
@@ -1062,17 +1210,17 @@ ${router ? "import { Route, Routes } from 'react-router-dom';\n" : ''}import { d
 import { PreviewChatState } from './chat-state';
 import { CHAT_DESIGNS } from './designs';
 
-const open = (state: string) =>
+const open = (designKey: string) =>
   ${
     router
       ? `render(
-    <MemoryRouter initialEntries={[\`/preview/chat/\${state}\`]}>
+    <MemoryRouter initialEntries={[\`/preview/chat/\${designKey}\`]}>
       <Routes>
-        <Route path="/preview/chat/:state" element={<PreviewChatState />} />
+        <Route path="/preview/chat/:design" element={<PreviewChatState />} />
       </Routes>
     </MemoryRouter>,
   )`
-      : 'render(<PreviewChatState state={state} />)'
+      : 'render(<PreviewChatState designKey={designKey} />)'
   };
 
 describe('PreviewChatState', () => {
@@ -1086,6 +1234,7 @@ describe('PreviewChatState', () => {
       const box = container.querySelector('[data-chat-design]') as HTMLElement;
       expect(box.hasAttribute('inert')).toBe(true);
       expect(box.className).toContain('transform-gpu');
+      expect((box.firstElementChild?.innerHTML.length ?? 0) > 0 || design.html === '').toBe(true);
       unmount();
     }
   });
@@ -1102,19 +1251,27 @@ describe('PreviewChatState', () => {
 
 /**
  * Problems with the shell's route table: it must add the preview's routes
- * from src/redesign-env.ts, which hands it the pages or none.
+ * from src/redesign-env.ts, which hands it the pages or none. `read(rel)`
+ * gives an app file's text, or null when it is missing or a symbolic link;
+ * `where` is the app's folder, for the messages.
  */
-export function routeTableProblems(framework, read) {
+export function routeTableProblems(framework, read, where = '') {
   const rel = ROUTE_TABLES[framework];
   if (!rel) return [];
   const text = read(rel);
-  if (text === null) return [];
+  if (text === null)
+    return [
+      `${where}${rel} is missing or a symbolic link; the shell's route table is a file of its own (D36)`,
+    ];
+  const code = text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
   const imports =
-    /import\s*\{[^}]*\bpreviewRoutes\b[^}]*\}\s*from\s*['"](\.\.\/)+redesign-env['"]/.test(
-      text,
+    /import\s*\{[^}]*\bpreviewRoutes\b[^}]*\}\s*from\s*['"]\.\.\/redesign-env['"]/.test(
+      code,
     );
-  if (imports && /\.\.\.previewRoutes\b/.test(text)) return [];
+  if (imports && /\.\.\.previewRoutes\b/.test(code)) return [];
   return [
-    `${rel} does not add ...previewRoutes from src/redesign-env.ts, so REDESIGN_PREVIEW_CHAT would show nothing; import { previewRoutes } from the settings module and spread it into the routes (D36)`,
+    `${where}${rel} does not add the preview's routes, so REDESIGN_PREVIEW_CHAT would show nothing: add import { previewRoutes } from '../redesign-env'; and ...previewRoutes as the last route (D36)`,
   ];
 }

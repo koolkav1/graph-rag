@@ -67,11 +67,14 @@ Below, `kit` means `npx --no kit-tools` and `graph` means
    request; a person adds a token or asks for the screen again.
 6. **Validate.** `kit validate`. If `apps/redesign-web/src/app/api/`
    exists, `kit api-client`: ci compares the API client with the brief's
-   endpoints. Then `kit ci`.
+   endpoints. If `apps/redesign-web/src/app/preview/` exists,
+   `kit chat-preview`, since normalizing redoes the chat designs too. Then
+   `kit ci`.
 7. **Pull request.** Commit everything the steps changed under
    `redesign/`, and whatever `api-client` changed (`apps/redesign-web/src/app/api/`,
    `apps/redesign-web-e2e/src/support/mock-api.ts`, and in Next.js
-   `apps/redesign-web/src/app/mock-api/`). Title: "Phase 7: screen designs". Description: the
+   `apps/redesign-web/src/app/mock-api/`), and whatever `chat-preview`
+   changed in `apps/redesign-web/src/app/preview/`. Title: "Phase 7: screen designs". Description: the
    disclaimer above, the approved screens in navigation order with the
    job each serves and where its design came from (Stitch or Claude
    Design), the values left for the conversion (`arbitrary` in each
