@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { API_DIR, apiClientDrift, apiModel } from '../lib/api-client.js';
+import { chatPreviewDrift } from '../lib/chat-preview.js';
 import { conversionProblems, conversionState } from '../lib/conversion.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
@@ -565,6 +566,18 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
       who: 'agent',
       pending: [...pending, ...unresolved],
     };
+  // The chat designs preview never holds Phase 7 up (D36): when it is behind
+  // the normalized chat designs, it is a pending item.
+  let preview: string[];
+  try {
+    preview = chatPreviewDrift(p, ctx.env);
+  } catch (err) {
+    preview = [(err as Error).message];
+  }
+  if (preview.length)
+    unresolved.push(
+      `The chat designs preview (/preview/chat, D36): ${preview[0]}${preview.length > 1 ? ` (and ${preview.length - 1} more: npx --no kit-tools check-chat-preview lists them)` : ''}`,
+    );
   // One screen per pull request, in the brief's order (D36).
   const conversion = conversionState(p);
   const left = (conversion?.screens ?? []).filter(
@@ -604,7 +617,7 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
     };
   return {
     stage: `${generated}, and every approved screen is converted`,
-    next: 'Nothing more for now: the preview route for the chat panel and a recorded converted app arrive in a later kit release',
+    next: 'Nothing more for now: review the screens in the app, and the chat designs at /preview/chat in a build with REDESIGN_PREVIEW_CHAT=true',
     who: 'person',
     pending: [...pending, ...unresolved],
   };
@@ -789,6 +802,9 @@ export const ciCommand: Command = {
         client = [(err as Error).message];
       }
       step('check-api-client', client);
+      // D36: the chat designs preview is chat-preview's, and the shell
+      // takes its routes from the settings module.
+      step('check-chat-preview', () => chatPreviewDrift(ctx.paths, ctx.env));
       // D36: the converted screens and their acceptance tests.
       const record = redesignWebRecord(ctx.paths.root);
       if (record && redesignWebInstalled(ctx.paths.root)) {

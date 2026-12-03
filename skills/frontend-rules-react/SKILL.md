@@ -34,20 +34,21 @@ where they differ:
 
 ## Where code lives
 
-| Path                                        | Holds                                                                                                                                                         |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/<screen>/`                         | One folder per approved screen, named by its key in `redesign/screens/decision.json`: `<screen>.tsx`, child components, `use-<screen>.ts` for its data, specs |
-| `src/app/ui/`                               | Reusable components that take content through `children` (rule 9)                                                                                             |
-| `src/app/api/`                              | The typed API client, entered through `index.ts`. Written by `api-client`, never by hand (see "The API client")                                               |
-| `src/app/routes.tsx`                        | One route per approved screen, at `/<screen>`, lazy with `React.lazy`, with a `title` so it shows in the navigation                                           |
-| `src/main.tsx`                              | Providers (`QueryClientProvider`, the router)                                                                                                                 |
-| `src/redesign-env.ts`                       | Build-time settings, rewritten before every build and gitignored; read it                                                                                     |
-| `src/app/app.tsx` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner                                                                         |
+| Path                                        | Holds                                                                                                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/<screen>/`                         | One folder per approved screen, named by its key in `redesign/screens/decision.json`: `<screen>.tsx`, child components, `use-<screen>.ts` for its data, specs                   |
+| `src/app/ui/`                               | Reusable components that take content through `children` (rule 9)                                                                                                               |
+| `src/app/api/`                              | The typed API client, entered through `index.ts`. Written by `api-client`, never by hand (see "The API client")                                                                 |
+| `src/app/preview/`                          | The chat designs preview, served at `/preview/chat` when `REDESIGN_PREVIEW_CHAT` is true; not a screen. Written by `chat-preview`, never by hand                                |
+| `src/app/routes.tsx`                        | One route per approved screen, at `/<screen>`, lazy with `React.lazy`, with a `title` so it shows in the navigation, before `...previewRoutes` (the chat designs preview, last) |
+| `src/main.tsx`                              | Providers (`QueryClientProvider`, the router)                                                                                                                                   |
+| `src/redesign-env.ts`                       | Build-time settings, rewritten before every build and gitignored; read it                                                                                                       |
+| `src/app/app.tsx` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner                                                                                           |
 
 The layout is advice, except where a rule below names a lint id, and
 except that `npx --no kit-tools ci` (`check-conversion`) fails a folder
-of `src/app/` that is neither an approved screen nor `api`, `ui` or
-`mock-api`, and a converted screen without its entry file or route. The API
+of `src/app/` that is neither an approved screen nor `api`, `ui`,
+`mock-api` or `preview`, and a converted screen without its entry file or route. The API
 client's methods return Promises of the inventory's types, whatever the
 transport (mock, REST or gRPC).
 
@@ -141,6 +142,11 @@ transport (mock, REST or gRPC).
 
 12. **Loading, empty and error states** for every query a screen makes
     (advice).
+13. **Text, never raw HTML**: no `dangerouslySetInnerHTML` or `srcDoc`,
+    no `innerHTML` or `insertAdjacentHTML` in code: answers carry what users
+    typed. Lint: `no-restricted-syntax`. The chat designs preview in
+    `src/app/preview/` is the kit's and the only exception; never
+    import from it (lint refuses it).
 
 ## The API client
 
@@ -207,5 +213,6 @@ replaces the team's. A person puts the block back with
 - `npx nx run redesign-web-e2e:e2e` passes (once per machine:
   `npx playwright install chromium`).
 - `npx --no kit-tools ci` reports `ok    check-redesign-web`,
-  `ok    check-api-client` and `ok    check-conversion`.
+  `ok    check-api-client`, `ok    check-chat-preview` and
+  `ok    check-conversion`.
 - Every advice rule above holds in the files you changed.

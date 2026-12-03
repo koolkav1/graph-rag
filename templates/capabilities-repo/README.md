@@ -116,6 +116,14 @@ a starting point for how the app could look, not a specification.
   `npx nx run redesign-web:serve` (in Next.js `redesign-web:dev`) before
   merging. The capabilities-checks
   workflow runs the app's Playwright tests, so it installs a browser.
+  To review the chat panel's designs (Phase 5.5) in the app's theme, build
+  or serve it with `REDESIGN_PREVIEW_CHAT=true` and open `/preview/chat`;
+  `npx --no kit-tools chat-preview` writes those pages from the normalized
+  designs, and `status` asks for a rerun when they change, or after a kit
+  upgrade. An app made before the preview also needs
+  `import { previewRoutes } from '../redesign-env';` in its route table and
+  `...previewRoutes` as the last route. Leave the setting off where the
+  app is deployed.
 - Optionally, export requests per endpoint from your logs or API gateway into
   `inputs/traffic.json` (`schemas/traffic.schema.json`) before Phase 5, so
   endpoints in use are never offered for retirement.

@@ -56,9 +56,16 @@ export interface WiringModule {
   withLintBlock(text: string, framework: string, state: string): string;
   withVitePlugin(text: string): string;
   withStyleHeader(text: string, framework: string): string;
-  envModule(env: NodeJS.ProcessEnv): string;
+  envModule(env: NodeJS.ProcessEnv, framework?: string): string;
   withEnvInputs<T>(nxJson: T): T;
   withPrettierIgnore(text: string): string;
+}
+
+/** scripts/lib/chat-preview.mjs, shared with kit-tools chat-preview. */
+export interface PreviewModule {
+  PREVIEW_DIR: string;
+  previewDesigns(read: (rel: string) => string | null): unknown[];
+  chatPreviewFiles(framework: string, designs: unknown[]): Map<string, string>;
 }
 
 /** The framework plugin's application generator. */
@@ -232,6 +239,14 @@ export async function redesignWebGenerator(
     writeShell(tree, root, w, framework, state, options.title);
   }
   writeWiring(tree, w, framework, state, env);
+  // D36: the chat designs preview, which the shell's routes import. Later
+  // runs of kit-tools chat-preview keep it in step with the designs.
+  const preview = await load<PreviewModule>(
+    root,
+    'scripts/lib/chat-preview.mjs',
+  );
+  if (!installed || !tree.exists(`${w.APP}/${preview.PREVIEW_DIR}`))
+    writePreview(tree, w, preview, framework);
 
   updateJson(tree, 'kit-install.json', (json: KitInstallRecord) => ({
     ...json,
@@ -370,7 +385,21 @@ export function writeWiring(
   const withClient = w.withPrettierIgnore(prettierIgnore);
   if (withClient !== prettierIgnore) tree.write('.prettierignore', withClient);
   if (!tree.exists(at(w.ENV_MODULE)))
-    tree.write(at(w.ENV_MODULE), w.envModule(env));
+    tree.write(at(w.ENV_MODULE), w.envModule(env, framework));
+}
+
+/** The chat designs preview, from the normalized chat designs in the workspace. */
+export function writePreview(
+  tree: Tree,
+  w: WiringModule,
+  preview: PreviewModule,
+  framework: Framework,
+): void {
+  const designs = preview.previewDesigns((rel) =>
+    tree.exists(rel) && tree.isFile(rel) ? tree.read(rel, 'utf-8') : null,
+  );
+  for (const [rel, text] of preview.chatPreviewFiles(framework, designs))
+    tree.write(`${w.APP}/${preview.PREVIEW_DIR}/${rel}`, text);
 }
 
 /** The app shell, over what the framework's generator wrote. */

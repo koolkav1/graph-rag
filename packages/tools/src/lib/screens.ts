@@ -33,6 +33,7 @@ export const RESERVED_SCREEN_KEYS = new Map([
   ['api', 'its API client'],
   ['ui', 'its reusable components'],
   ['mock-api', "Next.js's route for the mock's answers"],
+  ['preview', 'the chat designs preview'],
 ]);
 
 export const loadScreenInputs = (paths: Paths) =>
@@ -198,12 +199,18 @@ export function decisionProblems(
   // A screen's code lives in apps/redesign-web/src/app/<key>/, and
   // src/app/api/ is the API client's (D36), src/app/ui/ the reusable
   // components' (D31), src/app/mock-api/ Next.js's route for the mock's
-  // answers.
+  // answers, src/app/preview/ the chat designs preview.
   for (const [key, why] of RESERVED_SCREEN_KEYS)
     if (d.screens.includes(key))
       problems.push(
         `the decision names "${key}", which is reserved: the redesign app keeps ${why} in src/app/${key}/ (D36); a person renames the job`,
       );
+  // A screen's acceptance tests are apps/redesign-web-e2e/src/<key>.spec.ts,
+  // and smoke.spec.ts is the shell's smoke test.
+  if (d.screens.includes('smoke'))
+    problems.push(
+      'the decision names "smoke", which is reserved: apps/redesign-web-e2e/src/smoke.spec.ts is the smoke test (D36); a person renames the job',
+    );
   if (d.screens.length !== inputs.count)
     problems.push(
       `the decision names ${d.screens.length} screens; Phase 7 designs ${inputs.count} (D36)`,

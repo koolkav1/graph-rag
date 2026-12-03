@@ -326,7 +326,7 @@ const screenApi = {
       {
         root,
         app = 'src/app',
-        reserved = ['api', 'ui', 'mock-api'],
+        reserved = ['api', 'ui', 'mock-api', 'preview'],
         style = 'camel',
       } = {},
     ] = context.options;

@@ -18,7 +18,7 @@ interface WiringModule {
     state: string;
     read(rel: string): string | null;
   }): string[];
-  envModule(env: NodeJS.ProcessEnv): string;
+  envModule(env: NodeJS.ProcessEnv, framework?: string): string;
   effectiveLintProblems(o: {
     framework: string;
     state: string;

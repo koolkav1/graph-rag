@@ -79,18 +79,20 @@ test(\`a.b.\${1}\`, async () => {});
   });
 
   it('refuses a screen key the app keeps for itself', () => {
+    const keys = [...RESERVED_SCREEN_KEYS.keys(), 'smoke'];
     const inputs = {
-      count: 3,
-      jobs: ['api', 'ui', 'mock-api'].map((key) => ({ key })),
+      count: keys.length,
+      jobs: keys.map((key) => ({ key })),
     } as unknown as ScreenInputs;
     const problems = decisionProblems(inputs, {
-      screens: ['api', 'ui', 'mock-api'],
+      screens: keys,
       by: 'person',
       date: '2026-12-02',
       note: null,
       evidence_hash: 'sha256:0',
     });
-    for (const key of RESERVED_SCREEN_KEYS.keys())
+    expect(RESERVED_SCREEN_KEYS.has('preview')).toBe(true);
+    for (const key of keys)
       expect(problems.join('\n')).toContain(
         `the decision names "${key}", which is reserved`,
       );

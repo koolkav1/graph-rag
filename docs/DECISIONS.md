@@ -396,7 +396,8 @@ state of D32 and no other library; no `any`; at most 200 lines per file;
 token-only Tailwind classes; reusable components in `src/app/ui/` that
 take their content from the caller (content projection, slots,
 `children`); a spec beside every file with a function or a class, run on
-Vitest; marble tests (`TestScheduler`) for code that uses RxJS. Angular
+Vitest; marble tests (`TestScheduler`) for code that uses RxJS; text,
+never raw HTML (answers carry what users typed). Angular
 adds NgRx SignalStore, standalone components, signal inputs and outputs,
 `@if`/`@for`, OnPush, every template in an `.html` file beside its
 component, and signals first: RxJS only in stores and services. React and
@@ -415,37 +416,41 @@ Tailwind's own scale.
 The kit's block in the app's ESLint config sets, as errors, for every
 framework:
 
-| Rule                                        | Lint rule ids                                                                                                                                                                |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Only the API client reaches the backend     | `no-restricted-imports`, `no-restricted-globals`, `no-restricted-syntax` (outside `src/app/api/`, and for Angular `src/app/app.config.ts`)                                   |
-| The state of D32, not the common other ones | `no-restricted-imports`                                                                                                                                                      |
-| TypeScript under `src/`                     | `no-restricted-syntax` (any other script extension under `src/`; any script outside it but config files and declarations)                                                    |
-| Names lint reads                            | `no-restricted-syntax` (an alias for `Component`, `signalStore`, `createElement` and the like; an import or declaration named after a network global)                        |
-| No `any`                                    | `no-restricted-syntax` (`TSAnyKeyword`), `no-warning-comments` (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, in every comment form)                                      |
-| 200 lines per file                          | `max-lines` (blank lines and comments not counted; specs and `src/app/api/` exempt)                                                                                          |
-| Token-only styling                          | `better-tailwindcss/*`, `no-restricted-syntax` (arbitrary values in strings in code, writing `element.style`), `no-restricted-imports` (a stylesheet outside the entry file) |
-| Projected content in reusable components    | `graph-rag-kit/ui-projection` (every component file in `src/app/ui/` takes content through `<ng-content>`, `<slot>` or `children`)                                           |
-| A screen reaches only its own endpoints     | `graph-rag-kit/screen-api` (code in `src/app/<screen>/` imports from the client only its own view, `ApiError` and types; anything else imports only `ApiError` and types)    |
-| A spec beside every unit, that tests        | `graph-rag-kit/spec-file`                                                                                                                                                    |
-| Marble tests for RxJS                       | `graph-rag-kit/marble-tests`                                                                                                                                                 |
+| Rule                                        | Lint rule ids                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the API client reaches the backend     | `no-restricted-imports`, `no-restricted-globals`, `no-restricted-syntax` (outside `src/app/api/`, and for Angular `src/app/app.config.ts`)                                                                                                                                                                                                                                                                                                                 |
+| The state of D32, not the common other ones | `no-restricted-imports`                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| TypeScript under `src/`                     | `no-restricted-syntax` (any other script extension under `src/`; any script outside it but config files and declarations)                                                                                                                                                                                                                                                                                                                                  |
+| Names lint reads                            | `no-restricted-syntax` (an alias for `Component`, `signalStore`, `createElement` and the like; an import or declaration named after a network global)                                                                                                                                                                                                                                                                                                      |
+| No `any`                                    | `no-restricted-syntax` (`TSAnyKeyword`), `no-warning-comments` (`@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, in every comment form)                                                                                                                                                                                                                                                                                                                    |
+| 200 lines per file                          | `max-lines` (blank lines and comments not counted; specs and `src/app/api/` exempt)                                                                                                                                                                                                                                                                                                                                                                        |
+| Token-only styling                          | `better-tailwindcss/*`, `no-restricted-syntax` (arbitrary values in strings in code, writing `element.style`), `no-restricted-imports` (a stylesheet outside the entry file)                                                                                                                                                                                                                                                                               |
+| Projected content in reusable components    | `graph-rag-kit/ui-projection` (every component file in `src/app/ui/` takes content through `<ng-content>`, `<slot>` or `children`)                                                                                                                                                                                                                                                                                                                         |
+| A screen reaches only its own endpoints     | `graph-rag-kit/screen-api` (code in `src/app/<screen>/` imports from the client only its own view, `ApiError` and types; anything else imports only `ApiError` and types)                                                                                                                                                                                                                                                                                  |
+| A spec beside every unit, that tests        | `graph-rag-kit/spec-file`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Marble tests for RxJS                       | `graph-rag-kit/marble-tests`                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Text, never raw HTML                        | `no-restricted-syntax` (`innerHTML`, `outerHTML`, `srcdoc` and `dangerouslySetInnerHTML` in any case, as a member, a quoted or computed key, an object key, a JSX attribute or a string argument such as `setProperty`'s, `setAttribute`'s or `@HostBinding`'s; `insertAdjacentHTML`, `setHTMLUnsafe`, `parseHTMLUnsafe`, `createContextualFragment`, `parseFromString`, `document.write`, `bypassSecurityTrust*`; a `Blob` or `File` of HTML, SVG or XML) |
+| The chat designs preview is not the app's   | `no-restricted-syntax` (an import of `src/app/preview/`; only the settings module re-exports its routes)                                                                                                                                                                                                                                                                                                                                                   |
 
 and per framework:
 
-| Framework      | Rule                                           | Lint rule ids                                                                                                                                                                   |
-| -------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Angular        | Standalone                                     | `@angular-eslint/prefer-standalone`                                                                                                                                             |
-| Angular        | Signal inputs, outputs and queries, `readonly` | `@angular-eslint/prefer-signals`, `@angular-eslint/prefer-output-emitter-ref`, `@angular-eslint/no-inputs-metadata-property`, `@angular-eslint/no-queries-metadata-property`    |
-| Angular        | `@if`/`@for`                                   | `@angular-eslint/template/prefer-control-flow`                                                                                                                                  |
-| Angular        | OnPush (Angular 22's default)                  | `@angular-eslint/prefer-on-push-component-change-detection`                                                                                                                     |
-| Angular        | No `$any()`, no inline or component styles     | `@angular-eslint/template/no-any`, `@angular-eslint/template/no-inline-styles`, `no-restricted-syntax` (`styles`, `styleUrl`, a `style` host binding, `@HostBinding('style…')`) |
-| Angular        | Templates beside their component               | `no-restricted-syntax` (`template`, a `templateUrl` other than `./<name>.html`, spread or computed decorator metadata)                                                          |
-| Angular        | Signals first                                  | `no-restricted-syntax` (an RxJS import or `.subscribe()` in a component file, the `async` pipe)                                                                                 |
-| Angular        | The app config exports `appConfig` only        | `no-restricted-syntax`                                                                                                                                                          |
-| Angular        | DevTools in development only (D32)             | `no-restricted-syntax` (a `signalStore` without `withDevtools`, a `withDevtools` of its own), `no-restricted-imports` (the toolkit's DevTools functions directly)               |
-| React, Next.js | Function components, rules of hooks            | `no-restricted-syntax` (a class component not named `<Name>ErrorBoundary`), `react-hooks/rules-of-hooks`                                                                        |
-| React, Next.js | No `style` prop                                | `no-restricted-syntax` (a `style` prop, also spread or through `createElement`)                                                                                                 |
-| Vue            | `<script setup lang="ts">`, typed props        | `vue/block-lang`, `vue/component-api-style`, `vue/define-props-declaration`, `vue/define-emits-declaration`, `no-restricted-syntax` (`defineComponent`)                         |
-| Vue            | No inline or block styles                      | `vue/no-static-inline-styles`, `vue/no-restricted-v-bind` (`:style`), `vue/no-restricted-block` (`<style>`), `vue/no-restricted-syntax` (arbitrary values, `style` in `v-bind`) |
+| Framework      | Rule                                           | Lint rule ids                                                                                                                                                                                                   |
+| -------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Angular        | Standalone                                     | `@angular-eslint/prefer-standalone`                                                                                                                                                                             |
+| Angular        | Signal inputs, outputs and queries, `readonly` | `@angular-eslint/prefer-signals`, `@angular-eslint/prefer-output-emitter-ref`, `@angular-eslint/no-inputs-metadata-property`, `@angular-eslint/no-queries-metadata-property`                                    |
+| Angular        | `@if`/`@for`                                   | `@angular-eslint/template/prefer-control-flow`                                                                                                                                                                  |
+| Angular        | OnPush (Angular 22's default)                  | `@angular-eslint/prefer-on-push-component-change-detection`                                                                                                                                                     |
+| Angular        | No `$any()`, no inline or component styles     | `@angular-eslint/template/no-any`, `@angular-eslint/template/no-inline-styles`, `no-restricted-syntax` (`styles`, `styleUrl`, a `style` host binding, `@HostBinding('style…')`)                                 |
+| Angular        | Templates beside their component               | `no-restricted-syntax` (`template`, a `templateUrl` other than `./<name>.html`, spread or computed decorator metadata)                                                                                          |
+| Angular        | Signals first                                  | `no-restricted-syntax` (an RxJS import or `.subscribe()` in a component file, the `async` pipe)                                                                                                                 |
+| Angular        | The app config exports `appConfig` only        | `no-restricted-syntax`                                                                                                                                                                                          |
+| Angular        | DevTools in development only (D32)             | `no-restricted-syntax` (a `signalStore` without `withDevtools`, a `withDevtools` of its own), `no-restricted-imports` (the toolkit's DevTools functions directly)                                               |
+| Angular        | Text, never raw HTML                           | `no-restricted-syntax` (an `[innerHTML]`, `[outerHTML]` or `[srcdoc]` binding, in any case)                                                                                                                     |
+| React, Next.js | Function components, rules of hooks            | `no-restricted-syntax` (a class component not named `<Name>ErrorBoundary`), `react-hooks/rules-of-hooks`                                                                                                        |
+| React, Next.js | No `style` prop                                | `no-restricted-syntax` (a `style` prop, also spread or through `createElement`)                                                                                                                                 |
+| Vue            | `<script setup lang="ts">`, typed props        | `vue/block-lang`, `vue/component-api-style`, `vue/define-props-declaration`, `vue/define-emits-declaration`, `no-restricted-syntax` (`defineComponent`)                                                         |
+| Vue            | Text, never raw HTML                           | `vue/no-v-html`, `vue/no-restricted-v-bind` (`:innerHTML`, `:outerHTML`, `:srcdoc`, in any spelling), `vue/no-restricted-syntax` (those keys in an object `v-bind`; a dynamic argument, which lint cannot read) |
+| Vue            | No inline or block styles                      | `vue/no-static-inline-styles`, `vue/no-restricted-v-bind` (`:style`), `vue/no-restricted-block` (`<style>`), `vue/no-restricted-syntax` (arbitrary values, `style` in `v-bind`)                                 |
 
 The import and syntax rules are ESLint's own, not typescript-eslint's:
 Vue's config does not register typescript-eslint for `.vue` files, and one
@@ -469,7 +474,14 @@ file, in Next.js a route segment), a store, or a re-export of a transport
 or of `generated/` fails lint. Under `REDESIGN_STATE=none` the import rule
 also bans the framework's default library. Code generated into
 `src/app/api/generated/` is not linted; until a generator writes there,
-`check-api-client` refuses any file in it (D36).
+`check-api-client` refuses any file in it (D36). Nor is the chat designs
+preview in `src/app/preview/`, which renders the Phase 5.5 designs as raw
+HTML: `chat-preview` writes it whole, after keeping the designs' markup to
+an allowlist, and `check-chat-preview` compares it byte for byte (D36). In Next.js's root
+layout, the shell's inline script that sets the stored theme before the
+first paint may stay: a `<script>` whose `dangerouslySetInnerHTML` is
+`{ __html: APPLY_STORED_THEME }`, where lint holds `APPLY_STORED_THEME` to
+one top-level `const` string without substitutions, used nowhere else.
 
 The kit's own rules (`graph-rag-kit/*`) ship in the plugin package as
 `@graph-rag-kit/nx/eslint-plugin`, for what no published rule checks: each
@@ -511,6 +523,7 @@ What lint cannot see stays advice and code review:
 
 - an import of the API client, or of a file inside it, through a path alias (`paths` in a tsconfig, `imports` in `package.json`), which neither the import rule nor `screen-api` resolves; relative imports, static and `import()`, are held;
 - a network global reached through another variable, `Reflect`, `eval`, or the DOM (an image `src`, a script tag);
+- raw HTML through a name lint cannot read: a key held in a variable or built from parts (`el[key]`, `'inner' + 'HTML'`), a method reached the same way, or `eval`;
 - a generated stub outside the app without its generator's suffix;
 - a package outside the lists (packages are a person's change, and agents add none);
 - a workspace library (also a person's change);
@@ -627,7 +640,7 @@ client, and auth and retries belong to the generated transport in
 hand-written code there. A screen's code lives in
 `src/app/<screen key>/`, so the key `api` is reserved: the screen decision
 refuses it, as it refuses `ui` (D31's reusable components), `mock-api`
-(below) and `smoke` (the e2e project's smoke test). The capabilities' Gherkin scenarios become
+and `preview` (both below), and `smoke` (the e2e project's smoke test). The capabilities' Gherkin scenarios become
 Playwright acceptance tests. The `screen-builder` role converts one
 approved screen per pull request, in the brief's order (`status` names the
 next, or first a converted screen that no longer passes): its folder, its
@@ -667,6 +680,38 @@ inventory's `types` and `params` (D14) of the brief's snapshot; while an
 endpoint the brief names lacks them, `status` names
 `prompts/phase7-types.md`, which extends the extractor, and `api-client`
 leaves that endpoint out of the client and lists it.
+
+The app also shows the Phase 5.5 chat designs, for a person to review in
+its own theme and light/dark mode; they are pictures, not part of the app,
+and not part of Phase 7's definition of done. `kit-tools chat-preview`
+writes `src/app/preview/` from the normalized chat designs that have
+nothing unmapped, in the chat brief's order (the generator writes it when
+it makes the app, empty until there are designs): each design's body,
+kept to an allowlist of elements and attributes (no script, style, event
+handler, link, form, frame or remote resource; images only as inline
+data; no class that fetches, such as `bg-[url(…)]`, or that reaches past
+its element, such as one with `&` or an arbitrary variant), an index at
+`/preview/chat` and a page per design at `/preview/chat/<key>` that
+renders it as raw HTML in an inert box, whose CSS `transform` keeps what
+the design fixes to the window inside it. The body's classes go on an
+element inside the box, so they cannot undo it, and the allowlist closes
+elements where a browser's parser would, so no end tag in a design
+reaches the box. The designs are frozen, and lint refuses an import of
+the preview anywhere in the app. `REDESIGN_PREVIEW_CHAT` (a build-time
+setting, off by default, taken from the environment: `check-redesign-web`
+refuses a `redesign-env` target that sets it) is the flag: the settings
+module hands the shell's route table the preview's lazy routes when it is
+true and an empty list otherwise, so with the setting off the build holds
+none of the preview's pages or designs, whatever the bundler; in Next.js
+the preview's pages answer 404 instead, and their designs render on the
+server only. Tailwind compiles the designs' classes into the stylesheet
+whatever the setting. `check-chat-preview` in ci compares the folder byte
+for byte and holds the shell's route table to importing `previewRoutes`
+from the settings module and spreading it; when the designs change, ci
+fails until the pull request that changed them runs `chat-preview` again,
+and `status` lists the rerun among the pending items and never makes it
+Phase 7's next step. A real chat panel in the sample app, through `chat-client.ts` and
+under D31, is future work for when the app has a real backend.
 
 **D37. Disclaimers.**
 Stitch can hallucinate, and these designs will not be perfect: the first 5
@@ -1115,7 +1160,7 @@ a model use recorded outputs, so the gates are tested without model calls.
     and Svelte are deferred until a plugin supports the current Nx. Nx 23
     removed its Tailwind generators, so the kit's generator writes the
     Tailwind v4 setup, the token import and the lint rules itself (D31,
-    D33). A flagged `/preview/chat/<state>` route shows the Phase 5.5
+    D33). A flagged `/preview/chat/<key>` route shows the Phase 5.5
     designs; it is not part of D36's definition of done.
   - **Backend demos** (`apps/redesign-api-*`) are future work.
   - **Tests.** The plugin's end-to-end test installs it from a local
@@ -1360,7 +1405,7 @@ a model use recorded outputs, so the gates are tested without model calls.
     shell and its checks, and the plugin's end-to-end runs. 5f builds
     `frontend-rules-angular`, the conversion role and its check, the mock
     API and its client, the Playwright acceptance tests, the
-    `/preview/chat/<state>` route and the recorded converted app. Until
+    `/preview/chat/<key>` route and the recorded converted app. Until
     5f, `status` ends once the app is installed and the screens' endpoints
     have their shapes.
   - **Type shapes** (D14, D36; the person chose this over a separate types
@@ -2103,3 +2148,80 @@ a model use recorded outputs, so the gates are tested without model calls.
     converted screen on every pull request; the screens' evidence hash
     does not cover the use cases' scenarios, which `check-pr`'s rule
     stands in for; a read with no argument can be answered once per run.
+- 2026-12-02, the chat designs preview (build step 5g, third pull request):
+  - **Build step 5g in four pull requests** (the person running the kit
+    chose to split the last one): (3) the `/preview/chat/<key>` route;
+    (4) the recorded converted app, all five screens in all four
+    frameworks, which the plugin's end-to-end test replays.
+  - **The preview shows the normalized designs**, not a panel built by a
+    role (the person's choice, after weighing both): it is a page for
+    reviewing the designs in the app's theme, needs no model and no
+    recording, and ci can compare it byte for byte. A chat panel built in
+    the app's framework would be rebuilt once the app has a real backend,
+    so it is future work (D36).
+  - **The flag is a build-time setting**, `REDESIGN_PREVIEW_CHAT`, off by
+    default, rather than "development builds only". The settings module,
+    rewritten before every build, re-exports the preview's routes or an
+    empty list: Angular's esbuild cannot fold `redesignEnv.previewChat`
+    across modules, so a check of the setting alone would have left the
+    designs in a flag-off bundle.
+  - **The designs' markup goes through an allowlist** before the app
+    renders it as raw HTML. Stitch's output is model output; Angular's own
+    sanitizer would drop its fields and buttons, so the kit's component
+    trusts only what `chat-preview` wrote and ci compared. The box is
+    `inert`, so nothing in a design takes focus or a click.
+  - **Raw HTML is banned elsewhere** (D31), which the lint block did not
+    do before: `innerHTML` and its kin in code, Angular's `[innerHTML]`,
+    React's `dangerouslySetInnerHTML`, Vue's `v-html`. The rules skills
+    say so (the chat panel builder's skill already did). Next.js's root
+    layout keeps its theme script, the one exception.
+  - **`smoke` was not refused** by the screen decision, though D36 said
+    so; it is now.
+  - **`check-pr` counts `src/app/preview/` as generated**, so a pull
+    request that renormalizes the chat designs can carry the rerun.
+  - **Older installs**: the shell's route table is the team's, so an app
+    made before this release lacks `...previewRoutes`; `check-chat-preview`
+    names the line to add, and `npx --no kit-tools chat-preview` writes
+    the folder. The new setting is a shared input in `nx.json`, which the
+    generator, run again, adds.
+- 2026-12-03, review of build step 5g, third pull request (three Opus 5.5
+  reviewers: correctness, enforcement and security, hygiene and docs):
+  - **The allowlist lost the rest of a design** after a `<meta>`, `<link>`
+    or other void element written without its slash: it waited for an end
+    tag that never comes. Every HTML void element is now void.
+  - **A browser's parser could move design markup out of the box.** In
+    Next.js's server render, `<li><div><li>` closes the `div` early, so a
+    later `</div>` closed the box and left a live button outside it. The
+    allowlist now closes elements where the parser would (list items,
+    paragraphs, headings, buttons, options) and drops table parts and
+    select content the parser would move; a fuzz of 200,000 inputs against
+    a spec-following parser gave the same tree every time.
+  - **Classes could fetch or reach past the design**: `bg-[url(…)]`
+    loaded a remote image, and `!transform-none` on the body undid the
+    box. Classes that fetch, hold `&` or an arbitrary variant are dropped,
+    and the body's classes go on an element inside the box.
+  - **The raw-HTML ban had gaps**: template-literal and quoted keys,
+    `Reflect.set`, Angular's `setProperty` and `[innerHtml]`, `setAttribute`,
+    `DOMParser`, `document.write`, `.call` on `bypassSecurityTrust*`, a
+    Blob of HTML, React's lowercase `srcdoc`, Vue's object `v-bind`,
+    dynamic arguments and `.camel`. All fail lint now; a name held in a
+    variable is in D31's list of what lint cannot see. Next.js's layout
+    exemption took any identifier; it takes only `APPLY_STORED_THEME`, a
+    constant string.
+  - **The preview's code could be reused** to render other markup: lint
+    refuses an import of the preview outside the settings module, and the
+    designs are frozen.
+  - **The flag could be bypassed**: the route-table check read comments
+    and passed a missing or linked table, and a `redesign-env` target with
+    `options.env` forced the setting on. Comments are ignored, a missing
+    table fails, and the target takes only its command and cache.
+  - **Smaller fixes**: an unknown framework in `kit-install.json` stopped
+    `ci` midway, now a problem like any other; `chat-preview` refuses to
+    write through a linked folder, and the check reports one; SVG
+    `transform` survives; `<!-->` and `<script/>` read as a browser reads
+    them; the route takes the design's key, as `/preview/chat/<key>`; the
+    generated Angular page uses no RxJS; the designs spec no longer fails
+    on harmless text; the Next.js end-to-end test checks a flag-off build
+    answers 404, where it checked nothing; `status` passes on the check's
+    own fix; the prompts that renormalize the chat designs rerun
+    `chat-preview`, and the upgrade notes name it.

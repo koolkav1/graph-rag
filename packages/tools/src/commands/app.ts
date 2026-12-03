@@ -1,5 +1,6 @@
 // Phase 7, the sample app: the build-time settings module, the wiring
-// check for apps/redesign-web, and its generated API client.
+// check for apps/redesign-web, its generated API client and its chat
+// designs preview.
 
 import {
   existsSync,
@@ -20,18 +21,24 @@ import {
   strayFiles,
 } from '../lib/api-client.js';
 import { acceptanceProblems } from '../lib/acceptance.js';
+import {
+  chatPreview,
+  chatPreviewDrift,
+  linkOnPath,
+} from '../lib/chat-preview.js';
 import { conversionProblems, specHash } from '../lib/conversion.js';
 import { UserError } from '../lib/io.js';
 import {
   REDESIGN_APP,
   redesignWebDrift,
+  redesignWebRecord,
   wiringModule,
 } from '../lib/redesign-web.js';
 
 export const redesignEnvCommand: Command = {
   name: 'redesign-env',
   summary:
-    "Write the redesign app's build-time settings (REDESIGN_SHOW_DISCLAIMER_BANNER, REDESIGN_API_URL) from the environment, then .env; the app's redesign-env target runs it",
+    "Write the redesign app's build-time settings (REDESIGN_SHOW_DISCLAIMER_BANNER, REDESIGN_API_URL, REDESIGN_PREVIEW_CHAT) from the environment, then .env; the app's redesign-env target runs it",
   usage: `[--out ${REDESIGN_APP}/src/redesign-env.ts]`,
   options: { out: { type: 'string' } },
   async run(ctx) {
@@ -48,7 +55,7 @@ export const redesignEnvCommand: Command = {
     };
     let text: string;
     try {
-      text = w.envModule(env);
+      text = w.envModule(env, redesignWebRecord(ctx.paths.root)?.framework);
     } catch (err) {
       throw new UserError((err as Error).message);
     }
@@ -132,6 +139,66 @@ export const checkApiClientCommand: Command = {
   usage: '',
   run(ctx) {
     return report(ctx, 'check-api-client', apiClientDrift(ctx.paths));
+  },
+};
+
+export const chatPreviewCommand: Command = {
+  name: 'chat-preview',
+  summary:
+    "Write the redesign app's chat designs preview (src/app/preview/, served at /preview/chat when REDESIGN_PREVIEW_CHAT is true) from the normalized Phase 5.5 chat designs, their markup kept to an allowlist of elements and attributes",
+  usage: '',
+  run(ctx) {
+    const root = ctx.paths.root;
+    const framework = appFramework(root);
+    const preview = chatPreview(ctx.paths, framework, ctx.env);
+    const dir = join(root, preview.dir);
+    for (const rel of preview.files.keys()) {
+      const link = linkOnPath(root, `${preview.dir}/${rel}`);
+      if (link)
+        throw new UserError(
+          `${link} is a symbolic link; chat-preview writes only into real folders: replace it with a folder (D36)`,
+        );
+    }
+    let changed = 0;
+    for (const [rel, text] of preview.files) {
+      const path = join(dir, rel);
+      if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
+        rmSync(path);
+      else if (existsSync(path) && readFileSync(path, 'utf8') === text)
+        continue;
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+      changed++;
+    }
+    for (const rel of strayFiles(dir, preview.files)) {
+      const path = join(dir, rel);
+      if (preview.written(readFileSync(path, 'utf8'))) {
+        rmSync(path);
+        changed++;
+      } else
+        ctx.err(
+          `chat-preview: ${preview.dir}/${rel} was not written by chat-preview; ci fails until a person moves it out (D36)`,
+        );
+    }
+    const n = preview.designs.length;
+    ctx.out(
+      `chat-preview: ${preview.dir} (${framework}): ${n} design${n === 1 ? '' : 's'}; ${changed ? `${changed} file${changed === 1 ? '' : 's'} written` : 'unchanged'}`,
+    );
+    return 0;
+  },
+};
+
+export const checkChatPreviewCommand: Command = {
+  name: 'check-chat-preview',
+  summary:
+    "Check that the redesign app's src/app/preview/ is what chat-preview writes from the normalized chat designs, and that the shell's route table takes the preview's routes from the settings module",
+  usage: '',
+  run(ctx) {
+    return report(
+      ctx,
+      'check-chat-preview',
+      chatPreviewDrift(ctx.paths, ctx.env),
+    );
   },
 };
 

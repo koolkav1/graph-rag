@@ -529,6 +529,17 @@ describe('the redesign app', () => {
       expect(problems.join('\n')).toContain(p);
   });
 
+  it('fails when the settings target fixes a setting in the repo (review of 5g)', async () => {
+    const project = JSON.parse(read(`${w.APP}/project.json`));
+    project.targets['redesign-env'].options = {
+      env: { REDESIGN_PREVIEW_CHAT: 'true' },
+    };
+    write(`${w.APP}/project.json`, JSON.stringify(project));
+    expect((await redesignWebDrift(root)).join('\n')).toContain(
+      'the redesign-env target is missing or changed (it has options; the settings come from the environment, never the repo)',
+    );
+  });
+
   it('fails when the wiring is there but not in effect (review of 5e)', async () => {
     // Before: each of these passed check-redesign-web while lint no longer
     // held the app to the theme's tokens.
@@ -918,13 +929,13 @@ describe('the redesign app', () => {
   it('keeps formatters off the generated API client (D36)', async () => {
     write('.prettierignore', 'dist\n');
     expect((await redesignWebDrift(root)).join('\n')).toContain(
-      '.prettierignore does not list apps/redesign-web/src/app/api/, apps/redesign-web/src/app/mock-api/, apps/redesign-web-e2e/src/support/mock-api.ts, so a formatter would rewrite what api-client writes; a person puts it back with npx nx g @graph-rag-kit/nx:redesign-web',
+      '.prettierignore does not list apps/redesign-web/src/app/api/, apps/redesign-web/src/app/mock-api/, apps/redesign-web-e2e/src/support/mock-api.ts, apps/redesign-web/src/app/preview/, so a formatter would rewrite what api-client and chat-preview write; a person puts it back with npx nx g @graph-rag-kit/nx:redesign-web',
     );
     // An older install that lists only the client gets the other lines.
     const older =
       'dist\n\n# graph-rag kit: the generated API client is compared byte for byte (D36)\napps/redesign-web/src/app/api/\n';
     expect(w.withPrettierIgnore(older)).toBe(
-      `${older}apps/redesign-web/src/app/mock-api/\napps/redesign-web-e2e/src/support/mock-api.ts\n`,
+      `${older}apps/redesign-web/src/app/mock-api/\napps/redesign-web-e2e/src/support/mock-api.ts\napps/redesign-web/src/app/preview/\n`,
     );
     // Nx Cloud, and a command in place of a framework target, fail.
     write(

@@ -14,6 +14,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -384,6 +385,25 @@ function probesFor(framework: string): Probes {
       "export const paint = (el: HTMLElement) => {\n  el.style.display = 'block';\n};\n",
       ['no-restricted-syntax'],
     ],
+    // Raw HTML (D31), except in the chat designs preview, which ci compares
+    // with what chat-preview writes and lint does not read (D36).
+    'src/app/probe/raw-html.ts': [
+      'export const paint = (el: HTMLElement, html: string) => {\n  el.innerHTML = html;\n};\n',
+      ['no-restricted-syntax'],
+    ],
+    'src/app/preview/probe.ts': [
+      'export const paint = (el: HTMLElement, html: string) => {\n  el.innerHTML = html;\n};\n',
+      [],
+    ],
+    'src/app/probe/raw-html-set.ts': [
+      "export const paint = (el: HTMLElement, html: string) => {\n  Reflect.set(el, 'innerHTML', html);\n};\n",
+      ['no-restricted-syntax'],
+    ],
+    // The preview is a picture for review, never a part of the app (D36).
+    'src/app/probe/uses-preview.ts': [
+      "import { CHAT_DESIGNS } from '../preview/designs';\n\nexport const designs = CHAT_DESIGNS;\n",
+      ['no-restricted-syntax'],
+    ],
     'src/app/probe/alias.ts': [
       `import { ${{ angular: "Component as Cmp } from '@angular/core'", react: "createElement as ce } from 'react'", next: "createElement as ce } from 'react'", vue: "defineComponent as dc } from 'vue'" }[framework]};\n\nexport const made = ${{ angular: 'Cmp', react: 'ce', next: 'ce', vue: 'dc' }[framework]};\n`,
       ['no-restricted-syntax'],
@@ -477,6 +497,16 @@ function probesFor(framework: string): Probes {
     ngComponent(probes, 'src/app/probe/inline-style.ts', '', [], {
       html: '<p style="color: red">i</p>\n',
       htmlRules: ['@angular-eslint/template/no-inline-styles'],
+    });
+    ngComponent(probes, 'src/app/probe/inner-html.ts', '', [], {
+      body: " protected readonly html = ''; ",
+      html: '<div [innerHTML]="html"></div>\n',
+      htmlRules: ['no-restricted-syntax'],
+    });
+    ngComponent(probes, 'src/app/probe/inner-html-case.ts', '', [], {
+      body: " protected readonly html = ''; ",
+      html: '<div [innerHtml]="html"></div>\n',
+      htmlRules: ['no-restricted-syntax'],
     });
     ngComponent(probes, 'src/app/probe/async-pipe.ts', '', [], {
       body: ' protected readonly total = null; ',
@@ -600,6 +630,14 @@ function probesFor(framework: string): Probes {
       "import styles from './card.module.css';\n\nexport function Styled() {\n  return <p className={styles['card']}>s</p>;\n}\n",
       ['no-restricted-imports'],
     ];
+    probes['src/app/probe/dangerous.tsx'] = [
+      'export const Raw = ({ html }: { html: string }) => (\n  <div dangerouslySetInnerHTML={{ __html: html }} />\n);\n',
+      ['no-restricted-syntax'],
+    ];
+    probes['src/app/probe/srcdoc.tsx'] = [
+      'export const Framed = ({ html }: { html: string }) => <iframe title="f" srcdoc={html} />;\n',
+      ['no-restricted-syntax'],
+    ];
     probes['src/app/probe/spread-style.tsx'] = [
       "export const Spread = () => <p {...{ style: { display: 'block' } }}>s</p>;\n",
       ['no-restricted-syntax'],
@@ -645,6 +683,18 @@ function probesFor(framework: string): Probes {
     probes['src/app/probe/StyleBinding.vue'] = [
       '<script setup lang="ts">\nconst tone = { display: \'block\' };\n</script>\n\n<template>\n  <p :style="tone">\n    b\n  </p>\n</template>\n',
       ['vue/no-restricted-v-bind'],
+    ];
+    probes['src/app/probe/VHtml.vue'] = [
+      '<script setup lang="ts">\nconst html = \'\';\n</script>\n\n<template>\n  <div v-html="html"></div>\n</template>\n',
+      ['vue/no-v-html'],
+    ];
+    probes['src/app/probe/BoundHtml.vue'] = [
+      '<script setup lang="ts">\nconst html = \'\';\n</script>\n\n<template>\n  <div :inner-h-t-m-l.camel="html"></div>\n</template>\n',
+      ['vue/no-restricted-v-bind'],
+    ];
+    probes['src/app/probe/BoundHtmlObject.vue'] = [
+      '<script setup lang="ts">\nconst html = \'\';\n</script>\n\n<template>\n  <div v-bind="{ innerHTML: html }"></div>\n</template>\n',
+      ['vue/no-restricted-syntax'],
     ];
     probes['src/app/probe/StyleBlock.vue'] = [
       '<script setup lang="ts"></script>\n\n<template>\n  <p>s</p>\n</template>\n\n<style>\np {\n  display: block;\n}\n</style>\n',
@@ -1043,12 +1093,12 @@ describe('Invoices', () => {
   }
   const routesPath = join(app, 'src', 'app', 'app.routes.ts');
   const routes = readFileSync(routesPath, 'utf8');
-  expect(routes).toContain("[{ path: '', component: Start }]");
+  expect(routes).toContain("  { path: '', component: Start },\n");
   writeFileSync(
     routesPath,
     routes.replace(
-      "[{ path: '', component: Start }]",
-      "[\n  { path: '', component: Start },\n  {\n    path: 'resolve-a-billing-query',\n    title: 'Billing queries',\n    loadComponent: () => import('./resolve-a-billing-query/invoices').then((m) => m.Invoices),\n  },\n]",
+      "  { path: '', component: Start },\n",
+      "  { path: '', component: Start },\n  {\n    path: 'resolve-a-billing-query',\n    title: 'Billing queries',\n    loadComponent: () => import('./resolve-a-billing-query/invoices').then((m) => m.Invoices),\n  },\n",
     ),
   );
   const checks = run(
@@ -1163,8 +1213,8 @@ describe('CheckAnInvoice', () => {
     },
     route: [
       'src/app/app.routes.ts',
-      "[{ path: '', component: Start }]",
-      "[\n  { path: '', component: Start },\n  {\n    path: 'check-an-invoice',\n    title: 'Check an invoice',\n    loadComponent: () =>\n      import('./check-an-invoice/check-an-invoice').then((m) => m.CheckAnInvoice),\n  },\n]",
+      "  { path: '', component: Start },\n",
+      "  { path: '', component: Start },\n  {\n    path: 'check-an-invoice',\n    title: 'Check an invoice',\n    loadComponent: () =>\n      import('./check-an-invoice/check-an-invoice').then((m) => m.CheckAnInvoice),\n  },\n",
     ],
   },
   react: {
@@ -1209,8 +1259,8 @@ describe('CheckAnInvoice', () => {
     },
     route: [
       'src/app/routes.tsx',
-      "export const routes: AppRoute[] = [{ path: '/', element: <Start /> }];",
-      "export const routes: AppRoute[] = [\n  { path: '/', element: <Start /> },\n  {\n    path: '/check-an-invoice',\n    title: 'Check an invoice',\n    element: <CheckAnInvoice />,\n  },\n];",
+      "  { path: '/', element: <Start /> },\n",
+      "  { path: '/', element: <Start /> },\n  {\n    path: '/check-an-invoice',\n    title: 'Check an invoice',\n    element: <CheckAnInvoice />,\n  },\n",
     ],
   },
   next: {
@@ -1317,8 +1367,8 @@ describe('CheckAnInvoiceView', () => {
     },
     route: [
       'src/router/index.ts',
-      "export const routes = [{ path: '/', name: 'start', component: StartView }];",
-      "export const routes = [\n  { path: '/', name: 'start', component: StartView },\n  {\n    path: '/check-an-invoice',\n    name: 'check-an-invoice',\n    meta: { title: 'Check an invoice' },\n    component: () => import('../app/check-an-invoice/CheckAnInvoiceView.vue'),\n  },\n];",
+      "  { path: '/', name: 'start', component: StartView },\n",
+      "  { path: '/', name: 'start', component: StartView },\n  {\n    path: '/check-an-invoice',\n    name: 'check-an-invoice',\n    meta: { title: 'Check an invoice' },\n    component: () => import('../app/check-an-invoice/CheckAnInvoiceView.vue'),\n  },\n",
     ],
   },
 };
@@ -1408,6 +1458,166 @@ function acceptanceProbe(repo: string, framework: string) {
     recursive: true,
     force: true,
   });
+}
+
+/** Text only one of the example's chat designs holds (chat-result-bug). */
+const DESIGN_TEXT =
+  'The credit note was accepted for more than the invoice total';
+
+/** A Playwright test of the preview, run with REDESIGN_PREVIEW_CHAT=true. */
+const PREVIEW_SPEC = `import { expect, test } from '@playwright/test';
+
+test('shows a chat design inside its box, in the app theme', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/preview/chat');
+  await expect(page.getByRole('heading', { name: 'Chat designs' })).toBeVisible();
+  await page.getByRole('link', { name: 'Answer: bug' }).click();
+  await expect(page.getByRole('heading', { name: 'Answer: bug' })).toBeVisible();
+  const box = page.locator('[data-chat-design]');
+  await expect(box).toHaveAttribute('inert', '');
+  await expect(box.getByText('${DESIGN_TEXT}')).toBeVisible();
+  // The design's body classes sit inside the box, so they cannot undo it.
+  await expect(box).toHaveClass(/transform-gpu/);
+  // The design's fixed panel stays inside the box.
+  const outer = (await box.boundingBox())!;
+  const panel = (await box.locator('aside').boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(outer.x);
+  expect(panel.y).toBeGreaterThanOrEqual(outer.y);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
+  // Its classes have CSS (Tailwind read the designs), and follow the toggle.
+  const background = () =>
+    box.evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundColor);
+  const before = await background();
+  expect(before).not.toBe('rgba(0, 0, 0, 0)');
+  await page.getByRole('button', { name: /switch to the (light|dark) theme/i }).click();
+  await expect.poll(background).not.toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('is not served when the setting is off', async ({ page }) => {
+  const response = await page.goto('/preview/chat/chat-result-bug');
+  await page.waitForLoadState('networkidle');
+  // Next.js answers 404; the other apps have no such route.
+  if (response?.status() !== 404)
+    await expect(page.locator('[data-chat-design]')).toHaveCount(0);
+  await expect(page.getByText('${DESIGN_TEXT}')).toHaveCount(0);
+});
+`;
+
+/** Every file under the given folders (that exist), as text. */
+function filesUnder(dirs: string[]): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(js|mjs|html|json|txt|rsc)$/.test(entry.name))
+        out.push(readFileSync(path, 'utf8'));
+    }
+  };
+  for (const dir of dirs) if (existsSync(dir)) walk(dir);
+  return out;
+}
+
+/**
+ * The chat designs preview (D36) in the real app: the example's chat
+ * designs normalized, chat-preview writes the preview, ci holds it, lint,
+ * tests and the build pass. Off, the designs are not in what the browser
+ * loads; on, Playwright opens one in both themes.
+ */
+function previewProbe(repo: string, framework: string) {
+  const app = join(repo, 'apps', 'redesign-web');
+  const chat = join(repo, 'redesign', 'chat');
+  const recorded = join(EXAMPLE, 'recorded', 'redesign', 'chat');
+  mkdirSync(chat, { recursive: true });
+  writeFileSync(
+    join(chat, 'brief.json'),
+    readFileSync(join(recorded, 'brief.json')),
+  );
+  for (const key of readdirSync(join(recorded, 'stitch'))) {
+    mkdirSync(join(chat, 'designs', key), { recursive: true });
+    writeFileSync(
+      join(chat, 'designs', key, 'source.html'),
+      readFileSync(join(recorded, 'stitch', key, 'source.html')),
+    );
+  }
+  sh(repo, 'npx --no kit-tools normalize-design --subject chat');
+  // Behind the designs, ci fails until chat-preview runs.
+  const behind = run(repo, 'npx --no kit-tools ci');
+  expect(behind.code).toBe(1);
+  expect(behind.out).toContain(
+    'check-chat-preview: apps/redesign-web/src/app/preview/designs.ts differs from what chat-preview writes',
+  );
+  const written = run(repo, 'npx --no kit-tools chat-preview');
+  expect(written.out, written.out).toContain(
+    `chat-preview: apps/redesign-web/src/app/preview (${framework}): 12 designs;`,
+  );
+  expect(run(repo, 'npx --no kit-tools ci').out).toContain(
+    'ok    check-chat-preview',
+  );
+
+  // Off (the default): the gates pass, and the browser gets no design.
+  const checks = run(
+    repo,
+    'npx nx run-many -t lint test build -p redesign-web --skip-nx-cache',
+  );
+  expect(checks.code, checks.out).toBe(0);
+  const browser =
+    framework === 'next'
+      ? [join(app, '.next', 'static')]
+      : [join(repo, 'dist', 'apps', 'redesign-web'), join(app, 'dist')];
+  const shipped = () => filesUnder(browser);
+  expect(shipped().length).toBeGreaterThan(0);
+  expect(shipped().some((t) => t.includes(DESIGN_TEXT))).toBe(false);
+  // On: built in. Next.js renders the pages on the server, whatever the
+  // setting, so Playwright below shows they answer 404 when it is off.
+  const on = run(
+    repo,
+    'REDESIGN_PREVIEW_CHAT=true npx nx run redesign-web:build --skip-nx-cache',
+  );
+  expect(on.code, on.out).toBe(0);
+  expect(shipped().some((t) => t.includes(DESIGN_TEXT))).toBe(
+    framework !== 'next',
+  );
+
+  // Playwright, with the browser set to light and to dark.
+  sh(
+    repo,
+    `npx playwright install ${process.env.CI ? '--with-deps ' : ''}chromium`,
+  );
+  const specPath = join(
+    repo,
+    'apps',
+    'redesign-web-e2e',
+    'src',
+    'chat-preview.spec.ts',
+  );
+  writeFileSync(specPath, PREVIEW_SPEC);
+  const e2e = run(
+    repo,
+    'REDESIGN_PREVIEW_CHAT=true npx nx run redesign-web-e2e:e2e --skip-nx-cache --grep=inside.its.box',
+  );
+  expect(e2e.out, e2e.out).toContain('2 passed');
+  expect(e2e.code).toBe(0);
+  const off = run(
+    repo,
+    'npx nx run redesign-web-e2e:e2e --skip-nx-cache --grep=setting.is.off',
+  );
+  expect(off.out, off.out).toContain('2 passed');
+  expect(off.code).toBe(0);
+  rmSync(specPath);
+
+  // Without designs, the preview is empty again and ci passes.
+  rmSync(chat, { recursive: true, force: true });
+  sh(repo, 'npx --no kit-tools chat-preview');
+  expect(
+    readFileSync(join(app, 'src', 'app', 'preview', 'designs.ts'), 'utf8'),
+  ).toContain(
+    'export const CHAT_DESIGNS: readonly ChatDesign[] = Object.freeze([]);',
+  );
+  sh(repo, 'npx --no kit-tools redesign-env');
 }
 
 /**
@@ -1618,6 +1828,7 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
 
     rulesProbe(repo, framework);
     apiClientProbe(repo, framework);
+    previewProbe(repo, framework);
 
     // The banner setting reaches the app: off, the unit tests see it off.
     const off = run(

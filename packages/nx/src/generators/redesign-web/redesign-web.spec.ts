@@ -180,6 +180,17 @@ describe('redesign-web', () => {
     expect(text(tree, `${APP}/src/redesign-env.ts`)).toContain(
       'showDisclaimerBanner: true,',
     );
+    // D36: the chat designs preview, off until REDESIGN_PREVIEW_CHAT is true.
+    expect(text(tree, `${APP}/src/redesign-env.ts`)).toContain(
+      "export { previewRoutes } from './app/preview/off';",
+    );
+    expect(text(tree, `${APP}/src/app/app.routes.ts`)).toContain(
+      '...previewRoutes',
+    );
+    expect(text(tree, `${APP}/src/app/preview/designs.ts`)).toContain(
+      'export const CHAT_DESIGNS',
+    );
+    expect(text(tree, '.prettierignore')).toContain(`${APP}/src/app/preview/`);
     // The shell replaces the welcome page.
     expect(tree.exists(`${APP}/src/app/nx-welcome.ts`)).toBe(false);
     expect(tree.exists(`${APP}/src/app/app.css`)).toBe(false);
@@ -403,6 +414,15 @@ describe('redesign-web', () => {
     expect(plugin.calls).toHaveLength(1);
     expect(ciProblems(tree)).toEqual([]);
     expect(text(tree, `${APP}/src/app/app.html`)).toBe('<p>our layout</p>\n');
+    // The preview is chat-preview's once it exists; a missing one comes back.
+    tree.write(`${APP}/src/app/preview/designs.ts`, '// ours\n');
+    await redesignWebGenerator(tree, { skills: false }, plugin.load);
+    expect(text(tree, `${APP}/src/app/preview/designs.ts`)).toBe('// ours\n');
+    tree.delete(`${APP}/src/app/preview`);
+    await redesignWebGenerator(tree, { skills: false }, plugin.load);
+    expect(text(tree, `${APP}/src/app/preview/routes.ts`)).toContain(
+      'export const previewRoutes',
+    );
     expect(text(tree, `${APP}/src/styles.css`)).toContain(
       '.ours { display: block; }',
     );

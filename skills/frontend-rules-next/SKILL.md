@@ -33,13 +33,14 @@ they differ:
 | `src/app/ui/`                                  | Reusable components that take content through `children` (rule 9)                                                                                                            |
 | `src/app/mock-api/`                            | The route acceptance tests send the mock's answers to (`route.ts`, its spec); not a screen. Written by `api-client`, never by hand                                           |
 | `src/app/api/`                                 | The typed API client, entered through `index.ts`, never a route segment (no `route.ts` or `page.tsx` there). Written by `api-client`, never by hand (see "The API client")   |
+| `src/app/preview/`                             | The chat designs preview, served at `/preview/chat` when `REDESIGN_PREVIEW_CHAT` is true; not a screen. Written by `chat-preview`, never by hand                             |
 | `src/redesign-env.ts`                          | Build-time settings, rewritten before every build and gitignored; read it                                                                                                    |
 | `src/app/layout.tsx` and the other shell files | The app shell, the team's to change: navigation, light/dark toggle, disclaimer banner, and the one stylesheet import                                                         |
 
 The layout is advice, except where a rule below names a lint id, and
 except that `npx --no kit-tools ci` (`check-conversion`) fails a folder
-of `src/app/` that is neither an approved screen nor `api`, `ui` or
-`mock-api`, and a converted screen without its entry file or route. The API
+of `src/app/` that is neither an approved screen nor `api`, `ui`,
+`mock-api` or `preview`, and a converted screen without its entry file or route. The API
 client's methods return Promises of the inventory's types, whatever the
 transport (mock, REST or gRPC).
 
@@ -126,6 +127,12 @@ transport (mock, REST or gRPC).
     shows (advice).
 11. **Loading, empty and error states** for every read a page makes:
     `loading.tsx`, an empty message, `error.tsx` (advice).
+12. **Text, never raw HTML**: no `dangerouslySetInnerHTML` or `srcDoc`,
+    no `innerHTML` or `insertAdjacentHTML` in code: answers carry what users
+    typed. Lint: `no-restricted-syntax`. The chat designs preview in
+    `src/app/preview/` and the root layout's theme script
+    (`APPLY_STORED_THEME`) are the kit's and the only exceptions; never
+    import from the preview (lint refuses it).
 
 ## The API client
 
@@ -179,5 +186,6 @@ replaces the team's. A person puts the block back with
 - `npx nx run redesign-web-e2e:e2e` passes (once per machine:
   `npx playwright install chromium`).
 - `npx --no kit-tools ci` reports `ok    check-redesign-web`,
-  `ok    check-api-client` and `ok    check-conversion`.
+  `ok    check-api-client`, `ok    check-chat-preview` and
+  `ok    check-conversion`.
 - Every advice rule above holds in the files you changed.
