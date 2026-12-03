@@ -1,0 +1,44 @@
+<h1 class="text-2xl font-semibold">Rejected credit notes</h1>
+<p class="mt-2 text-text-muted">
+  Enter the credit note a customer asked for to see why it did not go through.
+</p>
+<form
+  class="mt-4 flex items-end gap-2"
+  (submit)="tryCreditNote($event, invoiceId.value, amount.valueAsNumber)"
+>
+  <app-field label="Invoice id" control="explain-a-rejected-credit-note-id">
+    <input
+      #invoiceId
+      id="explain-a-rejected-credit-note-id"
+      name="id"
+      type="text"
+      class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
+    />
+  </app-field>
+  <app-field label="Amount" control="explain-a-rejected-credit-note-amount">
+    <input
+      #amount
+      id="explain-a-rejected-credit-note-amount"
+      name="amount"
+      type="number"
+      min="0"
+      step="0.01"
+      class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
+    />
+  </app-field>
+  <app-button [busy]="store.trying()">Try the credit note</app-button>
+</form>
+@if (store.accepted()) {
+  <p role="status" class="mt-4">
+    The credit note went through, so there is nothing to explain.
+  </p>
+}
+@if (store.reason(); as reason) {
+  @if (store.tried(); as tried) {
+    <app-panel title="Why the credit note was refused">
+      <p>Invoice {{ tried.id }}, credit note of {{ tried.amount.toFixed(2) }}</p>
+      <p class="font-semibold">{{ store.plainReason() }}</p>
+      <p class="text-text-muted">The backend said: {{ reason }}</p>
+    </app-panel>
+  }
+}

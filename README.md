@@ -318,9 +318,12 @@ says so, and the generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order (next: the rest of Phase 7, a
-  recorded converted app the kit's own tests replay; then the backend's
-  API and data contracts)
+- Phase prompts and tools, in phase order (next: the backend's API and data
+  contracts)
+- Endpoints the approved screens' designs assume but the backend lacks,
+  such as a list of a month's invoices for closing the month: Phase 7
+  converts a screen with the endpoints the brief names, and the gap shows
+  only in the screen's pull request
 - A real chat panel in the sample app, talking to the triage service, once
   the app has a real backend to sit beside
 - Graph stores beyond Neo4j (Amazon Neptune, Azure Cosmos DB, Google Spanner

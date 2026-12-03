@@ -1,0 +1,53 @@
+<h1 class="text-2xl font-semibold">Correct a closed month</h1>
+<p class="mt-2 text-text-muted">
+  An invoice in a closed month is locked and never edited: correct it with a
+  credit note.
+</p>
+<div class="mt-4 max-w-xs">
+  <app-field label="Invoice id" control="correct-a-closed-month-id">
+    <input
+      #invoiceId
+      id="correct-a-closed-month-id"
+      type="text"
+      class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
+    />
+  </app-field>
+</div>
+<app-panel title="Lock the invoice">
+  <form (submit)="lock($event, invoiceId.value)">
+    <app-button [busy]="store.locking()">Lock</app-button>
+  </form>
+</app-panel>
+<app-panel title="Issue a credit note">
+  <form
+    class="flex items-end gap-2"
+    (submit)="issueCreditNote($event, invoiceId.value, amount.valueAsNumber)"
+  >
+    <app-field label="Amount" control="correct-a-closed-month-amount">
+      <input
+        #amount
+        id="correct-a-closed-month-amount"
+        name="amount"
+        type="number"
+        min="0"
+        step="0.01"
+        class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
+      />
+    </app-field>
+    <app-button [busy]="store.crediting()">Issue credit note</app-button>
+  </form>
+</app-panel>
+@if (store.locked(); as id) {
+  <p role="status" class="mt-4">Invoice {{ id }} is <app-badge>Locked</app-badge></p>
+}
+@if (store.credited(); as note) {
+  <p role="status" class="mt-4">
+    Credit note of {{ note.amount.toFixed(2) }} added to invoice {{ note.id }}
+  </p>
+}
+@if (store.lockError(); as reason) {
+  <p role="alert" class="mt-4 text-status-bug">The invoice could not be locked: {{ reason }}</p>
+}
+@if (store.creditError(); as reason) {
+  <p role="alert" class="mt-4 text-status-bug">The credit note was refused: {{ reason }}</p>
+}

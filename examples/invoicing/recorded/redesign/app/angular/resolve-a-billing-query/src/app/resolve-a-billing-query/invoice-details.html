@@ -1,0 +1,24 @@
+<app-panel [title]="'Invoice ' + invoice().number">
+  <p>
+    {{ invoice().customer }}, issued on {{ invoice().issuedOn }}
+    <app-badge>{{ invoice().status }}</app-badge>
+  </p>
+  <table class="w-full text-left">
+    <thead class="text-text-muted">
+      <tr>
+        <th scope="col">Description</th>
+        <th scope="col">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (line of invoice().lines; track $index) {
+        <tr class="border-t border-border-subtle">
+          <td>{{ line.description }}</td>
+          <td>{{ line.amount.toFixed(2) }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <p class="font-semibold">Total <span>{{ invoice().total.toFixed(2) }}</span></p>
+  <ng-content />
+</app-panel>

@@ -1,0 +1,66 @@
+{
+  "screen": "correct-a-closed-month",
+  "spec_hash": "sha256:10310d090968f3bf102a6a80da2ad363107448e90239c037c3aff4e0e9a4efe1",
+  "scenarios": [
+    {
+      "id": "invoicing.locking.c23d",
+      "steps": [
+        {
+          "step": "Given a user with the \"Finance.Admin\" role",
+          "quotes": [
+            "await page.goto('/correct-a-closed-month');"
+          ]
+        },
+        {
+          "step": "When the user locks an invoice by id",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cc-open-1');",
+            "await page.getByRole('button', { name: 'Lock' }).click();"
+          ]
+        },
+        {
+          "step": "Then the invoice status is set to \"Locked\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('status')).toHaveText(\n'Invoice cc-open-1 is Locked',\n);"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "The brief gives this screen only the lock endpoint (EP-0004), which answers with nothing, so the screen cannot read the invoice back to show that its status is now \"Locked\": it shows a fixed Locked badge once the lock call succeeds. The test checks that confirmation, with the id the person typed, which is the nearest thing the screen shows. The Finance.Admin role is not modelled by the mock; the test only opens the screen."
+    },
+    {
+      "id": "invoicing.credit-notes.b7cc",
+      "steps": [
+        {
+          "step": "Given an invoice with status \"Paid\"",
+          "quotes": [
+            "method: 'issueCreditNote',\nargs: { id: 'cc-paid-2', body: { amount: 40 } },\nresolve: null,"
+          ]
+        },
+        {
+          "step": "And a user with the \"Finance.Write\" role",
+          "quotes": [
+            "await page.goto('/correct-a-closed-month');"
+          ]
+        },
+        {
+          "step": "When the user submits a credit note amount",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cc-paid-2');",
+            "await page.getByRole('spinbutton', { name: 'Amount' }).fill('40');",
+            "await page.getByRole('button', { name: 'Issue credit note' }).click();"
+          ]
+        },
+        {
+          "step": "Then the credit note is added to the invoice",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('status')).toHaveText(\n'Credit note of 40.00 added to invoice cc-paid-2',\n);"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "The screen has no read endpoint (the brief gives it EP-0004 and EP-0002 only), so it cannot show the invoice's status: the Given that cc-paid-2 is \"Paid\" is only implied by the mock accepting the credit note, and nothing on the page shows it. Nor can it show the credit note on the invoice; the Then is checked by the confirmation the screen builds from the id and amount typed once the call succeeds, the nearest thing it shows."
+    }
+  ],
+  "model": "claude-opus-5-5"
+}

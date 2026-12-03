@@ -1,0 +1,33 @@
+{
+  "screen": "close-the-month",
+  "spec_hash": "sha256:f94b09a97f125c53d9969db91ef35856df4daab294f3b58d5955b0beef5008a0",
+  "scenarios": [
+    {
+      "id": "invoicing.locking.c23d",
+      "steps": [
+        {
+          "step": "Given a user with the \"Finance.Admin\" role",
+          "quotes": [
+            "await page.goto('/close-the-month');"
+          ]
+        },
+        {
+          "step": "When the user locks an invoice by id",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cm-open-1');",
+            "await page.getByRole('button', { name: 'Lock' }).click();"
+          ]
+        },
+        {
+          "step": "Then the invoice status is set to \"Locked\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('status')).toHaveText(\n'Invoice cm-open-1 is Locked',\n);"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "The brief gives this screen only the lock endpoint (EP-0004), which answers with nothing, so the screen cannot read the invoice back to show that its status is now \"Locked\": it shows a fixed Locked badge once the lock call succeeds. The test checks that confirmation, with the id the person typed, which is the nearest thing the screen shows. The Finance.Admin role is not modelled by the mock; the test only opens the screen."
+    }
+  ],
+  "model": "claude-opus-5-5"
+}

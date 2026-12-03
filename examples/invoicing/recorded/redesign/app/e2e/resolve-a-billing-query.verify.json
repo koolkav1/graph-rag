@@ -1,0 +1,149 @@
+{
+  "screen": "resolve-a-billing-query",
+  "spec_hash": "sha256:51a4cff0ca62225aa8d71c5496ac6a503235a0495c7ead6c86a2282c2c9da862",
+  "scenarios": [
+    {
+      "id": "invoicing.invoices.2d9d",
+      "steps": [
+        {
+          "step": "Given an invoice exists with the requested id",
+          "quotes": [
+            "method: 'getInvoice',\nargs: { id: 'rq-paid-1' },\nresolve: {"
+          ]
+        },
+        {
+          "step": "When the client requests the invoice by id",
+          "quotes": [
+            "await page.getByRole('searchbox', { name: 'Invoice id' }).fill('rq-paid-1');",
+            "await page.getByRole('button', { name: 'Look up' }).click();"
+          ]
+        },
+        {
+          "step": "Then the invoice is returned",
+          "quotes": [
+            "const invoice = page.getByRole('region', { name: 'Invoice A-0201' });",
+            "await expect(invoice.getByRole('row', { name: /Setup fee/ })).toContainText(\n'50.00',\n);",
+            "await expect(invoice).toContainText('Total 150.00');"
+          ]
+        }
+      ],
+      "verdict": "covers",
+      "note": null
+    },
+    {
+      "id": "invoicing.invoices.faed",
+      "steps": [
+        {
+          "step": "Given no invoice exists with the requested id",
+          "quotes": [
+            "args: { id: 'rq-missing-2' },\nreject: { status: 404, body: { title: 'Not Found' } },"
+          ]
+        },
+        {
+          "step": "When the client requests the invoice by id",
+          "quotes": [
+            "await page\n.getByRole('searchbox', { name: 'Invoice id' })\n.fill('rq-missing-2');",
+            "await page.getByRole('button', { name: 'Look up' }).click();"
+          ]
+        },
+        {
+          "step": "Then the request fails with \"No invoice with that id\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('alert')).toHaveText(\n'No invoice with that id',\n);"
+          ]
+        }
+      ],
+      "verdict": "covers",
+      "note": null
+    },
+    {
+      "id": "invoicing.credit-notes.b7cc",
+      "steps": [
+        {
+          "step": "Given an invoice with status \"Paid\"",
+          "quotes": [
+            "args: { id: 'rq-paid-3' },",
+            "status: 'Paid',",
+            "method: 'issueCreditNote',\nargs: { id: 'rq-paid-3', body: { amount: 30 } },\nresolve: null,"
+          ]
+        },
+        {
+          "step": "And a user with the \"Finance.Write\" role",
+          "quotes": [
+            "await page.goto('/resolve-a-billing-query');"
+          ]
+        },
+        {
+          "step": "When the user submits a credit note amount",
+          "quotes": [
+            "await page.getByRole('spinbutton', { name: 'Amount' }).fill('30');",
+            "await page.getByRole('button', { name: 'Credit' }).click();"
+          ]
+        },
+        {
+          "step": "Then the credit note is added to the invoice",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('status')).toHaveText(\n'Credit note of 30.00 added to invoice A-0203',\n);"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "The Then is checked by the confirmation the screen builds from the amount typed and the invoice's number once issueCreditNote succeeds; the screen does not read the invoice again after the credit, so it never shows the credit on the invoice itself (Invoice.creditedAmount), and the test cannot check that it was added. That confirmation is the nearest thing the screen shows."
+    },
+    {
+      "id": "invoicing.credit-notes.394d",
+      "steps": [
+        {
+          "step": "Given an invoice whose status is not \"Paid\"",
+          "quotes": [
+            "args: { id: 'rq-open-4' },",
+            "status: 'Open',"
+          ]
+        },
+        {
+          "step": "When the user submits a credit note amount",
+          "quotes": [
+            "await page.getByRole('spinbutton', { name: 'Amount' }).fill('80');",
+            "await page.getByRole('button', { name: 'Credit' }).click();"
+          ]
+        },
+        {
+          "step": "Then the request is rejected with \"Only paid invoices can be credited\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('alert')).toHaveText(\n'The credit note was refused: Only paid invoices can be credited',\n);"
+          ]
+        }
+      ],
+      "verdict": "covers",
+      "note": null
+    },
+    {
+      "id": "invoicing.credit-notes.1cde",
+      "steps": [
+        {
+          "step": "Given an invoice with status \"Paid\"",
+          "quotes": [
+            "args: { id: 'rq-paid-5' },",
+            "status: 'Paid',\ntotal: 60,"
+          ]
+        },
+        {
+          "step": "When the user submits an amount above the invoice total",
+          "quotes": [
+            "await page.getByRole('spinbutton', { name: 'Amount' }).fill('75');",
+            "await page.getByRole('button', { name: 'Credit' }).click();"
+          ]
+        },
+        {
+          "step": "Then the request is rejected with \"Credit note exceeds invoice total\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('alert')).toHaveText(\n'The credit note was refused: Credit note exceeds invoice total',\n);"
+          ]
+        }
+      ],
+      "verdict": "covers",
+      "note": null
+    }
+  ],
+  "model": "claude-opus-5-5"
+}

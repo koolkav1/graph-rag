@@ -1,0 +1,62 @@
+{
+  "screen": "check-an-invoice",
+  "spec_hash": "sha256:f57dde0a63ff794f616a251400b14cde92d98e44bc994c1d41168b79b32f145e",
+  "scenarios": [
+    {
+      "id": "invoicing.invoices.2d9d",
+      "steps": [
+        {
+          "step": "Given an invoice exists with the requested id",
+          "quotes": [
+            "method: 'getInvoice',\nargs: { id: 'ci-paid-1' },\nresolve: {"
+          ]
+        },
+        {
+          "step": "When the client requests the invoice by id",
+          "quotes": [
+            "await page.getByRole('searchbox', { name: 'Invoice id' }).fill('ci-paid-1');",
+            "await page.getByRole('button', { name: 'Look up' }).click();"
+          ]
+        },
+        {
+          "step": "Then the invoice is returned",
+          "quotes": [
+            "const invoice = page.getByRole('region', { name: 'Invoice A-0101' });",
+            "await expect(invoice).toContainText('Paid');",
+            "await expect(invoice).toContainText('2026-03-02');",
+            "await expect(invoice).toContainText('120.00');"
+          ]
+        }
+      ],
+      "verdict": "covers",
+      "note": null
+    },
+    {
+      "id": "invoicing.invoices.faed",
+      "steps": [
+        {
+          "step": "Given no invoice exists with the requested id",
+          "quotes": [
+            "args: { id: 'ci-missing-1' },\nreject: { status: 404, body: { title: 'Not Found' } },"
+          ]
+        },
+        {
+          "step": "When the client requests the invoice by id",
+          "quotes": [
+            "await page\n.getByRole('searchbox', { name: 'Invoice id' })\n.fill('ci-missing-1');",
+            "await page.getByRole('button', { name: 'Look up' }).click();"
+          ]
+        },
+        {
+          "step": "Then the request fails with \"No invoice with that id\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('alert')).toHaveText(\n'No invoice with that id',\n);"
+          ]
+        }
+      ],
+      "verdict": "covers",
+      "note": null
+    }
+  ],
+  "model": "claude-opus-5-5"
+}

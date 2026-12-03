@@ -1,0 +1,67 @@
+{
+  "screen": "explain-a-rejected-credit-note",
+  "spec_hash": "sha256:c51ed708bbc7d1771c92d947115f344939a9f66f96953e96d4dc022ff95d8799",
+  "scenarios": [
+    {
+      "id": "invoicing.credit-notes.394d",
+      "steps": [
+        {
+          "step": "Given an invoice whose status is not \"Paid\"",
+          "quotes": [
+            "method: 'issueCreditNote',\nargs: { id: 'ex-open-1', body: { amount: 50 } },",
+            "body: { title: 'Only paid invoices can be credited' },"
+          ]
+        },
+        {
+          "step": "When the user submits a credit note amount",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('ex-open-1');",
+            "await page.getByRole('spinbutton', { name: 'Amount' }).fill('50');",
+            "await page.getByRole('button', { name: 'Try the credit note' }).click();"
+          ]
+        },
+        {
+          "step": "Then the request is rejected with \"Only paid invoices can be credited\"",
+          "quotes": [
+            "const why = page.getByRole('region', {\nname: 'Why the credit note was refused',\n});",
+            "await expect(why).toContainText('The invoice has not been paid yet.');",
+            "await expect(why).toContainText('Only paid invoices can be credited');"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "The screen has no read endpoint (the brief gives it EP-0002 only), so it cannot show the invoice's status: the Given that ex-open-1 is not \"Paid\" is only implied by the mock's rejection reason, and nothing on the page shows the status. When and Then are carried out; the plain-words line the screen derives from the reason makes the Then's check depend on the screen, not only on the mock's text."
+    },
+    {
+      "id": "invoicing.credit-notes.1cde",
+      "steps": [
+        {
+          "step": "Given an invoice with status \"Paid\"",
+          "quotes": [
+            "method: 'issueCreditNote',\nargs: { id: 'ex-paid-2', body: { amount: 500 } },",
+            "body: { title: 'Credit note exceeds invoice total' },"
+          ]
+        },
+        {
+          "step": "When the user submits an amount above the invoice total",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('ex-paid-2');",
+            "await page.getByRole('spinbutton', { name: 'Amount' }).fill('500');",
+            "await page.getByRole('button', { name: 'Try the credit note' }).click();"
+          ]
+        },
+        {
+          "step": "Then the request is rejected with \"Credit note exceeds invoice total\"",
+          "quotes": [
+            "const why = page.getByRole('region', {\nname: 'Why the credit note was refused',\n});",
+            "await expect(why).toContainText(\n'The credit note is larger than the invoice total.',\n);",
+            "await expect(why).toContainText('Credit note exceeds invoice total');"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "The screen has no read endpoint (the brief gives it EP-0002 only), so it cannot show the invoice's status or its total: neither the Given that ex-paid-2 is \"Paid\" nor that 500 is above its total is set anywhere in the test; both are only implied by the mock's rejection reason. The Then is carried out, with the plain-words line the screen derives from the reason."
+    }
+  ],
+  "model": "claude-opus-5-5"
+}

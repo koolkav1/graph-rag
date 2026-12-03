@@ -1,0 +1,12 @@
+<app-panel [title]="'Invoice ' + invoice().number">
+  <dl class="grid grid-cols-2 gap-2">
+    <dt class="text-text-muted">Customer</dt>
+    <dd>{{ invoice().customer }}</dd>
+    <dt class="text-text-muted">Status</dt>
+    <dd><app-badge>{{ invoice().status }}</app-badge></dd>
+    <dt class="text-text-muted">Issued on</dt>
+    <dd>{{ invoice().issuedOn }}</dd>
+    <dt class="text-text-muted">Total</dt>
+    <dd class="font-semibold">{{ invoice().total.toFixed(2) }}</dd>
+  </dl>
+</app-panel>

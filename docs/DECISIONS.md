@@ -2225,3 +2225,51 @@ a model use recorded outputs, so the gates are tested without model calls.
     answers 404, where it checked nothing; `status` passes on the check's
     own fix; the prompts that renormalize the chat designs rerun
     `chat-preview`, and the upgrade notes name it.
+- 2026-12-03, the recorded converted app (build step 5g, fourth pull
+  request):
+  - **What is recorded.** The five approved screens as the
+    `screen-builder` role writes them, in all four frameworks (the
+    person's choice), and each screen's acceptance tests with the
+    `acceptance-verifier` role's reading, under
+    `examples/invoicing/recorded/redesign/app/`. Claude wrote them
+    following the two skills, each framework in a real generated app,
+    with a separate agent as the verifier, which had not seen how the
+    tests were written.
+  - **Layout.** `app/<framework>/<screen>/` holds one screen's pull
+    request as files under `apps/redesign-web/`: the screen's folder, the
+    `ui/` components it is the first to use, and the route file once that
+    screen is merged. The acceptance tests and readings sit once, in
+    `app/e2e/`, rather than per framework as planned: every framework
+    shows the same page by role and name, so the same tests and the same
+    reading hold for all four.
+  - **The replay** (`packages/nx-e2e`, a second test per framework, after
+    the install test): the pipeline's records a conversion needs (the
+    shaped 1.1 inventory, the 1.1 scenarios and their ids, the approved
+    screens, the brief and the jobs) and the API client are committed;
+    then each screen is a branch and a commit, in the brief's order, that
+    passes `check-conversion` and `check-pr --base main` and is merged.
+    Then lint, the unit tests, the build, every acceptance test in both
+    themes and `check-acceptance` once, and a test changed after its
+    reading fails `check-conversion`, Playwright and `check-acceptance`.
+    It is the recording's drift alarm (the example's README says how to
+    refresh it). Two departures from the plan: `status` is not run per
+    commit, because it walks every phase and the replay carries only what
+    Phase 7's conversion reads (the graph package's end-to-end test holds
+    `status` through Phase 7); and of `ci`'s checks the replay runs the
+    app's (`check-redesign-web`, `check-api-client`, `check-chat-preview`,
+    `check-conversion`), since `check-jobs` and `check-screens` need
+    Phases 5 and 6's records.
+  - **What the screens could not follow in the designs**, as the role
+    reports it: the brief gives close-the-month only the lock endpoint, so
+    it has no month picker or table of the month's invoices; the person
+    locks an invoice by its id. Correct-a-closed-month and
+    explain-a-rejected-credit-note have no read endpoint, so they name the
+    invoice by its id, and `CreditNoteRequest` has no reason field. The
+    verifier marks seven of the thirteen readings `partial` for this: a
+    Given about the invoice's status, or a Then about the invoice after a
+    credit, rests on the mock's answer, not on anything the screen shows.
+    Endpoints a design assumes but the backend lacks are on the roadmap.
+  - **Per framework.** Angular's lint refuses a `<label>` around projected
+    content, so its `Field` takes the control's id; Next.js calls the API
+    client only on the server (cached reads keyed by the address, server
+    actions for writes), where the mock's answers live.

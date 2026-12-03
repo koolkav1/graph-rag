@@ -1,0 +1,12 @@
+<form role="search" class="mt-4 flex items-end gap-2" (submit)="submit($event, invoiceId.value)">
+  <app-field label="Invoice id" control="resolve-a-billing-query-id">
+    <input
+      #invoiceId
+      id="resolve-a-billing-query-id"
+      name="id"
+      type="search"
+      class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
+    />
+  </app-field>
+  <app-button [busy]="busy()">Look up</app-button>
+</form>
