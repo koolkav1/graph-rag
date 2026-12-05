@@ -1,0 +1,67 @@
+{
+  "screen": "correct-a-closed-month",
+  "spec_hash": "sha256:10310d090968f3bf102a6a80da2ad363107448e90239c037c3aff4e0e9a4efe1",
+  "scenarios": [
+    {
+      "id": "invoicing.locking.c23d",
+      "steps": [
+        {
+          "step": "Given a user with the \"Finance.Admin\" role",
+          "quotes": [
+            "await page.goto('/correct-a-closed-month');"
+          ]
+        },
+        {
+          "step": "When the user locks an invoice by id",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cc-open-1');",
+            "await page.getByRole('button', { name: 'Lock' }).click();",
+            "{ method: 'lockInvoice', args: { id: 'cc-open-1' }, resolve: null },"
+          ]
+        },
+        {
+          "step": "Then the invoice status is set to \"Locked\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('status')).toHaveText(\n'Invoice cc-open-1 is Locked',\n);"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "correct-a-closed-month has EP-0004 and EP-0002 but no read of an invoice, so for the use case 'Confirm the invoice is locked' it cannot show whether an invoice is already locked: it can only lock one, and the Locked badge comes from lockInvoice resolving for cc-open-1, not from the invoice's status read back. The test proves the lock call's id (an unmatched write is refused) and the screen's Locked report, the nearest thing it shows."
+    },
+    {
+      "id": "invoicing.credit-notes.b7cc",
+      "steps": [
+        {
+          "step": "Given an invoice with status \"Paid\"",
+          "quotes": [
+            "method: 'issueCreditNote',\nargs: { id: 'cc-paid-2', body: { amount: 40 } },\nresolve: null,"
+          ]
+        },
+        {
+          "step": "And a user with the \"Finance.Write\" role",
+          "quotes": [
+            "await page.goto('/correct-a-closed-month');"
+          ]
+        },
+        {
+          "step": "When the user submits a credit note amount",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cc-paid-2');",
+            "await page.getByRole('spinbutton', { name: 'Amount' }).fill('40');",
+            "await page.getByRole('button', { name: 'Issue credit note' }).click();"
+          ]
+        },
+        {
+          "step": "Then the credit note is added to the invoice",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('status')).toHaveText(\n'Credit note of 40.00 added to invoice cc-paid-2',\n);"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "correct-a-closed-month has EP-0004 and EP-0002 but no getInvoice, so it cannot show that cc-paid-2 is Paid (or that it is locked): the Given is stood in for only by the issueCreditNote answer resolving, i.e. the backend accepting the credit. Likewise the screen cannot show the credit on the invoice; it confirms from the write resolving with the arguments the answer binds (id cc-paid-2, amount 40). The design's reason field is absent because CreditNoteRequest has none."
+    }
+  ],
+  "model": "claude-opus-5-5"
+}

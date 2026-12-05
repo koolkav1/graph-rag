@@ -1,0 +1,38 @@
+import { lazy, type ReactNode, Suspense } from 'react';
+import { previewRoutes } from '../redesign-env';
+import { Start } from './start';
+
+const CloseTheMonth = lazy(() =>
+  import('./close-the-month/close-the-month').then((m) => ({
+    default: m.CloseTheMonth,
+  })),
+);
+
+const loading = <p role="status">Loading</p>;
+
+export interface AppRoute {
+  path: string;
+  /** Listed in the navigation when set. */
+  title?: string;
+  element: ReactNode;
+}
+
+/**
+ * One route per approved screen (redesign/screens/decision.json), at
+ * /<screen key>, in the decision's order. previewRoutes is the chat designs
+ * preview (D36), which the settings module hands over only when
+ * REDESIGN_PREVIEW_CHAT is true; keep it last.
+ */
+export const routes: AppRoute[] = [
+  { path: '/', element: <Start /> },
+  {
+    path: '/close-the-month',
+    title: 'Close the month',
+    element: (
+      <Suspense fallback={loading}>
+        <CloseTheMonth />
+      </Suspense>
+    ),
+  },
+  ...previewRoutes,
+];

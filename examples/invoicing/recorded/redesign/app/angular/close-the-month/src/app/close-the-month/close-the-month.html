@@ -1,0 +1,25 @@
+<h1 class="text-2xl font-semibold">Close the month</h1>
+<p class="mt-2 text-text-muted">
+  Lock each invoice of the month by its id. A locked invoice no longer
+  changes; correct it with a credit note.
+</p>
+<form class="mt-4 flex items-end gap-2" (submit)="lock($event, invoiceId.value)">
+  <app-field label="Invoice id" control="close-the-month-id">
+    <input
+      #invoiceId
+      id="close-the-month-id"
+      name="id"
+      type="text"
+      class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
+    />
+  </app-field>
+  <app-button [busy]="store.locking()">Lock</app-button>
+</form>
+@if (store.locked(); as id) {
+  <p role="status" class="mt-4">Invoice {{ id }} is <app-badge>Locked</app-badge></p>
+}
+@if (store.error(); as reason) {
+  <p role="alert" class="mt-4 text-status-bug">
+    The invoice could not be locked: {{ reason }}
+  </p>
+}

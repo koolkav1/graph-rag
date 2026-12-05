@@ -1,0 +1,27 @@
+<h1 class="text-2xl font-semibold">Billing queries</h1>
+<p class="mt-2 text-text-muted">
+  Find the invoice a customer asks about, then credit part or all of it.
+</p>
+<app-resolve-a-billing-query-lookup-form
+  [busy]="store.loading()"
+  (lookUp)="store.lookUp($event)"
+/>
+@if (store.loading()) {
+  <p role="status" class="mt-4 text-text-muted">Looking up the invoice</p>
+}
+@if (store.lookupError(); as error) {
+  <p role="alert" class="mt-4 text-status-bug">{{ error }}</p>
+}
+@if (store.invoice(); as invoice) {
+  <app-invoice-details [invoice]="invoice">
+    <app-credit-form [busy]="store.crediting()" (credit)="store.credit($event)" />
+  </app-invoice-details>
+  @if (store.credited(); as amount) {
+    <p role="status" class="mt-4">
+      Credit note of {{ amount.toFixed(2) }} added to invoice {{ invoice.number }}
+    </p>
+  }
+}
+@if (store.creditError(); as reason) {
+  <p role="alert" class="mt-4 text-status-bug">The credit note was refused: {{ reason }}</p>
+}

@@ -1,0 +1,34 @@
+{
+  "screen": "close-the-month",
+  "spec_hash": "sha256:f94b09a97f125c53d9969db91ef35856df4daab294f3b58d5955b0beef5008a0",
+  "scenarios": [
+    {
+      "id": "invoicing.locking.c23d",
+      "steps": [
+        {
+          "step": "Given a user with the \"Finance.Admin\" role",
+          "quotes": [
+            "await page.goto('/close-the-month');"
+          ]
+        },
+        {
+          "step": "When the user locks an invoice by id",
+          "quotes": [
+            "await page.getByRole('textbox', { name: 'Invoice id' }).fill('cm-open-1');",
+            "await page.getByRole('button', { name: 'Lock' }).click();",
+            "{ method: 'lockInvoice', args: { id: 'cm-open-1' }, resolve: null },"
+          ]
+        },
+        {
+          "step": "Then the invoice status is set to \"Locked\"",
+          "quotes": [
+            "await expect(page.getByRole('main').getByRole('status')).toHaveText(\n'Invoice cm-open-1 is Locked',\n);"
+          ]
+        }
+      ],
+      "verdict": "partial",
+      "note": "close-the-month has only EP-0004 (lockInvoice), no read of an invoice, so it cannot show the invoice's status as the backend holds it: the Locked badge is drawn from lockInvoice resolving for the id typed, not read back. The design's month picker and table of the month's invoices with their status are absent; the person types an id. The test proves the lock call is made for cm-open-1 (an unmatched write is refused) and that the screen reports it Locked, the nearest thing it can show."
+    }
+  ],
+  "model": "claude-opus-5-5"
+}

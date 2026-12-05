@@ -4,16 +4,16 @@ A tiny invented product (an invoicing backend and frontend, a Jira export and
 two snapshots) that the kit's tests run the pipeline against. None of it is
 real code, and none of it comes from any real product.
 
-| Path                       | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repos/<repo>/<snapshot>/` | The source tree of each repo at the end of each snapshot                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `history.json`             | The commits that build each repo's git history, oldest first. A commit with `edits` changes those lines; the last commit of a snapshot copies its tree                                                                                                                                                                                                                                                                                                                |
-| `example.env`              | The settings, as a user would put them in `.env`                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `jira/export.csv`          | A Jira CSV export                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `jira/later.csv`           | Two tickets filed after the Phase 4 evaluation, which the Phase 5 test imports before the gap analysis                                                                                                                                                                                                                                                                                                                                                                |
-| `traffic.json`             | Requests per endpoint for one month, as a person would export them from the logs into `inputs/traffic.json`                                                                                                                                                                                                                                                                                                                                                           |
-| `design/tokens.json`       | An invented company theme in W3C Design Tokens JSON, with dark values, as a person would put it in `inputs/design/tokens.json`                                                                                                                                                                                                                                                                                                                                        |
-| `recorded/<snapshot>/`     | Recorded outputs of the steps a model or a stack extractor would produce: inventories, the taxonomy, evidence, scenarios and verifier verdicts; for 1.1 also the ticket matches, deltas and delta verdicts; in `triage/` the triage labels and judgements; in `roadmap/` the gap analyst's proposals; in `redesign/` the design brief, Stitch's screens, the chat panel builder's files, the job analyst's jobs, and the Phase 7 ranking, approval, brief and screens |
+| Path                       | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `repos/<repo>/<snapshot>/` | The source tree of each repo at the end of each snapshot                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `history.json`             | The commits that build each repo's git history, oldest first. A commit with `edits` changes those lines; the last commit of a snapshot copies its tree                                                                                                                                                                                                                                                                                                                               |
+| `example.env`              | The settings, as a user would put them in `.env`                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `jira/export.csv`          | A Jira CSV export                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `jira/later.csv`           | Two tickets filed after the Phase 4 evaluation, which the Phase 5 test imports before the gap analysis                                                                                                                                                                                                                                                                                                                                                                               |
+| `traffic.json`             | Requests per endpoint for one month, as a person would export them from the logs into `inputs/traffic.json`                                                                                                                                                                                                                                                                                                                                                                          |
+| `design/tokens.json`       | An invented company theme in W3C Design Tokens JSON, with dark values, as a person would put it in `inputs/design/tokens.json`                                                                                                                                                                                                                                                                                                                                                       |
+| `recorded/<snapshot>/`     | Recorded outputs of the steps a model or a stack extractor would produce: inventories, the taxonomy, evidence, scenarios and verifier verdicts; for 1.1 also the ticket matches, deltas and delta verdicts; in `triage/` the triage labels and judgements; in `roadmap/` the gap analyst's proposals; in `redesign/` the design brief, Stitch's screens, the chat panel builder's files, the job analyst's jobs, and the Phase 7 ranking, approval, brief, screens and converted app |
 
 `packages/tools/src/e2e.spec.ts` builds git repositories from `repos/` and
 `history.json`, then runs every deterministic step against them;
@@ -82,3 +82,38 @@ shapes with `extract-types`, and shows that ci re-reads each declaration
 and that no other fact of the frozen 1.1 inventory may change. Then
 `api-client` writes the app's API client for the brief's three endpoints
 (EP-0001, EP-0002 and EP-0004), and ci fails a hand edit to it.
+
+`recorded/redesign/app/` is the converted app: the five approved screens as
+the `screen-builder` role writes them, in each of the four frameworks.
+`app/<framework>/<screen>/` holds one screen's pull request, as files under
+`apps/redesign-web/`: the screen's folder, the `ui/` components it is the
+first to use, and the route table as it reads after that screen (in
+Next.js, the navigation in `src/app/screens.ts`). `app/e2e/` holds each
+screen's Playwright acceptance tests, one per scenario of its job, and the
+`acceptance-verifier` role's reading of them; both serve all four
+frameworks, since every framework shows the same page.
+
+The plugin's end-to-end test (`packages/nx-e2e`) replays them in the app
+its install test generated, for each framework: one screen per pull
+request in the brief's order, each passing `check-conversion` and
+`check-pr`, then lint, the unit tests, the build, ci's checks of the app,
+every acceptance test in both themes and `check-acceptance` once; and a
+test changed after its reading fails. It is the recording's drift alarm:
+a change to the kit (the client, the lint rules, the app's shell) or to
+the example (its scenarios, jobs, brief or types) that breaks a converted
+screen fails it. On CI it blocks for Angular; React, Vue and Next.js run
+in a job that is not required yet (D30), so read its result.
+
+To refresh the recording:
+
+1. Run `KEEP_E2E=1 KIT_E2E_FRAMEWORKS=<framework> npx nx run nx-e2e:e2e`.
+   The workspace stays in `$TMPDIR/graph-rag-kit-e2e-*/app-<framework>`,
+   as the replay left it.
+2. Fix the screen there until `npx nx run-many -t lint test build -p
+redesign-web` and `npx nx run redesign-web-e2e:e2e` pass.
+3. Copy each changed file into the folder of the screen whose pull request
+   first wrote it. A change to the route table goes into that screen's
+   route file and every later screen's.
+4. A changed test needs a new reading: have the `acceptance-verifier` role
+   read it, copy the spec and its `.verify.json` into `app/e2e/`, and
+   replay all four frameworks (the reading binds to the spec's hash).

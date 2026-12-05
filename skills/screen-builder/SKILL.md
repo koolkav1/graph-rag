@@ -93,18 +93,18 @@ The caller gives the screen's key, `<key>`. Paths starting `redesign/` or
        {
          method: 'getInvoice',
          args: { id: 'missing-1' },
-         reject: { status: 404, body: { title: 'No invoice with that id' } },
+         reject: { status: 404, body: { title: 'Not Found' } },
        },
      ]);
-     // When the person looks the invoice up
      await page.goto('/check-an-invoice');
+     // When the client requests the invoice by id
      await page
        .getByRole('searchbox', { name: 'Invoice id' })
        .fill('missing-1');
      await page.getByRole('button', { name: 'Look up' }).click();
-     // Then the screen says no invoice has that id
-     await expect(page.getByRole('alert')).toHaveText(
-       /no invoice with that id/i,
+     // Then the request fails with "No invoice with that id"
+     await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+       'No invoice with that id',
      );
    });
    ```
@@ -112,7 +112,10 @@ The caller gives the screen's key, `<key>`. Paths starting `redesign/` or
 8. **Given steps are mock answers.** `mockApi(page, answers)`, before
    `page.goto`, sets what the mock answers for calls of `method` whose
    argument holds `args` (each key with the same value; an object value in
-   any key order); any other call gets the mock's samples. Always give
+   any key order). A read no answer matches gets the mock's sample; once a
+   test has set answers, a write no answer matches is refused (an
+   `ApiError` of status 501), so answer every write the scenario expects,
+   with the arguments it expects. Always give
    `args`, and give each scenario its own ids: in Next.js the server keeps
    every answer for the whole run, and a page keeps what it read for the
    same arguments. A read that takes no argument can be answered once per
@@ -122,7 +125,10 @@ The caller gives the screen's key, `<key>`. Paths starting `redesign/` or
    (`getByRole`, `getByLabel`), never by CSS class or test id. The
    scenarios are written from the backend's side ("the client requests
    the invoice"); act as the screen's user does to cause that request.
-10. **Then steps are `expect` calls** on what the person sees. A scenario
+10. **Then steps are `expect` calls** on what the person sees, inside
+    `main` (Next.js puts a route announcer with role `alert` on every
+    page), and on the screen's own wording rather than text the mock's
+    answer put on the page. A scenario
     that cannot be shown on this screen still gets its test: show the
     nearest thing the screen does, and name the gap in the final message.
 11. Each test opens `/<key>` and runs as written: no `only`, `skip`,

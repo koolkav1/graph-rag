@@ -32,10 +32,20 @@ const header = (model: ApiModel) =>
 /** Most answers the server keeps, newest first kept; a test run sets far fewer. */
 const MAX_ANSWERS = 1000;
 
+/** The verbs that change what the backend holds; a gRPC method's verb says nothing either way. */
+const WRITE_VERBS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** The methods that write, which a test must answer once it sets any answer. */
+export const writeMethods = (model: ApiModel) =>
+  model.methods
+    .filter((m) => WRITE_VERBS.has(m.verb.toUpperCase()))
+    .map((m) => m.name);
+
 export function seedFile(model: ApiModel): string {
   const endpoints = literal(
     Object.fromEntries(model.methods.map((m) => [m.name, m.endpoint])),
   );
+  const writes = literal(writeMethods(model));
   return `${header(model)}import type { ApiClient } from './client';
 import { ApiError } from './errors';
 
@@ -70,6 +80,13 @@ export function addMockAnswers(more: MockAnswer[]): void {
 /** Each method's endpoint, for the ApiError a rejected answer gives. */
 const ENDPOINTS: Record<string, string> = ${endpoints};
 
+/**
+ * The methods that write. Once a test has set answers, a write no answer
+ * matches is refused rather than given the mock's success, so a test that
+ * expects a write proves its arguments (D36).
+ */
+const WRITES: readonly string[] = ${writes};
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -102,6 +119,15 @@ export function withMockAnswers(client: ApiClient): ApiClient {
   for (const [name, method] of Object.entries(client) as [string, Method][])
     out[name] = (args?: unknown) => {
       const answer = answerFor(name, args);
+      if (!answer && WRITES.includes(name) && answers().length)
+        return Promise.reject(
+          new ApiError(
+            501,
+            ENDPOINTS[name] ?? name,
+            \`\${name} has no answer a test set for these arguments: \${JSON.stringify(args)}\`,
+            { title: \`No answer a test set matches this \${name} call\` },
+          ),
+        );
       if (!answer) return method(args);
       if (answer.reject)
         return Promise.reject(
@@ -122,6 +148,26 @@ export function withMockAnswers(client: ApiClient): ApiClient {
 export function seedSpec(model: ApiModel): string {
   const first = model.methods[0]!;
   const call = sampleArgs(first, '    ');
+  const writer = model.methods.find((m) =>
+    writeMethods(model).includes(m.name),
+  );
+  const writes = writer
+    ? `
+
+  it('refuses a write no answer matches, once a test has set answers', async () => {
+    const api = withMockAnswers(createMockApi());
+    // Without answers, as when a person tries the app, writes succeed.
+    expect(await api.${writer.name}(${sampleArgs(writer, '    ')})).toEqual(
+      await createMockApi().${writer.name}(${sampleArgs(writer, '    ')}),
+    );
+    addMockAnswers([
+      { method: '${writer.name}', args: { never: 'given' }, resolve: 'other' },
+    ]);
+    await expect(api.${writer.name}(${sampleArgs(writer, '    ')})).rejects.toMatchObject({
+      status: 501,
+    });
+  });`
+    : '';
   return `${header(model)}import { afterEach, describe, expect, it } from 'vitest';
 import { createMockApi } from './mock';
 import { addMockAnswers, withMockAnswers } from './seed';
@@ -160,7 +206,7 @@ describe('withMockAnswers', () => {
       { method: '${first.name}', args: { never: 'given' }, resolve: 'other' },
     ]);
     expect(await api.${first.name}(${call})).not.toBe('other');
-  });
+  });${writes}
 });
 `;
 }
@@ -189,9 +235,11 @@ export type MockMethod = ${names};
  * An answer the app's mock gives (D36): for calls of \`method\` whose
  * argument holds \`args\` (each key with the same value; an object value
  * in any key order), \`resolve\` with a value or \`reject\` with an
- * ApiError of that status and body. Calls no answer matches get the mock's
- * samples. Always give \`args\`: in Next.js the server keeps every answer
- * for the whole run.
+ * ApiError of that status and body. A read no answer matches gets the
+ * mock's sample. Once a test has set answers, a write no answer matches is
+ * refused (an ApiError of status 501), so answer every write the scenario
+ * expects, with the arguments it expects. Always give \`args\`: in Next.js
+ * the server keeps every answer for the whole run.
  */
 export interface MockAnswer {
   method: MockMethod;

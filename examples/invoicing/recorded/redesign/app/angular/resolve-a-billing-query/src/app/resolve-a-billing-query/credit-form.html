@@ -1,0 +1,14 @@
+<form class="flex items-end gap-2" (submit)="submit($event, amount.valueAsNumber)">
+  <app-field label="Amount" control="resolve-a-billing-query-amount">
+    <input
+      #amount
+      id="resolve-a-billing-query-amount"
+      name="amount"
+      type="number"
+      min="0"
+      step="0.01"
+      class="rounded-control border border-border-subtle bg-surface-page px-2 py-1 text-text-body"
+    />
+  </app-field>
+  <app-button [busy]="busy()">Credit</app-button>
+</form>

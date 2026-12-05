@@ -25,6 +25,9 @@ The caller gives the screen's key, `<key>`.
 - `apps/redesign-web/src/app/<key>/`: the screen, to see what a locator or
   a text in a test refers to.
 - `apps/redesign-web-e2e/src/support/mock-api.ts`: how `mockApi` answers.
+  A read no answer matches gets the mock's sample; once a test sets
+  answers, a write no answer matches is refused, so an answer that
+  resolves a write binds the write's arguments to the test.
 
 ## Output
 
@@ -41,9 +44,7 @@ The caller gives the screen's key, `<key>`.
       "steps": [
         {
           "step": "Given no invoice exists with the requested id",
-          "quotes": [
-            "reject: { status: 404, body: { title: 'No invoice with that id' } },"
-          ]
+          "quotes": ["reject: { status: 404, body: { title: 'Not Found' } },"]
         },
         {
           "step": "When the client requests the invoice by id",
@@ -54,7 +55,7 @@ The caller gives the screen's key, `<key>`.
         {
           "step": "Then the request fails with \"No invoice with that id\"",
           "quotes": [
-            "await expect(page.getByRole('alert')).toHaveText(/no invoice with that id/i);"
+            "await expect(page.getByRole('main').getByRole('alert')).toHaveText('No invoice with that id');"
           ]
         }
       ],

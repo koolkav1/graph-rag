@@ -5,12 +5,16 @@
 // it back. Once with npm, once with pnpm (skipped when pnpm is not on PATH).
 // Then, in the npm workspace, a person installs the Phase 7 sample app with
 // the redesign-web generator: it builds, lints, passes its unit tests and
-// the Playwright smoke test in both themes, and ci holds its wiring.
+// the Playwright smoke test in both themes, and ci holds its wiring. Then
+// it replays the example's recorded converted app, one screen per pull
+// request, and the app's gates pass.
 // KIT_E2E_FRAMEWORKS picks the frameworks (default angular; CI runs react,
-// vue and next in a job of their own); KIT_E2E_PACKAGE_MANAGERS the setups.
+// vue and next in a job of their own); KIT_E2E_PACKAGE_MANAGERS the setups;
+// KEEP_E2E=1 keeps the workspaces (in $TMPDIR/graph-rag-kit-e2e-*).
 
 import { execFileSync, execSync } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -1620,25 +1624,22 @@ function previewProbe(repo: string, framework: string) {
   sh(repo, 'npx --no kit-tools redesign-env');
 }
 
+/** A recorded output of the example, parsed. */
+const readRecorded = (rel: string) =>
+  JSON.parse(readFileSync(join(EXAMPLE, 'recorded', rel), 'utf8'));
+
 /**
- * The generated API client (D36) in the real app: written by api-client
- * from the example's shaped 1.1 inventory and screens brief, held by ci,
- * and with code that uses it, it passes lint, its specs and the build.
+ * What the pipeline has written by the time the API client is generated:
+ * the example's config, its 1.1 backend inventory once extract-types added
+ * the shapes, and the screens brief. Returns the data files it wrote.
  */
-function apiClientProbe(repo: string, framework: string) {
-  const app = join(repo, 'apps', 'redesign-web');
-  const configPath = join(repo, 'capabilities.config.yaml');
-  const config = readFileSync(configPath, 'utf8');
-  // What the pipeline has written by now: the example's config, its 1.1
-  // backend inventory once extract-types added the shapes, and the brief.
+function shapedInventory(repo: string): string[] {
   sh(
     repo,
     `npx --no kit-tools config-from-env --force --env-file ${join(EXAMPLE, 'example.env')}`,
   );
-  const recorded = (rel: string) =>
-    JSON.parse(readFileSync(join(EXAMPLE, 'recorded', rel), 'utf8'));
-  const inventory = recorded('1.1/inventory/invoicing-backend.json');
-  const shapes = recorded('1.1/types/invoicing-backend.json');
+  const inventory = readRecorded('1.1/inventory/invoicing-backend.json');
+  const shapes = readRecorded('1.1/types/invoicing-backend.json');
   const ids: Record<string, string> = {
     'InvoicesController.getInvoice': 'EP-0001',
     'InvoicesController.issueCreditNote': 'EP-0002',
@@ -1660,11 +1661,24 @@ function apiClientProbe(repo: string, framework: string) {
   ];
   for (const [rel, value] of [
     [data[0]!, inventory],
-    [data[1]!, recorded('redesign/screens/brief.json')],
+    [data[1]!, readRecorded('redesign/screens/brief.json')],
   ] as const) {
     mkdirSync(join(repo, rel, '..'), { recursive: true });
     writeFileSync(join(repo, rel), `${JSON.stringify(value, null, 2)}\n`);
   }
+  return data;
+}
+
+/**
+ * The generated API client (D36) in the real app: written by api-client
+ * from the example's shaped 1.1 inventory and screens brief, held by ci,
+ * and with code that uses it, it passes lint, its specs and the build.
+ */
+function apiClientProbe(repo: string, framework: string) {
+  const app = join(repo, 'apps', 'redesign-web');
+  const configPath = join(repo, 'capabilities.config.yaml');
+  const config = readFileSync(configPath, 'utf8');
+  const data = shapedInventory(repo);
 
   const generated = run(repo, 'npx --no kit-tools api-client');
   expect(generated.code, generated.out).toBe(0);
@@ -1719,6 +1733,204 @@ function apiClientProbe(repo: string, framework: string) {
   rmSync(join(repo, 'redesign', 'screens'), { recursive: true, force: true });
   writeFileSync(configPath, config);
 }
+
+/**
+ * The example's recorded converted app (D36, build step 5g): per framework,
+ * one folder per screen pull request (its files under apps/redesign-web);
+ * in e2e/, each screen's acceptance tests and the acceptance-verifier's
+ * reading of them, the same in every framework.
+ */
+const RECORDED_APP = join(EXAMPLE, 'recorded', 'redesign', 'app');
+
+/**
+ * The rest of what the pipeline has written by the time a screen is
+ * converted:
+ * the 1.1 scenarios (EP-0001 and EP-0004 changed in the walk, EP-0002
+ * carried from 1.0), their permanent ids, the approved screens and the
+ * jobs.
+ */
+function conversionInputs(repo: string) {
+  const write = (rel: string, value: unknown) => {
+    mkdirSync(join(repo, rel, '..'), { recursive: true });
+    writeFileSync(join(repo, rel), `${JSON.stringify(value, null, 2)}\n`);
+  };
+  for (const [snapshot, endpoint] of [
+    ['1.1', 'EP-0001'],
+    ['1.0', 'EP-0002'],
+    ['1.1', 'EP-0004'],
+  ])
+    write(`snapshots/1.1/data/scenarios/${endpoint}.json`, {
+      ...readRecorded(`${snapshot}/data/scenarios/${endpoint}.json`),
+      snapshot: '1.1',
+    });
+  const id = (
+    scenario: string,
+    endpoint: string,
+    title: string,
+    firstSeen: string,
+  ) => ({ id: scenario, endpoint_id: endpoint, title, first_seen: firstSeen });
+  write('ids/scenarios.json', {
+    scenarios: [
+      id(
+        'invoicing.invoices.2d9d',
+        'EP-0001',
+        'Look up an existing invoice',
+        '1.0',
+      ),
+      {
+        ...id(
+          'invoicing.invoices.faed',
+          'EP-0001',
+          'Look up an invoice that does not exist',
+          '1.0',
+        ),
+        aliases: [{ title: 'Look up a missing invoice', snapshot: '1.1' }],
+      },
+      id(
+        'invoicing.credit-notes.b7cc',
+        'EP-0002',
+        'Issue a credit note against a paid invoice',
+        '1.0',
+      ),
+      id(
+        'invoicing.credit-notes.394d',
+        'EP-0002',
+        'Reject a credit note for an unpaid invoice',
+        '1.0',
+      ),
+      id(
+        'invoicing.credit-notes.1cde',
+        'EP-0002',
+        'Reject a credit note larger than the invoice total',
+        '1.0',
+      ),
+      id('invoicing.locking.c23d', 'EP-0004', 'Lock an invoice', '1.1'),
+    ],
+  });
+  for (const rel of [
+    'redesign/screens/decision.json',
+    'redesign/jobs/jobs.json',
+  ])
+    write(rel, readRecorded(rel));
+}
+
+/**
+ * The recorded converted app, replayed as Phase 7 builds it: one screen per
+ * pull request, in the brief's order, each passing check-conversion and
+ * check-pr against the main branch. Then the app's gates once on the whole
+ * app: lint, unit tests, build, ci's checks of the app, every acceptance
+ * test in both themes, and what the run proved (check-acceptance). Any
+ * change to a test after the verifier read it fails check-conversion (the
+ * reading binds to the spec's hash); this one, which expects what the
+ * screen does not show, also fails Playwright and check-acceptance. It is
+ * the recording's drift alarm: a kit change that breaks a converted screen
+ * fails here (on CI it blocks for Angular; React, Vue and Next.js run in
+ * the job that is not required yet).
+ */
+function replayConvertedApp(repo: string, framework: string) {
+  const app = join(repo, 'apps', 'redesign-web');
+  const e2e = join(repo, 'apps', 'redesign-web-e2e', 'src');
+  shapedInventory(repo);
+  conversionInputs(repo);
+  sh(repo, 'npx --no kit-tools api-client');
+  const git = (args: string) =>
+    sh(
+      repo,
+      `git -c user.name=Person -c user.email=person@example.com ${args}`,
+    );
+  git('add -A');
+  git(
+    'commit -q -m "The sample app, its API client and the pipeline\'s records"',
+  );
+
+  const keys = (
+    readRecorded('redesign/screens/brief.json') as {
+      screens: { key: string }[];
+    }
+  ).screens.map((s) => s.key);
+  expect(keys).toHaveLength(5);
+  for (const key of keys) {
+    git(`checkout -q -b convert/${key}`);
+    cpSync(join(RECORDED_APP, framework, key), app, { recursive: true });
+    for (const file of [`${key}.spec.ts`, `${key}.verify.json`])
+      cpSync(join(RECORDED_APP, 'e2e', file), join(e2e, file));
+    const conversion = run(repo, 'npx --no kit-tools check-conversion');
+    expect(conversion.out, `${key}: ${conversion.out}`).toContain(
+      'check-conversion: ok',
+    );
+    git('add -A');
+    git(`commit -q -m "Phase 7: the ${key} screen"`);
+    const pr = run(repo, 'npx --no kit-tools check-pr --base main');
+    expect(pr.code, `${key}: ${pr.out}`).toBe(0);
+    git('checkout -q main');
+    git(`merge -q --ff-only convert/${key}`);
+  }
+
+  const checks = run(
+    repo,
+    'npx nx run-many -t lint test build -p redesign-web --skip-nx-cache',
+  );
+  expect(checks.code, checks.out).toBe(0);
+  // ci's checks of the app (the rest of ci needs Phases 5 and 6's records).
+  for (const check of [
+    'check-redesign-web',
+    'check-api-client',
+    'check-chat-preview',
+    'check-conversion',
+  ]) {
+    const checked = run(repo, `npx --no kit-tools ${check}`);
+    expect(checked.code, checked.out).toBe(0);
+  }
+  sh(
+    repo,
+    `npx playwright install ${process.env.CI ? '--with-deps ' : ''}chromium`,
+  );
+  const results = join(repo, 'playwright-results.json');
+  const acceptance = (spec = '') =>
+    run(
+      repo,
+      `PLAYWRIGHT_JSON_OUTPUT_FILE=${results} npx nx run redesign-web-e2e:e2e --skip-nx-cache --reporter=line,json ${spec}`,
+    );
+  // Twelve scenario tests and the smoke test, in both themes.
+  const passed = acceptance();
+  expect(passed.out, passed.out).toContain('26 passed');
+  expect(passed.code).toBe(0);
+  const proved = run(
+    repo,
+    `npx --no kit-tools check-acceptance --results ${results}`,
+  );
+  expect(proved.out, proved.out).toContain('check-acceptance: ok');
+
+  // A test changed after the verifier read it, to expect what the screen
+  // does not show.
+  const specPath = join(e2e, 'close-the-month.spec.ts');
+  const spec = readFileSync(specPath, 'utf8');
+  writeFileSync(
+    specPath,
+    spec.replace(
+      "'Invoice cm-open-1 is Locked'",
+      "'Invoice cm-open-1 is Paid'",
+    ),
+  );
+  expect(readFileSync(specPath, 'utf8')).not.toBe(spec);
+  const reread = run(repo, 'npx --no kit-tools check-conversion');
+  expect(reread.code).toBe(1);
+  expect(reread.out).toContain(
+    'close-the-month: apps/redesign-web-e2e/src/close-the-month.verify.json read another version of apps/redesign-web-e2e/src/close-the-month.spec.ts',
+  );
+  const failed = acceptance('close-the-month.spec.ts');
+  expect(failed.out, failed.out).toContain('2 failed');
+  expect(
+    run(repo, `npx --no kit-tools check-acceptance --results ${results}`).out,
+  ).toContain(
+    'close-the-month: the test of invoicing.locking.c23d did not pass in the light theme: failed',
+  );
+  writeFileSync(specPath, spec);
+  rmSync(results, { force: true });
+}
+
+/** The frameworks whose install test passed, which the replay builds on. */
+const installed = new Set<string>();
 
 describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
   it('is installed by a person with redesign-web, builds, lints, tests, and passes the smoke test in both themes', () => {
@@ -1889,5 +2101,13 @@ describe.each(frameworks)('the Phase 7 sample app in %s', (framework) => {
       'npx nx g @graph-rag-kit/nx:redesign-web --skills=false --no-interactive',
     );
     expect(run(repo, 'npx --no kit-tools ci').code).toBe(0);
+    installed.add(framework);
+  }, 1_800_000);
+
+  it("takes the recorded converted app one screen per pull request, then passes the app's gates (5g)", () => {
+    const repo = join(work, `app-${framework}`);
+    if (!installed.has(framework))
+      throw new Error('the install test of this framework must pass first');
+    replayConvertedApp(repo, framework);
   }, 1_800_000);
 });
