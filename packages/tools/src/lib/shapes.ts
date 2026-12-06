@@ -68,6 +68,32 @@ export function unresolvedReasons(shape: Shape): string[] {
   return out;
 }
 
+/**
+ * Every type the endpoints reach, keyed by repo and inventory name: the
+ * types they name, their parameters' refs, and what those refer to, all
+ * the way down. Shared by the API client (D36) and the API contract (D40).
+ */
+export function reachableTypes(
+  items: { inv: Inventory; endpoint: Endpoint }[],
+): Map<string, { inv: Inventory; name: string }> {
+  const reached = new Map<string, { inv: Inventory; name: string }>();
+  const visit = (inv: Inventory, name: string) => {
+    const key = `${inv.repo}\0${name}`;
+    if (reached.has(key)) return;
+    reached.set(key, { inv, name });
+    const t = inv.types?.find((x) => x.name === name);
+    for (const ref of t ? refsOf(t.schema) : [])
+      if (ref.startsWith(REF)) visit(inv, ref.slice(REF.length));
+  };
+  for (const { inv, endpoint } of items) {
+    for (const name of typeNamesOf(endpoint)) visit(inv, name);
+    for (const p of endpoint.params ?? [])
+      for (const ref of refsOf(p.schema))
+        if (ref.startsWith(REF)) visit(inv, ref.slice(REF.length));
+  }
+  return reached;
+}
+
 /** Names of the types an endpoint needs: its request and response types. */
 export const typeNamesOf = (e: Endpoint): string[] =>
   [e.request_type, e.response_type].filter(

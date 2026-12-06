@@ -1,6 +1,6 @@
 {
-  "$comment": "Copied from https://spec.openapis.org/oas/3.1/schema/2022-10-07 (OpenAPI Initiative, Apache-2.0, OAI/OpenAPI-Specification). Changed: each \"$dynamicRef\": \"#meta\" is \"$ref\": \"#/$defs/schema\", because ajv 8 resolves that dynamic reference to the wrong definition; the two are the same for this schema, which does not validate Schema Objects (check-contracts validates those against JSON Schema 2020-12 itself).",
-  "$id": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+  "$comment": "Vendored from the OpenAPI Initiative (Apache-2.0); see NOTICE.md beside this file for the source and the changes.",
+  "$id": "https://github.com/graph-rag-kit/vendor/openapi-3.1/schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "The description of OpenAPI v3.1.x documents without schema validation, as defined by https://spec.openapis.org/oas/v3.1.0",
   "type": "object",

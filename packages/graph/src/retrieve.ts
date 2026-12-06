@@ -286,9 +286,10 @@ export class Retriever {
           file: at ? `${at.file}#L${at.start}-L${at.end}` : null,
           screens: [...screens].sort(),
           // Phase 8: what it takes and returns, from the API contract.
-          ...(at?.contract
+          // A gRPC method's contract is its .proto file, named alone.
+          ...(at?.contract ? { contract: str(at.contract) } : {}),
+          ...(at?.params !== undefined
             ? {
-                contract: str(at.contract),
                 params: strs(at.params),
                 request: parsed(at.request),
                 response: parsed(at.response),

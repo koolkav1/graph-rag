@@ -10,6 +10,8 @@ import {
   exists,
   fixVersionsOf,
   GLOBAL_UNIT,
+  grpcMethod,
+  isGrpc,
   type Issue,
   type Ledger,
   loadEndpointIds,
@@ -373,13 +375,11 @@ export function buildSnapshot(
         change: row?.change ?? null,
         capability: capOf.get(e.id) ?? null,
         ...(contract.get(e.id) ??
-          (e.verb === 'GRPC' &&
-          protos.has(
-            `${inv.repo}\0${e.route.slice(0, e.route.lastIndexOf('/'))}`,
-          )
+          (isGrpc(e.verb) &&
+          protos.has(`${inv.repo}\0${grpcMethod(e.route)?.service}`)
             ? {
                 contract: protos.get(
-                  `${inv.repo}\0${e.route.slice(0, e.route.lastIndexOf('/'))}`,
+                  `${inv.repo}\0${grpcMethod(e.route)?.service}`,
                 )!,
               }
             : {})),

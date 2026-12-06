@@ -2826,7 +2826,9 @@ describe('Phase 8: the API contract per snapshot', () => {
     expect(out).toContain(
       'contracts 1.1: 4 operations, 0 other entry points, 4 schemas, 0 .proto files',
     );
-    expect(out).toMatch(/since 1\.0: \d+ OpenAPI changes, 0 breaking/);
+    expect(out).toMatch(
+      /since 1\.0: \d+ OpenAPI changes \(0 breaking\), 0 breaking \.proto changes/,
+    );
 
     const text = readFileSync(join(contract('1.1'), 'openapi.yaml'), 'utf8');
     expect(text.startsWith('# Written by kit-tools contracts')).toBe(true);
@@ -2994,8 +2996,9 @@ describe('Phase 8: the API contract per snapshot', () => {
     );
     writeFileSync(changesPath, changes);
 
-    // A shape that changes in 1.0 leaves 1.1's comparison behind too, so ci
-    // checks both.
+    // A hand edit to 1.0's contract: ci checks 1.0, and 1.1 too, since its
+    // changes compare with 1.0, rebuilt from the source rather than read
+    // from the pull request's files.
     git('checkout', '-q', '-b', 'contracts-stale');
     const v10 = join(contract('1.0'), 'openapi.yaml');
     writeFileSync(
@@ -3008,9 +3011,36 @@ describe('Phase 8: the API contract per snapshot', () => {
     commit('Change the 1.0 contract');
     const ci = await runTools('ci', '--base', 'contracts');
     expect(ci.out).toContain('FAIL  check-contracts 1.0');
-    expect(ci.out).toContain('FAIL  check-contracts 1.1');
+    expect(ci.out).toContain('ok    check-contracts 1.1');
     git('checkout', '-q', 'contracts');
     git('branch', '-q', '-D', 'contracts-stale');
+
+    // A contract removed, with the changelog it compares left behind (or
+    // forged): ci still checks the snapshot, and the changelog ignores a
+    // changes.json without its contract.
+    git('checkout', '-q', '-b', 'contracts-gone');
+    rmSync(join(contract('1.1'), 'openapi.yaml'));
+    const forgedChanges = JSON.parse(
+      readFileSync(join(contract('1.1'), 'changes.json'), 'utf8'),
+    );
+    forgedChanges.openapi.changes = [];
+    writeFileSync(
+      join(contract('1.1'), 'changes.json'),
+      `${JSON.stringify(forgedChanges, null, 2)}\n`,
+    );
+    commit('Remove the 1.1 contract');
+    let gone = await runTools('ci', '--base', 'contracts');
+    expect(gone.err).toContain(
+      'check-contracts 1.1: snapshots/1.1/contracts/ has files but no openapi.yaml',
+    );
+    rmSync(contract('1.1'), { recursive: true, force: true });
+    commit('Remove all of it');
+    gone = await runTools('ci', '--base', 'contracts');
+    expect(gone.err).toContain(
+      'check-contracts 1.1: snapshots/1.1/contracts/ was removed',
+    );
+    git('checkout', '-q', 'contracts');
+    git('branch', '-q', '-D', 'contracts-gone');
     git('checkout', '-q', 'main');
     git('merge', '-q', '--ff-only', 'contracts');
   });
@@ -3028,7 +3058,7 @@ describe('Phase 8: the API contract per snapshot', () => {
     });
     expect(cap.endpoints[0]).toMatchObject({
       id: 'EP-0002',
-      contract: 'openapi',
+      contract: 'openapi.yaml',
       params: ['path id: {"type":"string"}'],
       request: {
         type: 'object',

@@ -24,7 +24,7 @@
           },
           "root": {
             "type": "string",
-            "pattern": "^(|[^/].*/)$"
+            "pattern": "^(|(?!.*(^|/)\\.\\.?/)[^/\\\\]([^\\\\]*/)?)$"
           },
           "files": {
             "type": "array",
@@ -33,7 +33,7 @@
               "properties": {
                 "path": {
                   "type": "string",
-                  "pattern": "^[^/].*\\.proto$"
+                  "pattern": "^(?!.*(^|/)\\.\\.?/)[^/\\\\][^\\\\]*\\.proto$"
                 },
                 "sha256": {
                   "type": "string",

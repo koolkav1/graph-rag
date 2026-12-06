@@ -9,20 +9,20 @@ import YAML from 'yaml';
 import { type Command, type Ctx, report, required } from '../lib/command.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import {
-  committedContract,
   contractBase,
   contractChanges,
   type ContractChanges,
-  type ProtoTree,
 } from '../lib/contract-changes.js';
 import {
   buildContracts,
   type ContractFiles,
-  isGrpc,
-  isHttp,
+  isGrpcEndpoint,
+  isHttpEndpoint,
+  lf,
   openapiPath,
   openapiSchemaProblems,
   type ProtoIndex,
+  serviceOf,
   type Sources,
 } from '../lib/contracts.js';
 import { git, showFile } from '../lib/git.js';
@@ -30,6 +30,7 @@ import {
   exists,
   listFiles,
   readJson,
+  readYaml,
   toJson,
   UserError,
   writeText,
@@ -70,35 +71,34 @@ function writeContracts(
     writeText(join(paths.protoDir(label), rel), text);
 }
 
-/** A contract as the changelog tools read it, from files contracts wrote but did not commit yet. */
-function freshContract(files: ContractFiles): {
-  openapi: string;
-  proto: ProtoTree;
-} {
-  const index = files.proto.get('index.json');
-  return {
-    openapi: files.openapi,
-    proto: {
-      index: index ? (JSON.parse(index) as ProtoIndex) : null,
-      read: (repoPath) => files.proto.get(repoPath) ?? '',
-    },
-  };
-}
-
-/** The changes from the previous snapshot's committed contract to `revision`, or null for the baseline; fails when that contract is missing. */
+/**
+ * The changes from the previous snapshot's contract to `revision`, or null
+ * for the baseline. Both sides are what contracts writes now, built from
+ * the inventories and the source: the tools never read a pull request's
+ * contract files (D41). The previous contract must be committed first.
+ */
 function changesFor(
   paths: Paths,
   label: string,
-  revision: { openapi: string; proto: ProtoTree },
+  revision: ContractFiles,
+  sources: Sources,
   env: NodeJS.ProcessEnv,
 ): ContractChanges | null {
   const from = contractBase(loadConfig(paths), label);
   if (!from) return null;
-  const base = committedContract(paths, from);
-  if (!base)
+  if (!exists(paths.openapi(from)))
     throw new UserError(
       `snapshots/${from}/contracts/openapi.yaml is missing: the contract of ${from} comes first (npx --no kit-tools contracts --snapshot ${from})`,
     );
+  let base: ContractFiles;
+  try {
+    base = buildContracts(paths, from, sources);
+  } catch (err) {
+    if (!(err instanceof UserError)) throw err;
+    throw new UserError(
+      `the contract of ${from}, which ${label}'s changes compare with, cannot be written: ${err.message}`,
+    );
+  }
   return contractChanges(label, from, base, revision, env);
 }
 
@@ -113,7 +113,8 @@ export const contractsCommand: Command = {
     const label = required(ctx, 'snapshot');
     const files = buildContracts(ctx.paths, label, gitSources(ctx.paths));
     // Nothing is written until the changelog tools have run too.
-    const changes = changesFor(ctx.paths, label, freshContract(files), ctx.env);
+    const sources = gitSources(ctx.paths);
+    const changes = changesFor(ctx.paths, label, files, sources, ctx.env);
     writeContracts(ctx.paths, label, files);
     if (changes) writeText(ctx.paths.contractChanges(label), toJson(changes));
     else rmSync(ctx.paths.contractChanges(label), { force: true });
@@ -134,11 +135,8 @@ export const contractsCommand: Command = {
     );
     for (const u of files.unresolved) ctx.out(`  unresolved ${u}`);
     if (changes) {
-      const breaking =
-        changes.openapi.changes.filter((c) => c.level === 'breaking').length +
-        changes.proto.breaking.length;
       ctx.out(
-        `  since ${changes.from}: ${changes.openapi.changes.length} OpenAPI changes, ${breaking} breaking (oasdiff and buf)`,
+        `  since ${changes.from}: ${changes.openapi.changes.length} OpenAPI changes (${changes.openapi.changes.filter((c) => c.level === 'breaking').length} breaking), ${changes.proto.breaking.length} breaking .proto changes`,
       );
     }
     return 0;
@@ -176,14 +174,14 @@ export function contractMatchProblems(
     for (const e of inv.endpoints ?? []) {
       const id = e.id ?? e.action_symbol;
       known.add(id);
-      if (isGrpc(e)) {
+      if (isGrpcEndpoint(e)) {
         if (ops.has(id) || entries.has(id))
           problems.push(
             `${id} is a GRPC endpoint; its contract is its .proto, not openapi.yaml`,
           );
         continue;
       }
-      if (isHttp(e)) {
+      if (isHttpEndpoint(e)) {
         const want = `${e.verb.toUpperCase()} ${openapiPath(e.route)}`;
         const got = ops.get(id);
         if (!got)
@@ -229,14 +227,15 @@ export function contractMatchProblems(
   }
   // gRPC: every GRPC endpoint's service is in the copied .proto files.
   const grpc = inventories.flatMap((inv) =>
-    (inv.endpoints ?? []).filter(isGrpc).map((e) => ({ inv, e })),
+    (inv.endpoints ?? []).filter(isGrpcEndpoint).map((e) => ({ inv, e })),
   );
   if (grpc.length) {
-    const index = exists(paths.protoIndex(label))
+    const raw = exists(paths.protoIndex(label))
       ? readJson<ProtoIndex>(paths.protoIndex(label))
       : null;
+    const index = raw && !validate('proto-index', raw).length ? raw : null;
     for (const { inv, e } of grpc) {
-      const service = e.route.slice(0, e.route.lastIndexOf('/'));
+      const service = serviceOf(e.route);
       const repo = index?.repos.find((r) => r.repo === inv.repo);
       if (!repo?.files.some((f) => f.services.includes(service)))
         problems.push(
@@ -250,8 +249,25 @@ export function contractMatchProblems(
   return problems;
 }
 
-/** Every check of a snapshot's contract. `sources` reads the repos; `env` finds oasdiff and buf. */
+/**
+ * Every check of a snapshot's contract. `sources` reads the repos; `env`
+ * finds oasdiff and buf. A file that cannot be read is a problem, never a
+ * crash, so one gate never stops another.
+ */
 export function checkContracts(
+  paths: Paths,
+  label: string,
+  sources: Sources,
+  env: NodeJS.ProcessEnv,
+): string[] {
+  try {
+    return contractProblems(paths, label, sources, env);
+  } catch (err) {
+    return [(err as Error).message];
+  }
+}
+
+function contractProblems(
   paths: Paths,
   label: string,
   sources: Sources,
@@ -259,12 +275,14 @@ export function checkContracts(
 ): string[] {
   if (!exists(paths.openapi(label)))
     return [
-      `snapshots/${label}/contracts/openapi.yaml is missing; run npx --no kit-tools contracts --snapshot ${label}`,
+      exists(paths.contractsDir(label))
+        ? `snapshots/${label}/contracts/ has files but no openapi.yaml; run npx --no kit-tools contracts --snapshot ${label}`
+        : `snapshots/${label}/contracts/openapi.yaml is missing; run npx --no kit-tools contracts --snapshot ${label}`,
     ];
   const committed = readFileSync(paths.openapi(label), 'utf8');
   let doc: Json;
   try {
-    doc = YAML.parse(committed) as Json;
+    doc = readYaml<Json>(paths.openapi(label));
   } catch (err) {
     return [`openapi.yaml does not parse: ${(err as Error).message}`];
   }
@@ -291,19 +309,19 @@ export function checkContracts(
       problems.push(
         'openapi.yaml differs from what contracts writes now (edited by hand, or the inventory or taxonomy changed without running contracts again)',
       );
-    const committedProto = listFiles(paths.protoDir(label));
-    for (const rel of committedProto)
+    for (const rel of listFiles(paths.protoDir(label)))
       if (!fresh.proto.has(rel))
         problems.push(`proto/${rel} is not a file contracts writes now`);
     for (const [rel, text] of fresh.proto) {
       const path = join(paths.protoDir(label), rel);
       if (!exists(path))
         problems.push(`proto/${rel} is missing; run contracts`);
-      else if (readFileSync(path, 'utf8') !== text)
+      else if (lf(readFileSync(path, 'utf8')) !== text)
         problems.push(`proto/${rel} differs from what contracts writes now`);
     }
   }
-  // The contract changelog: what oasdiff and buf say now.
+  // The contract changelog: what oasdiff and buf say now about the two
+  // contracts as contracts writes them.
   const from = contractBase(loadConfig(paths), label);
   if (!from) {
     if (exists(paths.contractChanges(label)))
@@ -314,18 +332,13 @@ export function checkContracts(
     problems.push(
       `contracts/changes.json is missing; run contracts (it compares with ${from})`,
     );
-  else {
+  else if (fresh) {
     const recorded = readJson(paths.contractChanges(label));
     problems.push(
       ...validate('contract-changes', recorded).map((p) => `changes.json ${p}`),
     );
     try {
-      const now = changesFor(
-        paths,
-        label,
-        committedContract(paths, label)!,
-        env,
-      );
+      const now = changesFor(paths, label, fresh, sources, env);
       if (toJson(recorded) !== toJson(now))
         problems.push(
           `contracts/changes.json differs from what oasdiff and buf say now about ${from} to ${label}; run contracts`,

@@ -29,14 +29,14 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 2. **Every change arrives as a pull request** in this repository. Never push
    to the main branch.
 3. **Never edit rendered or tool-written files**: `snapshots/*/capabilities/**`,
-   `snapshots/*/index.md`, `snapshots/*/changelog.*`, `CHANGELOG.md`,
+   `snapshots/*/index.md`, `snapshots/*/changelog.*`,
+   `snapshots/*/contracts/**` (written by `contracts`), `CHANGELOG.md`,
    `graph/loaded*.json`, `triage/eval/**` (except judgements the
    `triage-judge` role writes), `roadmap/signals.json`,
    `roadmap/roadmap.json`, `redesign/theme.css`, `redesign/DESIGN.md`,
    `redesign/tokens.provisional.json`, `redesign/*/stitch.json`,
    `redesign/*/designs/**`, `redesign/conventions/**`,
    `redesign/chat/pull-request.json`, `redesign/chat/pull-request.md`,
-   `snapshots/*/contracts/**` (written by `contracts`),
    `redesign/jobs/inputs.json`, `redesign/screens/inputs.json`, and in
    `apps/redesign-web` the kit's wiring (`src/redesign-base.css`,
    `.postcssrc.json` or `postcss.config.mjs`, the first imports of the

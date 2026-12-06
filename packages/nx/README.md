@@ -117,5 +117,7 @@ and commit what they change. An app made before the chat designs preview also ne
 `import { previewRoutes } from '../redesign-env';` in its route table and
 `...previewRoutes` as the last route; `check-chat-preview` names the file.
 
-MIT licensed. Source, decisions and the full flow: the graph-rag kit
-repository.
+MIT licensed. The OpenAPI 3.1 schema in the bundles is the OpenAPI
+Initiative's, under Apache-2.0: `dist/kit/bin/vendor/openapi-3.1/` holds its
+licence and the kit's changes. Source, decisions and the full flow: the
+graph-rag kit repository.

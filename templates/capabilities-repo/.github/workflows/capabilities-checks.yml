@@ -54,6 +54,9 @@ jobs:
       # inputs/design/tokens.json.
       - run: npx --no kit-tools ci --base "origin/${{ github.base_ref }}" --author "$PR_AUTHOR"
         env:
+          # The checksum-verified oasdiff, by path: a package's bin of that
+          # name, which npx puts first on PATH, is never used instead.
+          OASDIFF_BIN: ${{ runner.temp }}/oasdiff/oasdiff
           APP_REPOS_TOKEN: ${{ secrets.APP_REPOS_TOKEN }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           ROADMAP_DECIDERS: ${{ vars.ROADMAP_DECIDERS }}

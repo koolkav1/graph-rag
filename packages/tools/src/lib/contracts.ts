@@ -4,21 +4,22 @@
 // 2020-12), from the endpoints, their params and the types they name; other
 // entry points (jobs, messages, hubs) go in its x-entry-points; a gRPC
 // service's contract is its .proto, copied as it is at the snapshot's commit
-// into contracts/proto/ (D41). Every element cites its source, which
+// into contracts/proto/ (D40). Every element cites its source, which
 // check-evidence re-reads, and ci holds the files to what this writes now.
 
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
-import { Ajv2020 } from 'ajv/dist/2020.js';
-import openapiSchema from '../schemas/openapi-3.1.schema.json' with { type: 'json' };
-import { REST_VERBS } from './api-client.js';
+import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
+import openapiSchema from '../vendor/openapi-3.1/schema.json' with { type: 'json' };
 import { refName, typeName } from './api-code.js';
 import { loadConfig } from './config.js';
-import { exists, readJson, UserError } from './io.js';
+import { grpcMethod, isGrpc } from './grpc.js';
+import { exists, readJson, readYaml, UserError } from './io.js';
 import type { Paths } from './paths.js';
 import { selectProtoFiles } from './proto.js';
-import { linesHash, refsOf, typeNamesOf } from './shapes.js';
+import { validate } from './schemas.js';
+import { linesHash, reachableTypes } from './shapes.js';
+import { sha256 } from './tokens.js';
 import {
   capabilityOf,
   endpointsById,
@@ -69,11 +70,41 @@ export interface ContractFiles {
   unresolved: string[];
 }
 
-export const isGrpc = (e: Endpoint) => e.verb === 'GRPC';
-export const isHttp = (e: Endpoint) => REST_VERBS.has(e.verb.toUpperCase());
+/** HTTP methods OpenAPI has an operation for. Another verb (JOB, MESSAGE, HUB, ACTION, ANY) is an entry point; GRPC is its .proto. */
+const HTTP_METHODS = new Set([
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'HEAD',
+  'OPTIONS',
+  'TRACE',
+]);
+export const isGrpcEndpoint = (e: Endpoint) => isGrpc(e.verb);
+export const isHttpEndpoint = (e: Endpoint) =>
+  HTTP_METHODS.has(e.verb.toUpperCase());
+/** The service of a GRPC route (`pkg.Service`), or the route itself when it is not a full method name. */
+export const serviceOf = (route: string) => grpcMethod(route)?.service ?? route;
+/** Line endings as git stores text: every comparison and hash of a .proto copy uses this form. */
+export const lf = (text: string) => text.replace(/\r\n?/g, '\n');
 
-export const sha256 = (text: string | Buffer) =>
-  `sha256:${createHash('sha256').update(text).digest('hex')}`;
+/** Where a citation's lines are in a file, and their hash; null with the reason when they are not in it. */
+function citeLines(
+  text: string,
+  lines: unknown,
+): { hash: string } | { problem: string } {
+  const count = lf(text).split('\n').length;
+  if (
+    !Array.isArray(lines) ||
+    lines.length !== 2 ||
+    !lines.every((n) => Number.isInteger(n) && n >= 1) ||
+    lines[0] > lines[1] ||
+    lines[1] > count
+  )
+    return { problem: `lines ${String(lines)} are not in it (${count} lines)` };
+  return { hash: linesHash(text, lines as [number, number]) };
+}
 
 /** A component name OpenAPI accepts (`^[A-Za-z0-9._-]+$`): the inventory's name when it fits, else its TypeScript name. */
 export const componentName = (name: string) =>
@@ -230,44 +261,28 @@ export function buildContracts(
       );
       return null;
     }
-    const count = text.replace(/\r\n?/g, '\n').split('\n').length;
-    if (lines[0] > lines[1] || lines[1] > count) {
-      problems.push(
-        `${repo}: lines ${lines.join('-')} are not in ${file} (${count} lines)`,
-      );
+    const where = citeLines(text, lines);
+    if ('problem' in where) {
+      problems.push(`${repo}: ${file}: ${where.problem}`);
       return null;
     }
-    return { repo, file, lines, hash: linesHash(text, lines) };
+    return { repo, file, lines, hash: where.hash };
   };
 
   // Components: every type an HTTP endpoint or entry point reaches, one
   // name each; the same name from two repos must be the same shape.
-  const described = inventories.flatMap((inv) =>
-    (inv.endpoints ?? []).filter((e) => !isGrpc(e)).map((e) => ({ inv, e })),
+  const reached = reachableTypes(
+    inventories.flatMap((inv) =>
+      (inv.endpoints ?? [])
+        .filter((e) => !isGrpcEndpoint(e))
+        .map((endpoint) => ({ inv, endpoint })),
+    ),
   );
-  const reached = new Map<string, Inventory>();
-  const visit = (inv: Inventory, name: string) => {
-    const key = `${inv.repo}\0${name}`;
-    if (reached.has(key)) return;
-    reached.set(key, inv);
-    const t = inv.types?.find((x) => x.name === name);
-    for (const ref of t ? refsOf(t.schema) : []) {
-      const target = refName(ref);
-      if (target !== null) visit(inv, target);
-    }
-  };
-  for (const { inv, e } of described) {
-    for (const name of typeNamesOf(e)) visit(inv, name);
-    for (const p of e.params ?? [])
-      for (const ref of refsOf(p.schema)) {
-        const target = refName(ref);
-        if (target !== null) visit(inv, target);
-      }
-  }
   const names = new Map<string, string>();
   const components = new Map<
     string,
     {
+      name: string;
       schema: string;
       repos: string[];
       json: Json;
@@ -278,10 +293,14 @@ export function buildContracts(
   for (const key of [...reached.keys()].sort())
     names.set(key, componentName(key.split('\0')[1]!));
   for (const key of [...reached.keys()].sort()) {
-    const inv = reached.get(key)!;
-    const [repo, name] = key.split('\0') as [string, string];
+    const { inv, name } = reached.get(key)!;
+    const repo = inv.repo;
     const component = names.get(key)!;
-    const t = inv.types!.find((x) => x.name === name)!;
+    const t = inv.types?.find((x) => x.name === name);
+    if (!t) {
+      problems.push(`${repo}: ${name} has no entry in types`);
+      continue;
+    }
     const json = toSchema(
       t.schema,
       (n) => names.get(`${repo}\0${n}`) ?? componentName(n),
@@ -295,7 +314,7 @@ export function buildContracts(
     if (seen) {
       if (seen.schema !== schema)
         problems.push(
-          `${seen.repos[0]} and ${repo} both have a type named ${component} in the contract, with different shapes`,
+          `${seen.repos[0]} type ${seen.name} and ${repo} type ${name} would both be ${component} in the contract, with different shapes`,
         );
       else {
         seen.repos.push(repo);
@@ -304,6 +323,7 @@ export function buildContracts(
       }
     } else
       components.set(component, {
+        name,
         schema,
         repos: [repo],
         json,
@@ -321,7 +341,7 @@ export function buildContracts(
   const grpcRoutes = new Map<string, string[]>();
   for (const inv of inventories) {
     for (const e of inv.endpoints ?? []) {
-      if (isGrpc(e)) {
+      if (isGrpcEndpoint(e)) {
         grpcRoutes.set(inv.repo, [
           ...(grpcRoutes.get(inv.repo) ?? []),
           e.route,
@@ -339,7 +359,7 @@ export function buildContracts(
         'x-roles': e.auth,
         'x-evidence': evidence ? [evidence] : [],
       };
-      if (!isHttp(e)) {
+      if (!isHttpEndpoint(e)) {
         entryPoints.push({
           id: e.id,
           kind: e.verb,
@@ -416,7 +436,8 @@ export function buildContracts(
     problems.push(...grpcMatchProblems(inv, selection.services));
     const files: ProtoIndex['repos'][number]['files'] = [];
     for (const path of selection.files) {
-      const text = read(inv.repo, path)!;
+      // Copied as they are, with line endings as git stores them.
+      const text = lf(read(inv.repo, path)!);
       proto.set(`${inv.repo}/${path}`, text);
       files.push({
         path,
@@ -474,6 +495,13 @@ export function buildContracts(
     },
   };
   if (entryPoints.length) doc['x-entry-points'] = entryPoints;
+  // A contract check-contracts would refuse is not written (an optional
+  // path parameter, for one).
+  const invalid = openapiSchemaProblems(doc);
+  if (invalid.length)
+    throw new UserError(
+      `the contract of ${label} would not be valid OpenAPI 3.1; fix the inventory:\n  ${invalid.join('\n  ')}`,
+    );
   const unresolved: string[] = [];
   unresolvedIn(doc, 'openapi', unresolved);
   return {
@@ -491,7 +519,7 @@ function grpcMatchProblems(
   services: Map<string, { file: string; rpcs: string[] }>,
 ): string[] {
   const problems: string[] = [];
-  const grpc = (inv.endpoints ?? []).filter(isGrpc);
+  const grpc = (inv.endpoints ?? []).filter(isGrpcEndpoint);
   const routes = new Set(grpc.map((e) => e.route));
   const unimplemented = new Set(
     Array.isArray(inv.detected?.grpc_unimplemented)
@@ -501,16 +529,14 @@ function grpcMatchProblems(
       : [],
   );
   for (const e of grpc) {
-    const slash = e.route.lastIndexOf('/');
-    const service = services.get(e.route.slice(0, slash));
-    if (service && !service.rpcs.includes(e.route.slice(slash + 1)))
+    const method = grpcMethod(e.route);
+    const service = method ? services.get(method.service) : undefined;
+    if (method && service && !service.rpcs.includes(method.method))
       problems.push(
-        `${inv.repo}: ${e.id} is ${e.route}, but ${service.file} declares no rpc ${e.route.slice(slash + 1)} in that service`,
+        `${inv.repo}: ${e.id} is ${e.route}, but ${service.file} declares no rpc ${method.method} in that service`,
       );
   }
-  const served = new Set(
-    grpc.map((e) => e.route.slice(0, e.route.lastIndexOf('/'))),
-  );
+  const served = new Set(grpc.map((e) => serviceOf(e.route)));
   for (const name of served) {
     for (const rpc of services.get(name)?.rpcs ?? []) {
       const route = `${name}/${rpc}`;
@@ -527,17 +553,19 @@ function grpcMatchProblems(
 // Checks
 // ---------------------------------------------------------------------------
 
-const oasAjv = new Ajv2020({
-  allErrors: true,
-  strict: false,
-  validateFormats: false,
-});
-const oasValidator = oasAjv.compile(openapiSchema);
-const schemaAjv = new Ajv2020({ strict: false, validateFormats: false });
+// Compiled on first use: every command loads this module.
+let oasValidator: ValidateFunction | null = null;
+let schemaAjv: Ajv2020 | null = null;
 
 /** Problems with an OpenAPI document against the OpenAPI 3.1 schema, and its Schema Objects against JSON Schema 2020-12. */
 export function openapiSchemaProblems(doc: unknown): string[] {
   const problems: string[] = [];
+  oasValidator ??= new Ajv2020({
+    allErrors: true,
+    strict: false,
+    validateFormats: false,
+  }).compile(openapiSchema);
+  schemaAjv ??= new Ajv2020({ strict: false, validateFormats: false });
   if (!oasValidator(doc))
     for (const e of oasValidator.errors ?? [])
       problems.push(`${e.instancePath || '(root)'}: ${e.message}`);
@@ -558,9 +586,9 @@ export function openapiSchemaProblems(doc: unknown): string[] {
         ]),
       );
   for (const [at, s] of schemas)
-    if (s && typeof s === 'object' && !schemaAjv.validateSchema(s as object))
+    if (s && typeof s === 'object' && !schemaAjv!.validateSchema(s as object))
       problems.push(
-        `${at}: not a JSON Schema 2020-12 schema (${schemaAjv.errorsText(schemaAjv.errors)})`,
+        `${at}: not a JSON Schema 2020-12 schema (${schemaAjv!.errorsText(schemaAjv!.errors)})`,
       );
   return problems;
 }
@@ -575,7 +603,7 @@ export function contractCitations(
 }[] {
   const out: { at: string; citation: Citation }[] = [];
   if (!exists(paths.openapi(label))) return out;
-  const doc = YAML.parse(readText(paths.openapi(label))) as Json;
+  const doc = readYaml<Json>(paths.openapi(label));
   const add = (at: string, list: unknown) => {
     if (Array.isArray(list))
       list.forEach((c, i) =>
@@ -602,12 +630,33 @@ export function contractCitations(
 
 const readText = (path: string) => readFileSync(path, 'utf8');
 
+/** A repo-relative path a committed index may name: no absolute path, no `..`, no backslash. */
+export const safeRepoPath = (path: unknown): path is string =>
+  typeof path === 'string' &&
+  path.length > 0 &&
+  !path.startsWith('/') &&
+  !path.includes('\\') &&
+  !path.split('/').some((part) => part === '..' || part === '.' || part === '');
+
 /**
  * check-evidence for a contract: every citation's lines, re-read from the
  * source at the manifest commit, hash as recorded; every copied .proto is
- * byte for byte the file at the commit.
+ * the file at the commit (line endings as git stores them). A file that
+ * cannot be read is a problem, never a crash: one gate never stops another.
  */
 export function contractEvidenceProblems(
+  paths: Paths,
+  label: string,
+  sources: Sources,
+): string[] {
+  try {
+    return evidenceProblems(paths, label, sources);
+  } catch (err) {
+    return [(err as Error).message];
+  }
+}
+
+function evidenceProblems(
   paths: Paths,
   label: string,
   sources: Sources,
@@ -624,49 +673,58 @@ export function contractEvidenceProblems(
       );
       continue;
     }
-    const text = sources.read(c.repo, pin.commit, c.file);
+    const text =
+      typeof c.file === 'string'
+        ? sources.read(c.repo, pin.commit, c.file)
+        : null;
     if (text === null) {
       problems.push(
-        `${at}/openapi.yaml ${where}: ${c.file} is not in ${c.repo} at ${pin.commit.slice(0, 12)}`,
+        `${at}/openapi.yaml ${where}: ${String(c.file)} is not in ${c.repo} at ${pin.commit.slice(0, 12)}`,
       );
       continue;
     }
-    const count = text.replace(/\r\n?/g, '\n').split('\n').length;
-    if (
-      !Array.isArray(c.lines) ||
-      c.lines[0]! > c.lines[1]! ||
-      c.lines[1]! > count
-    )
+    const lines = citeLines(text, c.lines);
+    if ('problem' in lines)
+      problems.push(`${at}/openapi.yaml ${where}: ${c.file}: ${lines.problem}`);
+    else if (lines.hash !== c.hash)
       problems.push(
-        `${at}/openapi.yaml ${where}: lines ${String(c.lines)} are not in ${c.file} (${count} lines)`,
-      );
-    else if (linesHash(text, c.lines) !== c.hash)
-      problems.push(
-        `${at}/openapi.yaml ${where}: ${c.repo} ${c.file}:${c.lines.join('-')} does not hash to ${c.hash}; the element is not from this source`,
+        `${at}/openapi.yaml ${where}: ${c.repo} ${c.file}:${(c.lines as number[]).join('-')} does not hash to ${c.hash}; the element is not from this source`,
       );
   }
   if (exists(paths.protoIndex(label))) {
     const index = readJson<ProtoIndex>(paths.protoIndex(label));
-    for (const r of index.repos ?? []) {
+    const invalid = validate('proto-index', index);
+    if (invalid.length)
+      return [
+        ...problems,
+        ...invalid.map((p) => `${at}/proto/index.json ${p}`),
+      ];
+    for (const r of index.repos) {
       const pin = manifest.repos[r.repo];
       if (!pin || pin.commit !== r.commit) {
         problems.push(
-          `${at}/proto/index.json: ${r.repo} is not at ${String(r.commit).slice(0, 12)} in this snapshot's manifest`,
+          `${at}/proto/index.json: ${r.repo} is not at ${r.commit.slice(0, 12)} in this snapshot's manifest`,
         );
         continue;
       }
       for (const f of r.files) {
+        if (!safeRepoPath(f.path)) {
+          problems.push(
+            `${at}/proto/index.json: ${r.repo} names ${JSON.stringify(f.path)}, which is not a path inside the repo`,
+          );
+          continue;
+        }
         const source = sources.read(r.repo, pin.commit, f.path);
         const copy = `${paths.protoDir(label)}/${r.repo}/${f.path}`;
         if (source === null)
           problems.push(
             `${at}/proto/${r.repo}/${f.path}: not in ${r.repo} at ${pin.commit.slice(0, 12)}`,
           );
-        else if (sha256(source) !== f.sha256)
+        else if (sha256(lf(source)) !== f.sha256)
           problems.push(
             `${at}/proto/index.json: ${r.repo} ${f.path} does not hash to ${f.sha256} at ${pin.commit.slice(0, 12)}`,
           );
-        else if (!exists(copy) || readText(copy) !== source)
+        else if (!exists(copy) || lf(readText(copy)) !== lf(source))
           problems.push(
             `${at}/proto/${r.repo}/${f.path}: differs from the file at ${pin.commit.slice(0, 12)}`,
           );

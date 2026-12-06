@@ -43,6 +43,14 @@ export function stripProtoComments(text: string): string {
 
 const IDENT = '[A-Za-z_][A-Za-z0-9_]*';
 
+/** The text with every string's contents blanked (quotes kept), so a brace or keyword inside one is not read as code. */
+function blankStrings(text: string): string {
+  return text.replace(
+    /(["'])((?:\\.|(?!\1)[^\\\n])*)\1/g,
+    (_m, q: string, body: string) => `${q}${' '.repeat(body.length)}${q}`,
+  );
+}
+
 /** The block of braces that starts at `open` (the index of its `{`), without the braces. */
 function block(text: string, open: number): string {
   let depth = 0;
@@ -55,15 +63,22 @@ function block(text: string, open: number): string {
 
 /** Package, imports, services and rpcs of a .proto file. */
 export function parseProto(source: string): ProtoFacts {
-  const text = stripProtoComments(source);
+  const withStrings = stripProtoComments(source);
+  // Names and braces are read where strings say nothing; imports are strings.
+  const text = blankStrings(withStrings);
   const pkg = text.match(
     new RegExp(`(?:^|[;}\\s])package\\s+(${IDENT}(?:\\.${IDENT})*)\\s*;`),
   );
+  // An import is found in the blanked text, so one inside a string is not
+  // one; its path is read at the same place in the text with strings.
   const imports = [
     ...text.matchAll(
-      /(?:^|[;}\s])import\s+(?:public\s+|weak\s+)?(["'])([^"'\n]+)\1\s*;/g,
+      /(?:^|[;}\s])import\s+(?:public\s+|weak\s+)?(["'])( +)\1\s*;/g,
     ),
-  ].map((m) => m[2]!);
+  ].map((m) => {
+    const start = m.index! + m[0].indexOf(m[1]!) + 1;
+    return withStrings.slice(start, start + m[2]!.length);
+  });
   const services: ProtoFacts['services'] = [];
   const serviceRe = new RegExp(
     `(?:^|[;}\\s])service\\s+(${IDENT})\\s*\\{`,
@@ -167,6 +182,25 @@ export function selectProtoFiles(
           `${repo}: ${path} imports ${imp}, which is not in the repo at the snapshot's commit`,
         );
     }
+  }
+  // No file imports another of the repo: the root is where the package's
+  // folders start (proto/invoicing/v1/ for package invoicing.v1), so it does
+  // not move when a later snapshot adds an import.
+  if (!roots.size) {
+    const fromPackage = new Set<string>();
+    for (const path of selected) {
+      const pkg = factsOf(path)?.package;
+      const dir = path.includes('/')
+        ? path.slice(0, path.lastIndexOf('/') + 1)
+        : '';
+      const tail = pkg ? `${pkg.replace(/\./g, '/')}/` : null;
+      fromPackage.add(
+        tail && dir.endsWith(tail)
+          ? dir.slice(0, dir.length - tail.length)
+          : '',
+      );
+    }
+    if (fromPackage.size === 1) roots.add([...fromPackage][0]!);
   }
   if (roots.size > 1)
     problems.push(

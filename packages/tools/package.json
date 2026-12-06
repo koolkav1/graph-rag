@@ -53,6 +53,11 @@
               "output": "schemas"
             },
             {
+              "input": "packages/tools/src/vendor",
+              "glob": "**/*",
+              "output": "vendor"
+            },
+            {
               "input": "packages/tools/src/chat",
               "glob": "chat-client.ts",
               "output": "chat"

@@ -22,7 +22,7 @@ import {
   typeName,
 } from './api-code.js';
 import { REDESIGN_APP, redesignWebRecord } from './redesign-web.js';
-import { refsOf, type ShapeGap, shapeGaps, typeNamesOf } from './shapes.js';
+import { reachableTypes, refsOf, type ShapeGap, shapeGaps } from './shapes.js';
 import { endpointsById, loadInventories } from './snapshot.js';
 import type { Endpoint, EndpointParam, Inventory, Shape } from './types.js';
 import { apiFiles } from './api-files.js';
@@ -183,25 +183,7 @@ export function apiModel(paths: Paths): ApiModel {
 
 /** TypeScript names of every type the picked endpoints reach, keyed by repo and inventory name. */
 function typeNames(picked: Picked[]): Map<string, string> {
-  const reached = new Map<string, { inv: Inventory; name: string }>();
-  const visit = (inv: Inventory, name: string) => {
-    const key = `${inv.repo}\0${name}`;
-    if (reached.has(key)) return;
-    reached.set(key, { inv, name });
-    const t = inv.types?.find((x) => x.name === name);
-    for (const ref of t ? refsOf(t.schema) : []) {
-      const target = refName(ref);
-      if (target !== null) visit(inv, target);
-    }
-  };
-  for (const { inv, endpoint } of picked) {
-    for (const name of typeNamesOf(endpoint)) visit(inv, name);
-    for (const p of endpoint.params ?? [])
-      for (const ref of refsOf(p.schema)) {
-        const target = refName(ref);
-        if (target !== null) visit(inv, target);
-      }
-  }
+  const reached = reachableTypes(picked);
   // One TypeScript name per type; the same name from two repos must be the
   // same shape.
   const out = new Map<string, string>();

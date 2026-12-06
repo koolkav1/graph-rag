@@ -8,7 +8,7 @@ import { chatPreviewDrift } from '../lib/chat-preview.js';
 import { conversionProblems, conversionState } from '../lib/conversion.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
-import { git } from '../lib/git.js';
+import { git, showFile } from '../lib/git.js';
 import type { Paths } from '../lib/paths.js';
 import { graphState } from '../lib/graph-inputs.js';
 import { exists, listFiles, UserError } from '../lib/io.js';
@@ -79,7 +79,7 @@ import {
   contractShapeGaps,
   contractSnapshots,
 } from '../lib/contracts.js';
-import { contractBase } from '../lib/contract-changes.js';
+import { contractBase, toolProblem } from '../lib/contract-changes.js';
 import { renderDiff, rootChangelogDiff } from './render.js';
 
 export interface Status {
@@ -647,7 +647,29 @@ export function contractsStatus(
   const p = ctx.paths;
   const config = loadConfig(p);
   const next = 'Follow prompts/phase8-contracts.md';
-  for (const label of contractSnapshots(p, config)) {
+  const labels = contractSnapshots(p, config);
+  // What the checks need is set up first: it is not the contract's fault.
+  const missingTools = labels.some((l) => contractBase(config, l))
+    ? (['oasdiff', 'buf'] as const)
+        .map((t) => toolProblem(t, ctx.env))
+        .filter((x): x is string => !!x)
+    : [];
+  if (missingTools.length)
+    return {
+      stage: `${done}; Phase 8 needs the pinned contract tools`,
+      next: `A person installs them where agents run: ${missingTools.join('; ')}`,
+      who: 'person',
+      pending,
+    };
+  const unclones = config.repos.filter((r) => !exists(checkoutPath(p, r)));
+  if (unclones.length)
+    return {
+      stage: `${done}; Phase 8 reads the sources, which are not cloned (${unclones.map((r) => r.id).join(', ')})`,
+      next: 'Run npx --no kit-tools clone-sources, then npx --no kit-tools status',
+      who: 'agent',
+      pending,
+    };
+  for (const label of labels) {
     let gaps: ReturnType<typeof contractShapeGaps>;
     try {
       gaps = contractShapeGaps(p, label);
@@ -786,9 +808,11 @@ function touchedSnapshots(
     .map((s) => s.label)
     .filter((l) => exists(ctx.paths.manifest(l)));
   if (!base) return all;
+  // --no-renames: a file renamed out of a snapshot still touches it.
   const changed = git(ctx.paths.root, [
     'diff',
     '--name-only',
+    '--no-renames',
     `${base}...HEAD`,
   ]).split('\n');
   if (
@@ -956,8 +980,23 @@ export const ciCommand: Command = {
     // Phase 8 (D40, D41): a contract is checked when its snapshot changes,
     // and when the snapshot it is compared with does, since its changelog
     // reads both.
+    // A contract the base branch had and this pull request removed is a
+    // failure too: contracts are written by contracts and never removed.
+    const hadContract = (label: string) =>
+      !!base &&
+      showFile(
+        ctx.paths.root,
+        base,
+        `snapshots/${label}/contracts/openapi.yaml`,
+      ) !== null;
     for (const label of config.snapshots.map((s) => s.label)) {
-      if (!exists(ctx.paths.openapi(label))) continue;
+      if (!exists(ctx.paths.contractsDir(label))) {
+        if (hadContract(label))
+          step(`check-contracts ${label}`, [
+            `snapshots/${label}/contracts/ was removed; run npx --no kit-tools contracts --snapshot ${label}`,
+          ]);
+        continue;
+      }
       const from = contractBase(config, label);
       if (!touched.includes(label) && !(from && touched.includes(from)))
         continue;

@@ -33,8 +33,9 @@ Below, `kit` means `npx --no kit-tools` and `graph` means
 
 ## When the graph is behind the files
 
-After a later snapshot is walked or data is re-rendered, `status` names this
-prompt again with the units that changed. Run the same steps; only those
+After a later snapshot is walked, data is re-rendered or Phase 8 writes
+the API contracts, `status` names this prompt again with the units that
+changed. Run the same steps; only those
 units are reloaded.
 
 ## Rules

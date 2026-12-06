@@ -25,7 +25,8 @@ Below, `kit` means `npx --no kit-tools`.
 2. **Check.** Run `kit preflight --phase contracts`. It lists the
    snapshots that get a contract, a clone per repo, each repo whose
    inventory lacks shapes in a snapshot (`shapes <repo>@<label>`), and the
-   pinned `oasdiff` and `buf`. Stop on any FAIL.
+   pinned `oasdiff` and `buf`. Stop on any FAIL: a person installs
+   `oasdiff`.
 3. **Branch.** Create `contracts` from the main branch.
 4. **Shapes.** For each `shapes <repo>@<label>` warning, in snapshot order:
    `kit pin-sources --snapshot <label>`, then
@@ -36,14 +37,17 @@ Below, `kit` means `npx --no kit-tools`.
    `extract-types` again. Never change an inventory any other way.
 5. **Contracts.** For each snapshot preflight listed, in that order (each
    is compared with the one before it):
-   `kit contracts --snapshot <label>`. It prints the operations, the other
-   entry points, the schemas, the `.proto` files, every unresolved part,
-   and from the second snapshot on the number of changes since the one
-   before and how many break a caller. If it refuses (two endpoints on one
-   method and path, a gRPC service without its `.proto`, an rpc that is
-   neither an endpoint nor in `detected.grpc_unimplemented`), the
-   extractor or the inventory is wrong: stop and open a draft pull request
-   that quotes the message.
+   `kit contracts --snapshot <label>`. It prints how many operations,
+   other entry points, schemas and `.proto` files it wrote, every
+   unresolved part, and from the second snapshot on how many OpenAPI
+   changes there are since the one before, how many of them break a
+   caller, and how many breaking `.proto` changes. If it refuses (two endpoints on one
+   method and path, even in two repos, a gRPC service without its
+   `.proto`, an rpc that is neither an endpoint nor in
+   `detected.grpc_unimplemented`, a contract OpenAPI 3.1 refuses), stop
+   and open a draft pull request that quotes the message: the extractor or
+   the inventory may be wrong, or the product may need what the contract
+   cannot say yet.
 6. **Changelog.** For each snapshot after the baseline:
    `kit render --snapshot <label>`, which adds the contract changes to its
    `changelog.md` and to `CHANGELOG.md`.

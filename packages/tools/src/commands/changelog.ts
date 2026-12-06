@@ -110,10 +110,13 @@ export function buildChangelog(paths: Paths, to: string): Changelog {
     ? capabilityOf(loadTaxonomy(paths, to))
     : new Map<string, string>();
   const fromEndpoints = endpointsById(loadInventories(paths, config, from));
-  const contract = loadOptional<ContractChanges>(
-    paths.contractChanges(to),
-    'contract-changes',
-  );
+  // Only beside the contract it compares: changes.json alone is not one.
+  const contract = exists(paths.openapi(to))
+    ? loadOptional<ContractChanges>(
+        paths.contractChanges(to),
+        'contract-changes',
+      )
+    : null;
 
   const tickets = new Map<string, Changelog['tickets'][number]>();
   const ticket = (key: string) => {

@@ -6,15 +6,14 @@
 // tools again and compares.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { previousSnapshot } from './config.js';
-import { exists, readJson, UserError, writeText } from './io.js';
+import { UserError, writeText } from './io.js';
 import type { Config } from './types.js';
-import type { Paths } from './paths.js';
-import type { ProtoIndex } from './contracts.js';
+import type { ContractFiles, ProtoIndex } from './contracts.js';
 
 export const OASDIFF_VERSION = '1.42.0';
 export const BUF_VERSION = '1.76.0';
@@ -120,6 +119,15 @@ const LEVELS: Record<
   1: 'info',
 };
 
+/** Code-unit order, the same on every machine (localeCompare follows the locale). */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The environment the tools run in: oasdiff's own settings file is not read, so its texts are the same everywhere. */
+function toolEnv(env: NodeJS.ProcessEnv, extra: Record<string, string> = {}) {
+  const { OASDIFF_CONFIG: _config, ...rest } = env;
+  return { ...rest, ...extra };
+}
+
 /** oasdiff's changelog between two openapi.yaml texts, sorted. */
 export function openapiChanges(
   base: string,
@@ -135,12 +143,16 @@ export function openapiChanges(
     try {
       out = execFileSync(
         bin,
-        ['changelog', 'base.yaml', 'revision.yaml', '--format', 'json'],
-        {
-          cwd: dir,
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env,
-        },
+        [
+          'changelog',
+          'base.yaml',
+          'revision.yaml',
+          '--format',
+          'json',
+          '--lang',
+          'en',
+        ],
+        { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: toolEnv(env) },
       ).toString();
     } catch (err) {
       throw new UserError(
@@ -155,6 +167,12 @@ export function openapiChanges(
       path?: string;
       operationId?: string;
     }[];
+    const key = (c: {
+      path: string | null;
+      operation: string | null;
+      id: string;
+      text: string;
+    }) => `${c.path ?? ''}\0${c.operation ?? ''}\0${c.id}\0${c.text}`;
     return items
       .map((c) => ({
         id: c.id,
@@ -164,112 +182,146 @@ export function openapiChanges(
         path: c.path ?? null,
         operation_id: c.operationId ?? null,
       }))
-      .sort((a, b) => key(a).localeCompare(key(b)));
+      .sort((a, b) => byCodeUnit(key(a), key(b)));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-const key = (c: {
-  path: string | null;
-  operation: string | null;
-  id: string;
-  text: string;
-}) => `${c.path ?? ''}\0${c.operation ?? ''}\0${c.id}\0${c.text}`;
-
-/** The copied .proto tree of a snapshot: its index and each copy's text, by `<repo>/<path>`. */
+/** The .proto copies of a contract: its index and each copy's text, by `<repo>/<path>`. */
 export interface ProtoTree {
   index: ProtoIndex | null;
   read: (repoPath: string) => string;
 }
 
-/** buf.yaml for a copied tree: one module per repo, at the folder its imports are written from. */
-function bufYaml(index: ProtoIndex): string {
-  const modules = index.repos.map(
-    (r) =>
-      `  - path: ${JSON.stringify(`${r.repo}/${r.root}`.replace(/\/+$/, ''))}`,
+/** The .proto copies of contract files contracts wrote (never read from a pull request's files, D41). */
+export function protoTree(files: ContractFiles): ProtoTree {
+  const index = files.proto.get('index.json');
+  return {
+    index: index ? (JSON.parse(index) as ProtoIndex) : null,
+    read: (repoPath) => files.proto.get(repoPath) ?? '',
+  };
+}
+
+type Breaking = ContractChanges['proto']['breaking'][number];
+
+/**
+ * One repo's copies, laid out from the folder their imports are written
+ * from (so a root that moves between snapshots does not look like every
+ * file deleted), with a buf.yaml. Paths that would leave `dir` are refused.
+ */
+function writeRepoTree(
+  dir: string,
+  repo: ProtoIndex['repos'][number],
+  tree: ProtoTree,
+): void {
+  writeText(
+    join(dir, 'buf.yaml'),
+    `version: v2\nbreaking:\n  use:\n    - ${BUF_RULES}\n`,
   );
-  return `version: v2\nmodules:\n${modules.join('\n')}\nbreaking:\n  use:\n    - ${BUF_RULES}\n`;
+  for (const f of repo.files) {
+    if (!f.path.startsWith(repo.root))
+      throw new UserError(
+        `${repo.repo}: ${f.path} is outside ${repo.root}, the folder its imports are written from`,
+      );
+    const target = resolve(dir, f.path.slice(repo.root.length));
+    const rel = relative(dir, target);
+    if (!rel || rel.startsWith('..') || resolve(dir, rel) !== target)
+      throw new UserError(
+        `${repo.repo}: ${f.path} is not a path inside the repo`,
+      );
+    writeText(target, tree.read(`${repo.repo}/${f.path}`));
+  }
 }
 
-function writeTree(dir: string, tree: ProtoTree): void {
-  writeText(join(dir, 'buf.yaml'), bufYaml(tree.index!));
-  for (const r of tree.index!.repos)
-    for (const f of r.files)
-      writeText(join(dir, r.repo, f.path), tree.read(`${r.repo}/${f.path}`));
-}
+/** Each file of a repo's copies reported deleted, as buf's FILE_NO_DELETE would. */
+const deleted = (repo: ProtoIndex['repos'][number]): Breaking[] =>
+  repo.files.map((f) => ({
+    path: `${repo.repo}/${f.path}`,
+    line: null,
+    type: 'FILE_NO_DELETE',
+    message: `Previously present file "${repo.repo}/${f.path}" was deleted.`,
+  }));
 
-/** buf breaking from one copied tree to the next. */
+/**
+ * buf breaking from one contract's .proto copies to the next, one repo at a
+ * time (buf pairs a workspace's modules by position, and refuses a path in
+ * two of them). A repo that no longer serves gRPC has every file deleted; a
+ * repo new in the revision breaks nothing.
+ */
 export function protoBreaking(
   base: ProtoTree,
   revision: ProtoTree,
   env: NodeJS.ProcessEnv,
-): ContractChanges['proto']['breaking'] {
-  const baseFiles =
-    base.index?.repos.flatMap((r) =>
-      r.files.map((f) => `${r.repo}/${f.path}`),
-    ) ?? [];
-  if (!baseFiles.length) return [];
-  const revFiles = revision.index?.repos.flatMap((r) => r.files) ?? [];
-  if (!revFiles.length)
-    // buf compares two builds, and a tree with no file does not build: every
-    // file was deleted, as buf's FILE_NO_DELETE would say.
-    return baseFiles.sort().map((path) => ({
-      path,
-      line: null,
-      type: 'FILE_NO_DELETE',
-      message: `Previously present file "${path}" was deleted.`,
-    }));
-  const bin = requireTool('buf', env);
-  const dir = mkdtempSync(join(tmpdir(), 'kit-buf-'));
-  try {
-    writeTree(join(dir, 'base'), base);
-    writeTree(join(dir, 'revision'), revision);
-    let out = '';
-    try {
-      execFileSync(
-        bin,
-        ['breaking', '.', '--against', '../base', '--error-format', 'json'],
-        {
-          cwd: join(dir, 'revision'),
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...env, BUF_CACHE_DIR: join(dir, 'cache') },
-        },
-      );
-    } catch (err) {
-      const e = err as { status?: number; stdout?: Buffer; stderr?: Buffer };
-      if (e.status !== 100)
-        throw new UserError(
-          `buf breaking failed: ${e.stderr?.toString().trim() || e.stdout?.toString().trim() || (err as Error).message}`,
-        );
-      out = e.stdout?.toString() ?? '';
+): Breaking[] {
+  const out: Breaking[] = [];
+  for (const before of base.index?.repos ?? []) {
+    if (!before.files.length) continue;
+    const after = revision.index?.repos.find((r) => r.repo === before.repo);
+    if (!after?.files.length) {
+      out.push(...deleted(before));
+      continue;
     }
-    return out
-      .split('\n')
-      .filter((l) => l.trim())
-      .map(
-        (l) =>
-          JSON.parse(l) as {
-            path?: string;
-            start_line?: number;
-            type: string;
-            message: string;
+    const bin = requireTool('buf', env);
+    const dir = mkdtempSync(join(tmpdir(), 'kit-buf-'));
+    try {
+      writeRepoTree(join(dir, 'base'), before, base);
+      writeRepoTree(join(dir, 'revision'), after, revision);
+      let stdout = '';
+      try {
+        execFileSync(
+          bin,
+          ['breaking', '.', '--against', '../base', '--error-format', 'json'],
+          {
+            cwd: join(dir, 'revision'),
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: toolEnv(env, { BUF_CACHE_DIR: join(dir, 'cache') }),
           },
-      )
-      .map((b) => ({
-        path: b.path ?? '',
-        line: b.start_line ?? null,
-        type: b.type,
-        message: b.message,
-      }))
-      .sort((a, b) =>
-        `${a.path}\0${a.line ?? 0}\0${a.type}\0${a.message}`.localeCompare(
-          `${b.path}\0${b.line ?? 0}\0${b.type}\0${b.message}`,
-        ),
-      );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+        );
+      } catch (err) {
+        const e = err as { status?: number; stdout?: Buffer; stderr?: Buffer };
+        stdout = e.stdout?.toString() ?? '';
+        if (e.status !== 100)
+          throw new UserError(
+            `buf breaking failed for ${before.repo}: ${e.stderr?.toString().trim() || stdout.trim() || (err as Error).message}`,
+          );
+      }
+      const findings = stdout
+        .split('\n')
+        .filter((l) => l.trim())
+        .map(
+          (l) =>
+            JSON.parse(l) as {
+              path?: string;
+              start_line?: number;
+              type: string;
+              message: string;
+            },
+        );
+      // buf also exits 100 when a tree does not compile: that is a failure,
+      // never a finding.
+      const compile = findings.filter((b) => b.type === 'COMPILE');
+      if (compile.length)
+        throw new UserError(
+          `buf could not compile the .proto copies of ${before.repo}: ${compile.map((b) => b.message).join('; ')}`,
+        );
+      for (const b of findings) {
+        // A deleted file has no path in the revision; buf names it in the message.
+        const path = b.path || /"([^"]+)"/.exec(b.message)?.[1] || '';
+        out.push({
+          path: `${before.repo}/${(b.path ? after.root : before.root) + path}`,
+          line: b.path ? (b.start_line ?? null) : null,
+          type: b.type,
+          message: b.message,
+        });
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
+  const key = (b: Breaking) =>
+    `${b.path}\0${String(b.line ?? 0).padStart(9, '0')}\0${b.type}\0${b.message}`;
+  return out.sort((a, b) => byCodeUnit(key(a), key(b)));
 }
 
 /** The snapshot before `label` that the contract changelog compares with, or null for the baseline. */
@@ -277,30 +329,12 @@ export function contractBase(config: Config, label: string): string | null {
   return label === config.baseline ? null : previousSnapshot(config, label);
 }
 
-/** The committed contract of a snapshot as the changelog tools read it. */
-export function committedContract(
-  paths: Paths,
-  label: string,
-): { openapi: string; proto: ProtoTree } | null {
-  if (!exists(paths.openapi(label))) return null;
-  return {
-    openapi: readFileSync(paths.openapi(label), 'utf8'),
-    proto: {
-      index: exists(paths.protoIndex(label))
-        ? readJson<ProtoIndex>(paths.protoIndex(label))
-        : null,
-      read: (repoPath) =>
-        readFileSync(join(paths.protoDir(label), repoPath), 'utf8'),
-    },
-  };
-}
-
-/** The changes from one contract to the next. */
+/** The changes from one contract to the next, both as contracts writes them now. */
 export function contractChanges(
   label: string,
   from: string,
-  base: { openapi: string; proto: ProtoTree },
-  revision: { openapi: string; proto: ProtoTree },
+  base: ContractFiles,
+  revision: ContractFiles,
   env: NodeJS.ProcessEnv,
 ): ContractChanges {
   return {
@@ -313,7 +347,7 @@ export function contractChanges(
     proto: {
       tool: `buf ${BUF_VERSION}`,
       rules: BUF_RULES,
-      breaking: protoBreaking(base.proto, revision.proto, env),
+      breaking: protoBreaking(protoTree(base), protoTree(revision), env),
     },
   };
 }

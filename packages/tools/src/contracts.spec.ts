@@ -14,10 +14,11 @@ import {
   contractChanges,
   OASDIFF_VERSION,
   toolProblem,
-  type ProtoTree,
 } from './lib/contract-changes.js';
 import {
   buildContracts,
+  type ContractFiles,
+  contractEvidenceProblems,
   componentName,
   openapiPath,
   openapiSchemaProblems,
@@ -27,10 +28,12 @@ import {
 import { contractMatchProblems } from './commands/contracts.js';
 import { Paths } from './lib/paths.js';
 import { parseProto, selectProtoFiles } from './lib/proto.js';
+import { linesHash } from './lib/shapes.js';
 import { EXAMPLE } from './testing.js';
 import type { Endpoint, Inventory } from './lib/types.js';
 
 const COMMIT = 'c0ffee'.padEnd(40, '0');
+const INVOICE_TS = 'export interface Invoice {\n  id: string;\n}\n';
 
 describe('parseProto', () => {
   it('reads package, imports, services and rpcs, ignoring comments but not strings', () => {
@@ -82,6 +85,22 @@ service Unrelated { rpc Ping(P) returns (P); }
 message P {}
 `;
 
+describe('parseProto and strings', () => {
+  it('reads no brace, service, rpc or import inside a string', () => {
+    const facts = parseProto(`
+      package a.v1;
+      option (doc) = "see service Fake { rpc Nope( import \\"x.proto\\"; ";
+      service Real {
+        option (x) = "}";
+        rpc One(A) returns (B);
+        rpc Two(A) returns (B);
+      }
+    `);
+    expect(facts.services).toEqual([{ name: 'Real', rpcs: ['One', 'Two'] }]);
+    expect(facts.imports).toEqual([]);
+  });
+});
+
 describe('selectProtoFiles', () => {
   const files: Record<string, string> = {
     'proto/invoicing/v1/service.proto': SERVICE,
@@ -104,6 +123,18 @@ describe('selectProtoFiles', () => {
       file: 'proto/invoicing/v1/service.proto',
       rpcs: ['GetInvoice', 'DeleteInvoice'],
     });
+  });
+
+  it('takes the root from the package when no file imports another of the repo', () => {
+    const alone = { 'proto/billing/v1/other.proto': OTHER };
+    const s = selectProtoFiles(
+      'backend',
+      Object.keys(alone),
+      (p) => alone[p as keyof typeof alone] ?? null,
+      ['billing.v1.Unrelated/Ping'],
+    );
+    expect(s.problems).toEqual([]);
+    expect(s.root).toBe('proto/');
   });
 
   it('names a service no file declares, an import not in the repo, and an ambiguous one', () => {
@@ -181,13 +212,13 @@ function inventory(
     snapshot: '1.1',
     commit: COMMIT,
     extractor: { name: 'test', version: '1' },
-    endpoints,
+    endpoints: structuredClone(endpoints),
     types: [
       {
         name: 'Invoice',
         file: 'src/invoice.ts',
         lines: [1, 3],
-        hash: 'sha256:aa',
+        hash: linesHash(INVOICE_TS, [1, 3]),
         schema: {
           type: 'object',
           properties: {
@@ -210,7 +241,7 @@ function inventory(
   };
 }
 
-const HTTP = [
+const ENDPOINTS = [
   endpoint({
     id: 'EP-0001',
     verb: 'GET',
@@ -287,7 +318,7 @@ beforeEach(async () => {
   for (const k of Object.keys(repoFiles)) delete repoFiles[k];
   Object.assign(repoFiles, {
     'src/api.ts': 'export class Invoices {\n  get() {}\n}\n',
-    'src/invoice.ts': 'export interface Invoice {\n  id: string;\n}\n',
+    'src/invoice.ts': INVOICE_TS,
     'proto/invoicing/v1/service.proto': SERVICE,
     'proto/invoicing/v1/common.proto': COMMON,
     'proto/billing/v1/other.proto': OTHER,
@@ -304,7 +335,7 @@ const unimplemented = {
 
 describe('buildContracts', () => {
   it('puts HTTP endpoints in paths, other entry points in x-entry-points, and gRPC services in proto/', () => {
-    setInventory(inventory(HTTP, unimplemented));
+    setInventory(inventory(ENDPOINTS, unimplemented));
     const files = buildContracts(paths, '1.1', sources);
     const doc = YAML.parse(files.openapi) as Record<string, any>;
     expect(openapiSchemaProblems(doc)).toEqual([]);
@@ -362,7 +393,7 @@ describe('buildContracts', () => {
   it('matches gRPC both ways: an rpc that is neither an endpoint nor unimplemented, an endpoint with no rpc', () => {
     setInventory(
       inventory([
-        ...HTTP,
+        ...ENDPOINTS,
         endpoint({
           id: 'EP-0004',
           verb: 'GRPC',
@@ -377,7 +408,7 @@ describe('buildContracts', () => {
   });
 
   it('refuses missing shapes, two endpoints on one method and path, and a cited file not at the commit', () => {
-    const noTypes = inventory(HTTP, unimplemented);
+    const noTypes = inventory(ENDPOINTS, unimplemented);
     delete noTypes.types;
     setInventory(noTypes);
     expect(() => buildContracts(paths, '1.1', sources)).toThrow(
@@ -386,7 +417,7 @@ describe('buildContracts', () => {
     setInventory(
       inventory(
         [
-          ...HTTP,
+          ...ENDPOINTS,
           endpoint({
             id: 'EP-0005',
             verb: 'GET',
@@ -423,7 +454,7 @@ describe('buildContracts', () => {
   });
 
   it('checks the committed contract against the inventory both ways', () => {
-    setInventory(inventory(HTTP, unimplemented));
+    setInventory(inventory(ENDPOINTS, unimplemented));
     const files = buildContracts(paths, '1.1', sources);
     for (const [rel, text] of files.proto)
       write(`snapshots/1.1/contracts/proto/${rel}`, text);
@@ -437,52 +468,133 @@ describe('buildContracts', () => {
       'EP-0003 is a GRPC endpoint; its contract is its .proto, not openapi.yaml',
     ]);
   });
+
+  it('refuses one name for two different shapes, and an optional path parameter OpenAPI forbids', () => {
+    const inv = inventory(ENDPOINTS, unimplemented);
+    inv.types!.push({
+      name: 'Invoice[]',
+      file: null,
+      lines: null,
+      hash: null,
+      schema: { type: 'array', items: { $ref: '#/types/Invoice' } },
+    });
+    inv.types!.push({
+      name: 'InvoiceList',
+      file: null,
+      lines: null,
+      hash: null,
+      schema: { type: 'object' },
+    });
+    inv.endpoints!.push(
+      endpoint({
+        id: 'EP-0006',
+        verb: 'GET',
+        route: 'api/invoices',
+        action_symbol: 'Invoices.list',
+        response_type: 'Invoice[]',
+      }),
+      endpoint({
+        id: 'EP-0007',
+        verb: 'POST',
+        route: 'api/lists',
+        action_symbol: 'Lists.make',
+        request_type: 'InvoiceList',
+      }),
+    );
+    setInventory(inv);
+    expect(() => buildContracts(paths, '1.1', sources)).toThrow(
+      'invoicing-backend type InvoiceList and invoicing-backend type Invoice[] would both be InvoiceList in the contract, with different shapes',
+    );
+    const optional = inventory(ENDPOINTS, unimplemented);
+    optional.endpoints![0]!.params![0]!.required = false;
+    setInventory(optional);
+    expect(() => buildContracts(paths, '1.1', sources)).toThrow(
+      'the contract of 1.1 would not be valid OpenAPI 3.1; fix the inventory',
+    );
+  });
+});
+
+describe('contract evidence', () => {
+  it('re-reads every copied .proto, and refuses an index path that leaves the repo', () => {
+    setInventory(inventory(ENDPOINTS, unimplemented));
+    const files = buildContracts(paths, '1.1', sources);
+    write('snapshots/1.1/contracts/openapi.yaml', files.openapi);
+    for (const [rel, text] of files.proto)
+      write(`snapshots/1.1/contracts/proto/${rel}`, text);
+    expect(contractEvidenceProblems(paths, '1.1', sources)).toEqual([]);
+    // A copy edited by hand; CRLF in the source is the same file.
+    write(
+      'snapshots/1.1/contracts/proto/invoicing-backend/proto/invoicing/v1/common.proto',
+      COMMON.replace('int64', 'int32'),
+    );
+    repoFiles['proto/invoicing/v1/service.proto'] = SERVICE.replace(
+      /\n/g,
+      '\r\n',
+    );
+    expect(contractEvidenceProblems(paths, '1.1', sources)).toEqual([
+      `snapshots/1.1/contracts/proto/invoicing-backend/proto/invoicing/v1/common.proto: differs from the file at ${COMMIT.slice(0, 12)}`,
+    ]);
+    const index = JSON.parse(files.proto.get('index.json')!) as ProtoIndex;
+    index.repos[0]!.files[0]!.path = '../../../escape.proto';
+    write('snapshots/1.1/contracts/proto/index.json', JSON.stringify(index));
+    expect(contractEvidenceProblems(paths, '1.1', sources)[0]).toContain(
+      'snapshots/1.1/contracts/proto/index.json /repos/0/files/0/path: must match pattern',
+    );
+  });
 });
 
 // The changelog tools are pinned; ci installs both (D41).
 const tools =
   !toolProblem('oasdiff', process.env) && !toolProblem('buf', process.env);
 
-describe.runIf(tools)('contractChanges (oasdiff and buf)', () => {
-  const tree = (
-    files: Record<string, string>,
-    rootDir = 'proto/',
-  ): ProtoTree => ({
-    index: {
-      snapshot: 'x',
-      repos: [
-        {
-          repo: 'backend',
-          commit: COMMIT,
-          root: rootDir,
-          files: Object.keys(files).map((path) => ({
-            path,
-            sha256: 'sha256:00',
-            services: [],
-          })),
-        },
-      ],
-    },
-    read: (repoPath) => files[repoPath.slice('backend/'.length)]!,
-  });
-
-  it('flags a breaking change in each contract, and a deleted .proto', () => {
-    setInventory(inventory(HTTP, unimplemented));
-    const base = buildContracts(paths, '1.1', sources).openapi;
-    const revision = base.replace(/(id:\n\s+type: )string/, '$1integer');
-    expect(revision).not.toBe(base);
-    const before = tree({ 'proto/invoicing/v1/common.proto': COMMON });
-    const after = tree({
-      'proto/invoicing/v1/common.proto': COMMON.replace(
-        'int64 total',
-        'string total',
-      ),
+/** Contract files with these .proto copies, by repo and root. */
+function protoContract(
+  openapi: string,
+  repos: { repo: string; root: string; files: Record<string, string> }[],
+): ContractFiles {
+  const proto = new Map<string, string>();
+  const index: ProtoIndex = { snapshot: 'x', repos: [] };
+  for (const r of repos) {
+    for (const [path, text] of Object.entries(r.files))
+      proto.set(`${r.repo}/${path}`, text);
+    index.repos.push({
+      repo: r.repo,
+      commit: COMMIT,
+      root: r.root,
+      files: Object.keys(r.files).map((path) => ({
+        path,
+        sha256: 'sha256:00',
+        services: [],
+      })),
     });
+  }
+  proto.set('index.json', JSON.stringify(index));
+  return { openapi, proto, unresolved: [] };
+}
+
+describe.runIf(tools)('contractChanges (oasdiff and buf)', () => {
+  let openapi: string;
+  beforeEach(() => {
+    setInventory(inventory(ENDPOINTS, unimplemented));
+    openapi = buildContracts(paths, '1.1', sources).openapi;
+  });
+  const common = 'proto/invoicing/v1/common.proto';
+  const changed = COMMON.replace('int64 total', 'string total');
+
+  it('flags a breaking change in each contract, repo by repo, with paths as copied', () => {
+    const revision = openapi.replace(/(id:\n\s+type: )string/, '$1integer');
+    expect(revision).not.toBe(openapi);
     const changes = contractChanges(
       '1.1',
       '1.0',
-      { openapi: base, proto: before },
-      { openapi: revision, proto: after },
+      protoContract(openapi, [
+        { repo: 'a', root: 'proto/', files: { [common]: COMMON } },
+        { repo: 'b', root: 'proto/', files: { [common]: COMMON } },
+      ]),
+      protoContract(revision, [
+        { repo: 'b', root: 'proto/', files: { [common]: changed } },
+        { repo: 'c', root: 'proto/', files: { [common]: COMMON } },
+      ]),
       process.env,
     );
     expect(changes.openapi.tool).toBe(`oasdiff ${OASDIFF_VERSION}`);
@@ -492,33 +604,88 @@ describe.runIf(tools)('contractChanges (oasdiff and buf)', () => {
         (c) => c.level === 'breaking' && c.path === '/api/invoices/{id}',
       ),
     ).toBe(true);
+    // a stopped serving gRPC; b changed a field; c is new and breaks nothing.
     expect(changes.proto.breaking).toEqual([
+      {
+        path: `a/${common}`,
+        line: null,
+        type: 'FILE_NO_DELETE',
+        message: `Previously present file "a/${common}" was deleted.`,
+      },
       expect.objectContaining({
-        path: 'backend/proto/invoicing/v1/common.proto',
+        path: `b/${common}`,
         line: 4,
         type: 'FIELD_SAME_TYPE',
       }),
     ]);
-    const gone = contractChanges(
-      '1.1',
-      '1.0',
-      { openapi: base, proto: before },
-      { openapi: base, proto: { index: null, read: () => '' } },
-      process.env,
-    );
-    expect(gone.openapi.changes).toEqual([]);
-    expect(gone.proto.breaking).toEqual([
-      {
-        path: 'backend/proto/invoicing/v1/common.proto',
-        line: null,
-        type: 'FILE_NO_DELETE',
-        message:
-          'Previously present file "backend/proto/invoicing/v1/common.proto" was deleted.',
-      },
-    ]);
   });
 
-  it('says which pinned version is needed when a tool is another', () => {
+  it('names a file buf finds deleted by its path, and fails on .proto copies that do not compile', () => {
+    const other = 'proto/invoicing/v1/other.proto';
+    const changes = contractChanges(
+      '1.1',
+      '1.0',
+      protoContract(openapi, [
+        {
+          repo: 'a',
+          root: 'proto/',
+          files: {
+            [common]: COMMON,
+            [other]:
+              'syntax = "proto3";\npackage invoicing.v1;\nmessage Other {}\n',
+          },
+        },
+      ]),
+      protoContract(openapi, [
+        { repo: 'a', root: 'proto/', files: { [common]: COMMON } },
+      ]),
+      process.env,
+    );
+    expect(changes.proto.breaking).toEqual([
+      expect.objectContaining({
+        path: `a/proto/invoicing/v1/other.proto`,
+        line: null,
+        type: 'FILE_NO_DELETE',
+      }),
+    ]);
+    expect(() =>
+      contractChanges(
+        '1.1',
+        '1.0',
+        protoContract(openapi, [
+          { repo: 'a', root: 'proto/', files: { [common]: COMMON } },
+        ]),
+        protoContract(openapi, [
+          {
+            repo: 'a',
+            root: 'proto/',
+            files: { [common]: 'syntax = "proto3";\nmessage {' },
+          },
+        ]),
+        process.env,
+      ),
+    ).toThrow(/buf (could not compile|breaking failed)/);
+  });
+
+  it('refuses a copy whose path would leave the folder buf reads', () => {
+    expect(() =>
+      contractChanges(
+        '1.1',
+        '1.0',
+        protoContract(openapi, [
+          { repo: 'a', root: '', files: { '../../escape.proto': COMMON } },
+        ]),
+        protoContract(openapi, [
+          { repo: 'a', root: '', files: { [common]: COMMON } },
+        ]),
+        process.env,
+      ),
+    ).toThrow('a: ../../escape.proto is not a path inside the repo');
+  });
+});
+
+describe('toolProblem', () => {
+  it('names the pinned version when a tool is missing or another version', () => {
     expect(
       toolProblem('oasdiff', {
         ...process.env,
@@ -527,5 +694,12 @@ describe.runIf(tools)('contractChanges (oasdiff and buf)', () => {
     ).toBe(
       `oasdiff ${OASDIFF_VERSION} is needed, not found: install oasdiff ${OASDIFF_VERSION} on PATH (a release from github.com/oasdiff/oasdiff; the shipped capabilities-checks workflow installs it), or set OASDIFF_BIN`,
     );
+    const stub = join(root, 'oasdiff-stub');
+    writeFileSync(stub, '#!/bin/sh\necho "oasdiff version 1.41.0"\n', {
+      mode: 0o755,
+    });
+    expect(
+      toolProblem('oasdiff', { ...process.env, OASDIFF_BIN: stub }),
+    ).toMatch(/^oasdiff 1\.42\.0 is needed, found 1\.41\.0:/);
   });
 });

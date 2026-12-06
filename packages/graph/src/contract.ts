@@ -3,7 +3,6 @@
 // can answer "what does this endpoint take and return". The contract is
 // written from the inventory by a tool, so the graph reads it as a record.
 
-import { join } from 'node:path';
 import {
   exists,
   type Paths,
@@ -68,7 +67,7 @@ export function contractFacts(paths: Paths, label: string): Map<string, Props> {
             `${String(p.in)} ${String(p.name)}${p.required ? '' : '?'}: ${JSON.stringify(inline(p.schema, components))}`,
         );
         facts.set(String(op.operationId), {
-          contract: 'openapi',
+          contract: 'openapi.yaml',
           params,
           request: body(op.requestBody),
           response: body((op.responses as Json | undefined)?.default),
@@ -76,7 +75,7 @@ export function contractFacts(paths: Paths, label: string): Map<string, Props> {
       }
     for (const e of (doc['x-entry-points'] as Json[] | undefined) ?? [])
       facts.set(String(e.id), {
-        contract: 'openapi x-entry-points',
+        contract: 'openapi.yaml x-entry-points',
         params: [],
         request: e.request
           ? JSON.stringify(inline(e.request, components))
@@ -97,9 +96,6 @@ export function protoFiles(paths: Paths, label: string): Map<string, string> {
   for (const r of index.repos)
     for (const f of r.files)
       for (const s of f.services)
-        out.set(
-          `${r.repo}\0${s}`,
-          join('proto', r.repo, f.path).split('\\').join('/'),
-        );
+        out.set(`${r.repo}\0${s}`, `proto/${r.repo}/${f.path}`);
   return out;
 }
