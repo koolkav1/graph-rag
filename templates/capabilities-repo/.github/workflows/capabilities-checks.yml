@@ -33,6 +33,16 @@ jobs:
 
       # kit:install
 
+      # Phase 8 (D41): the contract changelog's oasdiff, pinned and checked
+      # against its release checksum. buf comes with the kit (@bufbuild/buf).
+      - name: Install oasdiff 1.42.0
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/oasdiff.tar.gz" https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_amd64.tar.gz
+          echo "38e86350eac8a1cb6e0dfe2e87b0fee04ebb44f552e2db693ce7284cbaed9462  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/oasdiff"
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP/oasdiff" oasdiff
+          echo "$RUNNER_TEMP/oasdiff" >> "$GITHUB_PATH"
+
       # Clones the source repos at the manifest commits (read-only token);
       # the Phase 6 conventions are detected again from the frontend's
       # recorded commit and compared.

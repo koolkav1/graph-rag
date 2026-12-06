@@ -1,10 +1,11 @@
-// End to end, Phases 3 to 7, over the invented invoicing example: the
+// End to end, Phases 3 to 8, over the invented invoicing example: the
 // kit-tools pipeline up to the end of Phase 2, then the graph load, MCP tools
 // (internal and client), triage, the HTTP server with OIDC, the triage
 // evaluation against Jira history, the gap analysis and roadmap, the chat
 // design (Stitch stood in by recorded screens), the chat panel's draft pull
 // request, the user jobs, and the first screens of the redesign (ranked,
-// approved by a person, designed). Recorded judgements stand in for the model
+// approved by a person, designed), and the API contract of each snapshot,
+// loaded into the graph. Recorded judgements stand in for the model
 // and a hashing embedder for the embedding model (D38); the store is the
 // in-memory one. neo4j.spec.ts runs the store contract against a real Neo4j.
 
@@ -46,7 +47,14 @@ import { MemoryStore } from './memory-store.js';
 import { Neo4jStore } from './neo4j-store.js';
 import type { GraphStore } from './store.js';
 import { loadProjection } from './projection.js';
-import { approvedRoadmap, Paths, screensState } from '@graph-rag-kit/tools/lib';
+import {
+  approvedRoadmap,
+  contractsStatus,
+  Paths,
+  readYaml,
+  screensState,
+  toYaml,
+} from '@graph-rag-kit/tools/lib';
 import type { ChatModel } from './providers.js';
 import { createHttpServer, retrieverFor, type ServeDeps } from './server.js';
 import type { StitchApi } from './stitch.js';
@@ -2747,5 +2755,301 @@ test('invoicing.locking.c23d: Lock an invoice', async ({ page }) => {
     rmSync(join(caps, 'kit-install.json'), { force: true });
     for (const dir of ['apps/redesign-web/src', 'apps/redesign-web-e2e'])
       rmSync(join(caps, dir), { recursive: true, force: true });
+  });
+});
+
+describe('Phase 8: the API contract per snapshot', () => {
+  const git = (...args: string[]) => exampleGit(caps, args);
+  const commit = (message: string) => {
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+  };
+  const contract = (label: string) =>
+    join(caps, 'snapshots', label, 'contracts');
+  const statusNow = () =>
+    contractsStatus(
+      {
+        paths: new Paths(caps),
+        opts: {},
+        env: graphEnv,
+        out: () => undefined,
+        err: () => undefined,
+      },
+      'Phase 7 complete: every approved screen is converted',
+      [],
+    );
+
+  it('follows Phase 7 in status, and first asks for the shapes of every snapshot (D40)', async () => {
+    const st = statusNow();
+    expect(st.stage).toContain(
+      'Phase 8: the inventories of 1.0 lack shapes for the API contract (invoicing-backend: its inventory has no types section)',
+    );
+    expect(st.next).toBe('Follow prompts/phase8-contracts.md');
+    const pf = await ok(runTools('preflight', '--phase', 'contracts'));
+    expect(pf).toContain('ok    snapshots: 1.0, 1.1');
+    expect(pf).toContain(
+      'warn  shapes invoicing-backend@1.0: its inventory has no types section; npx --no kit-tools extract-types --snapshot 1.0 --repo invoicing-backend adds them',
+    );
+    expect(pf).toContain('ok    oasdiff: 1.42.0');
+    expect(pf).toContain('ok    buf: 1.76.0');
+  });
+
+  it('writes openapi.yaml from the inventories, citing a source for every element, and compares it with the previous snapshot', async () => {
+    git('checkout', '-q', '-b', 'contracts');
+    await ok(runTools('pin-sources', '--snapshot', '1.0', '--no-fetch'));
+    expect(
+      await ok(
+        runTools(
+          'extract-types',
+          '--snapshot',
+          '1.0',
+          '--repo',
+          'invoicing-backend',
+        ),
+      ),
+    ).toContain(
+      'invoicing-backend: 4 types (0 unresolved), params on 3 endpoints; nothing else changed',
+    );
+    // A walked snapshot is compared with the one before it, so 1.0 comes
+    // first, and nothing is written until it does.
+    const early = await runTools('contracts', '--snapshot', '1.1');
+    expect(early.code).toBe(1);
+    expect(early.err).toContain(
+      'snapshots/1.0/contracts/openapi.yaml is missing: the contract of 1.0 comes first',
+    );
+    expect(existsSync(contract('1.1'))).toBe(false);
+
+    expect(await ok(runTools('contracts', '--snapshot', '1.0'))).toContain(
+      'contracts 1.0: 3 operations, 0 other entry points, 4 schemas, 0 .proto files',
+    );
+    const out = await ok(runTools('contracts', '--snapshot', '1.1'));
+    expect(out).toContain(
+      'contracts 1.1: 4 operations, 0 other entry points, 4 schemas, 0 .proto files',
+    );
+    expect(out).toMatch(/since 1\.0: \d+ OpenAPI changes, 0 breaking/);
+
+    const text = readFileSync(join(contract('1.1'), 'openapi.yaml'), 'utf8');
+    expect(text.startsWith('# Written by kit-tools contracts')).toBe(true);
+    const doc = readYaml<Record<string, any>>(
+      join(contract('1.1'), 'openapi.yaml'),
+    );
+    expect(doc.openapi).toBe('3.1.0');
+    expect(doc['x-snapshot']).toBe('1.1');
+    const lock = doc.paths['/api/invoices/{id}/lock'].post;
+    expect(lock).toMatchObject({
+      operationId: 'EP-0004',
+      'x-action': 'InvoicesController.lockInvoice',
+      'x-repo': 'invoicing-backend',
+      'x-capability': 'invoicing.locking',
+      'x-roles': ['Finance.Admin'],
+      parameters: [
+        { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+      ],
+    });
+    expect(lock['x-evidence'][0]).toMatchObject({
+      repo: 'invoicing-backend',
+      file: 'src/invoices/invoices.controller.ts',
+      lines: [24, 28],
+    });
+    // No status code is recorded, so the response is `default`.
+    expect(Object.keys(lock.responses)).toEqual(['default']);
+    expect(
+      doc.paths['/api/invoices/{id}'].get.responses.default.content[
+        'application/json'
+      ].schema,
+    ).toEqual({ $ref: '#/components/schemas/Invoice' });
+    expect(
+      doc.paths['/api/invoices/{id}/credit-notes'].post.requestBody.content[
+        'application/json'
+      ].schema,
+    ).toEqual({ $ref: '#/components/schemas/CreditNoteRequest' });
+    expect(doc.components.schemas.Invoice.properties.status).toEqual({
+      $ref: '#/components/schemas/InvoiceStatus',
+    });
+    expect(doc.components.schemas.Invoice['x-evidence']).toEqual([
+      {
+        repo: 'invoicing-backend',
+        file: 'src/invoices/invoice.ts',
+        lines: [8, 17],
+        hash: 'sha256:5892f642caf933a12a22f6d8a601d62ce3899decdacbbef912458e269b77fcef',
+      },
+    ]);
+
+    const changes = readJson('snapshots/1.1/contracts/changes.json');
+    expect(changes).toMatchObject({
+      snapshot: '1.1',
+      from: '1.0',
+      openapi: { tool: 'oasdiff 1.42.0' },
+      proto: { tool: 'buf 1.76.0', rules: 'FILE', breaking: [] },
+    });
+    expect(changes.openapi.changes).toContainEqual(
+      expect.objectContaining({
+        id: 'endpoint-added',
+        level: 'info',
+        operation: 'POST',
+        path: '/api/invoices/{id}/lock',
+      }),
+    );
+    expect(existsSync(join(contract('1.0'), 'changes.json'))).toBe(false);
+
+    for (const label of ['1.0', '1.1']) {
+      expect(
+        await ok(runTools('check-contracts', '--snapshot', label)),
+      ).toContain('check-contracts: ok');
+      expect(
+        await ok(runTools('check-evidence', '--snapshot', label)),
+      ).toContain(', and the contract)');
+    }
+  });
+
+  it('renders the contract changes into the changelog, passes ci, and status says Phase 8 is done', async () => {
+    await ok(runTools('render', '--snapshot', '1.1'));
+    const md = readFileSync(join(caps, 'snapshots/1.1/changelog.md'), 'utf8');
+    expect(md).toContain('## Contract changes');
+    expect(md).toContain(
+      'From the API contract of 1.0 to 1.1 (oasdiff 1.42.0, buf 1.76.0 breaking with rules FILE)',
+    );
+    expect(md).toMatch(
+      /- Info `POST \/api\/invoices\/\{id\}\/lock` \(EP-0004\)/,
+    );
+    expect(readFileSync(join(caps, 'CHANGELOG.md'), 'utf8')).toContain(
+      '### Contract changes',
+    );
+    commit('Phase 8: API contracts');
+    const ci = await ok(
+      runTools('ci', '--base', 'main', '--author', 'agent-bot'),
+    );
+    expect(ci).toContain('ok    check-contracts 1.0');
+    expect(ci).toContain('ok    check-contracts 1.1');
+    expect(ci).toContain('ok    check-evidence 1.1 contract');
+    expect(ci).toContain('ci: all gates passed');
+    expect(statusNow().stage).toBe(
+      'Phase 8 complete: the API contract of every snapshot is written',
+    );
+  });
+
+  it('refuses a contract edited by hand, an endpoint left out, a forged citation and a doctored changelog', async () => {
+    const path = join(contract('1.1'), 'openapi.yaml');
+    const original = readFileSync(path, 'utf8');
+    const write = (text: string) => writeFileSync(path, text);
+    const check = async (label = '1.1') => {
+      const r = await runTools('check-contracts', '--snapshot', label);
+      expect(r.code).toBe(1);
+      return r.err;
+    };
+
+    // A role widened by hand.
+    write(original.replace('- Finance.Admin', '- Finance.Read'));
+    expect(await check()).toContain(
+      'openapi.yaml differs from what contracts writes now',
+    );
+
+    // An operation left out: the inventory and the contract match both ways.
+    write(original);
+    const doc = readYaml<Record<string, any>>(path);
+    delete doc.paths['/api/invoices/{id}/lock'];
+    doc.paths['/api/invoices/{id}/void'] = {
+      post: { ...doc.paths['/api/invoices/{id}'].get, operationId: 'EP-0099' },
+    };
+    write(toYaml(doc));
+    let err = await check();
+    expect(err).toContain(
+      'EP-0004 (POST api/invoices/{id}/lock, invoicing-backend) is not an operation of openapi.yaml',
+    );
+    expect(err).toContain(
+      'POST /api/invoices/{id}/void (EP-0099) is not an endpoint of the 1.1 inventories',
+    );
+
+    // An element with no citation, and a citation that is not the source.
+    write(original);
+    const uncited = readYaml<Record<string, any>>(path);
+    uncited.components.schemas.InvoiceLine['x-evidence'] = [];
+    uncited.components.schemas.Invoice['x-evidence'][0].hash =
+      'sha256:feedface';
+    write(toYaml(uncited));
+    expect(await check()).toContain(
+      'components.schemas.InvoiceLine cites no source and is not marked x-library',
+    );
+    const forged = await runTools('check-evidence', '--snapshot', '1.1');
+    expect(forged.code).toBe(1);
+    expect(forged.err).toContain(
+      'snapshots/1.1/contracts/openapi.yaml components.schemas.Invoice x-evidence[0]: invoicing-backend src/invoices/invoice.ts:8-17 does not hash to sha256:feedface',
+    );
+
+    // Not OpenAPI 3.1.
+    write(original.replace('openapi: 3.1.0', 'openapi: 3.0.3'));
+    expect((await runTools('validate')).err).toContain(
+      'snapshots/1.1/contracts/openapi.yaml /openapi: must match pattern',
+    );
+    write(original);
+
+    // The changelog is what oasdiff and buf say, not what an agent wrote.
+    const changesPath = join(contract('1.1'), 'changes.json');
+    const changes = readFileSync(changesPath, 'utf8');
+    const doctored = JSON.parse(changes);
+    doctored.openapi.changes = [];
+    writeFileSync(changesPath, `${JSON.stringify(doctored, null, 2)}\n`);
+    expect(await check()).toContain(
+      'contracts/changes.json differs from what oasdiff and buf say now about 1.0 to 1.1',
+    );
+    writeFileSync(changesPath, changes);
+
+    // A shape that changes in 1.0 leaves 1.1's comparison behind too, so ci
+    // checks both.
+    git('checkout', '-q', '-b', 'contracts-stale');
+    const v10 = join(contract('1.0'), 'openapi.yaml');
+    writeFileSync(
+      v10,
+      readFileSync(v10, 'utf8').replace(
+        'customer:\n          type: string',
+        'customer:\n          type: integer',
+      ),
+    );
+    commit('Change the 1.0 contract');
+    const ci = await runTools('ci', '--base', 'contracts');
+    expect(ci.out).toContain('FAIL  check-contracts 1.0');
+    expect(ci.out).toContain('FAIL  check-contracts 1.1');
+    git('checkout', '-q', 'contracts');
+    git('branch', '-q', '-D', 'contracts-stale');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'contracts');
+  });
+
+  it('loads the contracts into the graph: each endpoint gains what it takes and returns (Phase 3)', async () => {
+    const out = await ok(runGraph(['load']));
+    expect(out).toContain('2 units loaded, 1 unchanged');
+    const client = await mcpClient({
+      retriever: retrieverFor(serveDeps(), null),
+      principal: null,
+      version: 'test',
+    });
+    const cap = await call(client, 'get_capability', {
+      capability: 'invoicing.credit-notes',
+    });
+    expect(cap.endpoints[0]).toMatchObject({
+      id: 'EP-0002',
+      contract: 'openapi',
+      params: ['path id: {"type":"string"}'],
+      request: {
+        type: 'object',
+        properties: { amount: { type: 'number' } },
+        required: ['amount'],
+      },
+      response: null,
+    });
+    const invoices = await call(client, 'get_capability', {
+      capability: 'invoicing.invoices',
+    });
+    const get = invoices.endpoints.find(
+      (e: { id: string }) => e.id === 'EP-0001',
+    );
+    expect(get.response.properties.status).toEqual({
+      type: 'string',
+      enum: ['Open', 'Paid', 'Locked'],
+    });
+    expect(get.response.properties.lines.items.required).toEqual([
+      'description',
+      'amount',
+    ]);
   });
 });

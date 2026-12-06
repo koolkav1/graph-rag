@@ -10,6 +10,7 @@ import chatPullRequest from '../schemas/chat-pull-request.schema.json' with { ty
 import clientProjection from '../schemas/client-projection.schema.json' with { type: 'json' };
 import commits from '../schemas/commits.schema.json' with { type: 'json' };
 import config from '../schemas/config.schema.json' with { type: 'json' };
+import contractChanges from '../schemas/contract-changes.schema.json' with { type: 'json' };
 import conventions from '../schemas/conventions.schema.json' with { type: 'json' };
 import delta from '../schemas/delta.schema.json' with { type: 'json' };
 import deltaVerify from '../schemas/delta-verify.schema.json' with { type: 'json' };
@@ -30,6 +31,7 @@ import manifest from '../schemas/manifest.schema.json' with { type: 'json' };
 import matches from '../schemas/matches.schema.json' with { type: 'json' };
 import roadmap from '../schemas/roadmap.schema.json' with { type: 'json' };
 import roadmapProposals from '../schemas/roadmap-proposals.schema.json' with { type: 'json' };
+import protoIndex from '../schemas/proto-index.schema.json' with { type: 'json' };
 import pullRequests from '../schemas/pull-requests.schema.json' with { type: 'json' };
 import runConfig from '../schemas/run-config.schema.json' with { type: 'json' };
 import scenarios from '../schemas/scenarios.schema.json' with { type: 'json' };
@@ -56,6 +58,7 @@ export const SCHEMAS = {
   'client-projection': clientProjection,
   commits,
   config,
+  'contract-changes': contractChanges,
   conventions,
   delta,
   'delta-verify': deltaVerify,
@@ -74,6 +77,7 @@ export const SCHEMAS = {
   ledger,
   manifest,
   matches,
+  'proto-index': protoIndex,
   'pull-requests': pullRequests,
   roadmap,
   'roadmap-proposals': roadmapProposals,

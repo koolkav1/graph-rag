@@ -24,6 +24,15 @@ export interface RetrieverOptions {
 
 const str = (v: unknown) => (v == null ? null : String(v));
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+/** A schema the graph holds as JSON text, as an object again; null when there is none. */
+const parsed = (v: unknown): unknown => {
+  if (typeof v !== 'string') return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return v;
+  }
+};
 const round = (n: number) => Math.round(n * 10_000) / 10_000;
 const RRF = 60;
 
@@ -276,6 +285,15 @@ export class Retriever {
           handler: str(at?.action_symbol),
           file: at ? `${at.file}#L${at.start}-L${at.end}` : null,
           screens: [...screens].sort(),
+          // Phase 8: what it takes and returns, from the API contract.
+          ...(at?.contract
+            ? {
+                contract: str(at.contract),
+                params: strs(at.params),
+                request: parsed(at.request),
+                response: parsed(at.response),
+              }
+            : {}),
         });
       }
       result.endpoints = endpoints.sort((a, b) => (a.id < b.id ? -1 : 1));

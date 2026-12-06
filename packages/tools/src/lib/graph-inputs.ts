@@ -64,6 +64,9 @@ export function unitInputs(paths: Paths, unit: string): string[] {
         (f) => f.endsWith('.json') && !f.endsWith('.second.json'),
       ),
       ...under(paths, `${dir}/data/evidence`, (f) => f.endsWith('.json')),
+      // Phase 8: the contract the endpoints gain parameters and shapes from.
+      `${dir}/contracts/openapi.yaml`,
+      `${dir}/contracts/proto/index.json`,
     ];
   }
   return [...new Set(files)].filter((f) => exists(join(paths.root, f))).sort();

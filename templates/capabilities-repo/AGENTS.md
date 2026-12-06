@@ -36,6 +36,7 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
    `redesign/tokens.provisional.json`, `redesign/*/stitch.json`,
    `redesign/*/designs/**`, `redesign/conventions/**`,
    `redesign/chat/pull-request.json`, `redesign/chat/pull-request.md`,
+   `snapshots/*/contracts/**` (written by `contracts`),
    `redesign/jobs/inputs.json`, `redesign/screens/inputs.json`, and in
    `apps/redesign-web` the kit's wiring (`src/redesign-base.css`,
    `.postcssrc.json` or `postcss.config.mjs`, the first imports of the
@@ -135,6 +136,9 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 | `apps/redesign-web/src/app/mock-api/`               | Phase 7, Next.js: the route for the mock's answers (`api-client`) |
 | `apps/redesign-web-e2e/src/support/mock-api.ts`     | Phase 7: answers for the mock (written by `api-client`)           |
 | `apps/redesign-web/src/app/preview/`                | Phase 7: the chat designs preview (written by `chat-preview`)     |
+| `snapshots/<label>/contracts/openapi.yaml`          | Phase 8: the HTTP API contract, OpenAPI 3.1 (`contracts`)         |
+| `snapshots/<label>/contracts/proto/`                | Phase 8: the gRPC services' `.proto` files, copied (`contracts`)  |
+| `snapshots/<label>/contracts/changes.json`          | Phase 8: what changed since the snapshot before (oasdiff, buf)    |
 | `history/`, `jira/`                                 | Git history, Jira issues and ticket links                         |
 | `ids/`                                              | Permanent endpoint and scenario ids (append-only)                 |
 | `tools/extract-<repo>/`                             | The extractor built for each source repo                          |
@@ -158,7 +162,7 @@ Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
 `check-screens-brief`, `extract-types`, `check-redesign-web`,
 `redesign-env` (which the app's `redesign-env` target runs), `api-client`,
 `check-api-client`, `check-conversion`, `check-acceptance` and
-`hash-file`.
+`hash-file`, and for Phase 8 `contracts` and `check-contracts`.
 
 `npx --no kit-graph help` lists the Phase 3 to 7 commands: `ping`,
 `load`, `serve`, `propose-projection`, `eval-plan`, `eval-context`,

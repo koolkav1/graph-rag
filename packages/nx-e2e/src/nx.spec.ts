@@ -200,6 +200,11 @@ describe.each([
       const ci = run(repo, 'npx nx run capabilities:ci --skip-nx-cache');
       expect(ci.out).toContain('ok    check-kit-files');
       expect(ci.code).toBe(0);
+      // Phase 8 (D41): the pinned buf comes with the plugin, found by the
+      // bundled kit-tools (the rest of this preflight fails: no snapshots).
+      expect(
+        run(repo, 'npx --no kit-tools preflight --phase contracts').out,
+      ).toContain('ok    buf: 1.76.0');
 
       // A hand edit to a kit-owned file fails the gates; init restores it.
       writeFileSync(join(repo, 'prompts', 'continue-flow.md'), 'edited\n');

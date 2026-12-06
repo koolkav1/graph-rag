@@ -27,6 +27,7 @@ import {
   type Scenario,
   scenarioIdOf,
 } from '@graph-rag-kit/tools/lib';
+import { contractFacts, protoFiles } from './contract.js';
 import { BatchBuilder, type GraphBatch, type NodeRef } from './model.js';
 
 /** Version of the graph model; a change reloads every unit. */
@@ -305,6 +306,9 @@ export function buildSnapshot(
   // Inventory: endpoints, code, database, screens.
   const rows = new Map(ledger.rows.map((r) => [r.endpoint_id, r]));
   const inventories = loadInventories(paths, config, label);
+  // Phase 8: what each endpoint takes and returns, from the contract.
+  const contract = contractFacts(paths, label);
+  const protos = protoFiles(paths, label);
   const endpointCall = new Map<string, string>();
   const endpointTypes = new Map<string, string[]>();
   const routesByPath = new Map<string, NodeRef[]>();
@@ -368,6 +372,17 @@ export function buildSnapshot(
         status: row?.status ?? null,
         change: row?.change ?? null,
         capability: capOf.get(e.id) ?? null,
+        ...(contract.get(e.id) ??
+          (e.verb === 'GRPC' &&
+          protos.has(
+            `${inv.repo}\0${e.route.slice(0, e.route.lastIndexOf('/'))}`,
+          )
+            ? {
+                contract: protos.get(
+                  `${inv.repo}\0${e.route.slice(0, e.route.lastIndexOf('/'))}`,
+                )!,
+              }
+            : {})),
       });
       b.edge(
         'IMPLEMENTED_BY',

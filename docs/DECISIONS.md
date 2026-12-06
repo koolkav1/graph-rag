@@ -156,7 +156,8 @@ SCIP indexers are listed as an option in them. A compiler or parser extracts;
 a model never does. That includes the shapes of the request and response
 types an endpoint names (`types`, in the JSON Schema subset OpenAPI 3.1
 uses) and its path, query and header parameters (`params`): optional in the
-contract, they feed the redesign app's mock API (D36), and
+contract, they feed the redesign app's mock API (D36) and the API
+contract (D40), and
 `kit-tools extract-types` adds them to an inventory that is already
 committed, refusing any other change. Calls through generated gRPC clients
 (gRPC-Web, Connect, protobuf-ts) are first-class: verb `GRPC`, named by
@@ -344,6 +345,7 @@ token, never from model input.
 | 5.5   | Stitch designs the chat and query interface for the existing app                                                |
 | 6     | The chat built into the existing frontend as a draft PR, plus use cases and user jobs derived from capabilities |
 | 7     | Redesign: the first 5 screens as a working sample app                                                           |
+| 8     | The API contract of every snapshot (OpenAPI 3.1 and the gRPC `.proto` files), and what changed between them     |
 
 **D28. Phase 6 touches the existing frontend only.**
 One draft pull request against a branch named in config, merged by a person.
@@ -727,6 +729,77 @@ design pull request description, and a banner in the generated app that
 at build time: the app's `redesign-env` target writes an uncommitted
 settings module from the environment (then `.env`) before every build,
 serve and test, and only the kit's `REDESIGN_*` settings are read.
+
+## API contracts (Phase 8)
+
+**D40. The API contract of every snapshot.**
+After Phase 7, always (a choice of frontend-only or full rewrite comes
+with Phase 9), `kit-tools contracts --snapshot <label>` writes
+`snapshots/<label>/contracts/` for the baseline and every later snapshot
+with a ledger, in one pull request, from the inventories, the taxonomy and
+the source at the manifest commit; a model never fills a field (D5, D14).
+HTTP endpoints become `openapi.yaml`, OpenAPI 3.1 with JSON Schema 2020-12:
+a path per route (`{*rest}` as `{rest}`), an operation per endpoint whose
+`operationId` is its endpoint id, with its `params`, its request type as a
+required body and its response type, the types as `components.schemas`
+(the inventory's name, or its TypeScript-style name when OpenAPI refuses
+it; one name in two repos must be one shape), and `x-action`, `x-repo`,
+`x-entry-class`, `x-capability` (from the taxonomy) and `x-roles` (the
+inventory's `auth`). Other entry points (jobs, messages, hubs) are in
+`x-entry-points` with the same facts. The inventory records no status
+codes, media types or validation rules, so every response is `default`
+and every body `application/json`, the kit's assumption, which the
+document says; a part the compiler could not resolve is
+`{"x-unresolved": "<reason>"}`. Security schemes wait for the runtime
+contract (build step 6a's second pull request). Every element cites its
+source in `x-evidence` (`repo`, `file`, `lines`, the lines' sha256): an
+operation its handler's lines, a schema its declaration's (as `types`
+does); a library type, which has no source in the repo, is
+`x-library: true` instead. A gRPC service's contract is its `.proto`
+(D14): the files that declare a service the inventory has `GRPC`
+endpoints of, and the repo's files they import, all the way down (the
+well-known types come with buf), copied as they are to
+`contracts/proto/<repo>/<path>`, with `proto/index.json` giving each
+file's commit, sha256 and services and the folder imports are written
+from; imports written from two folders, an ambiguous or missing import,
+or a service in two files stop the command. Both ways: every `GRPC`
+endpoint is an rpc of its service, and every rpc of a served service is
+an endpoint or in `detected.grpc_unimplemented` (full names). Before
+writing, the inventories of a snapshot must have `types` and every
+endpoint `params`; `status` names `prompts/phase8-contracts.md` until they
+do (the prompt adds them with `extract-types`) and until every contract
+passes `check-contracts`. `check-contracts` in ci, for every snapshot a
+pull request touches and the one after it, holds `openapi.yaml` to the
+OpenAPI 3.1 schema (the OpenAPI Initiative's 2022-10-07 schema, vendored
+with `$dynamicRef` written as `$ref`, which ajv 8 resolves wrongly) and
+its Schema Objects to JSON Schema 2020-12, every inventory endpoint to its
+operation, entry point or `.proto` and every operation and entry point to
+an inventory endpoint, every element to a citation, and every file to
+what `contracts` writes now, byte for byte. `check-evidence` re-reads
+every citation's lines and every copied `.proto` from git at the manifest
+commit. Phase 3 loads the contract (D25): each endpoint's edge into its
+snapshot gains `contract`, `params`, `request` and `response` (the shapes
+with their references written out), and `get_capability` shows them to
+internal callers.
+
+**D41. The contract changelog and its pinned tools.**
+For a snapshot after the baseline, `contracts` also writes
+`contracts/changes.json`: oasdiff's changelog from the previous
+snapshot's `openapi.yaml` (each change with its level, `breaking`,
+`warning` or `info`) and `buf breaking` with the `FILE` rules (buf's
+default and strictest) between the two `.proto` copies; a contract with
+no `.proto` left reports each earlier file deleted. Nothing is written
+until both have run, and the previous snapshot's contract must exist.
+`render` adds a "Contract changes" section to the snapshot's changelog and
+so to `CHANGELOG.md`; `check-pr` counts `changes.json` as data. The tools
+are pinned and ci runs them again: oasdiff 1.42.0 (Apache-2.0; no npm
+package, so a person installs it on PATH or names it in `OASDIFF_BIN`, and
+the shipped `capabilities-checks` workflow downloads the release and
+checks its sha256) and buf 1.76.0 (Apache-2.0, `@bufbuild/buf`, a
+dependency of `@graph-rag-kit/nx`, so `npm ci` brings it; `BUF_BIN`
+overrides it). `preflight --phase contracts` fails on another version.
+The kit's bundles still carry no dependencies (D13); the plugin package
+now has one that ships a binary.
 
 ## Quality
 
@@ -2326,3 +2399,38 @@ a model use recorded outputs, so the gates are tested without model calls.
     shaped like the example's Jira keys; the counts and the departures in
     the entry above; the end-to-end test's descriptions, its guard on the
     install test, and the README's refresh steps.
+- 2026-12-06, Phase 8's API contract (build step 6a, first pull request;
+  D40 and D41 added, D14 and D27 extended):
+  - **Plan** (agreed with the person running the kit on 2026-12-05). 6a is
+    three pull requests: this one, the API contract; the second, the data
+    and runtime contracts from source with the extractor profiles'
+    extensions and the example's release 1.2 (SQL Server tables, a view, a
+    procedure and a trigger, and the repository that runs them; 1.0 and
+    1.1 unchanged); the third, `kit-tools introspect-db`, read-only
+    catalog reads merged into the data contract. There is no
+    frontend-or-full-rewrite gate in 6a: Phase 8 always follows Phase 7,
+    and the gate comes with 6b.
+  - **Choices made here** (the person's, 2026-12-06): every response is
+    `default`, since the inventory records no status code; every snapshot
+    needs shapes before its contract, and `status` asks for them; ci
+    recomputes the changelog with pinned oasdiff and buf rather than trust
+    the committed one; a gRPC contract is the served services' `.proto`
+    files and their imports, matched both ways with
+    `detected.grpc_unimplemented`.
+  - **Departures from the 2026-12-01 design.** Validation rules, status
+    codes and security schemes are not in the contract (the inventory has
+    none; status codes may come with an inventory extension, security with
+    the runtime contract). Non-HTTP entry points stay in
+    `x-entry-points`, but gRPC services are their `.proto`, not
+    OpenAPI. The design's "every table an endpoint touches" check waits
+    for the data contract.
+  - **One pull request for all snapshots**: the graph reads the contracts,
+    so it reloads once after Phase 8, not once per snapshot.
+  - **The example** gained `recorded/1.0/types/` (the same declarations as
+    1.1, without the lock endpoint, which 1.1 adds); the graph end-to-end
+    test adds 1.0's shapes with `extract-types`, writes and checks both
+    contracts, renders the 1.1 changelog with oasdiff's "endpoint added",
+    passes ci, refuses a hand edit, a missing operation, an uncited
+    schema, a forged hash, a doctored changelog and a 3.0 document, and
+    loads the contracts into the graph. gRPC, entry points, unresolved and
+    library types and both changelog tools are unit tested.

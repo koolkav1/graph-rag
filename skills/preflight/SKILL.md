@@ -7,7 +7,7 @@ description: Checks that everything a phase needs is in place before the phase s
 
 Run the check for the phase you are about to start:
 
-    npx --no kit-tools preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign|types|convert> [--snapshot <label>]
+    npx --no kit-tools preflight --phase <bootstrap|extract|history|taxonomy|phase1|phase2-changes|phase2|graph|triage-eval|serve|roadmap|design|chat|jobs|redesign|types|convert|contracts> [--snapshot <label>]
 
 The graph phases (`graph`, `triage-eval`, `serve`, `roadmap`) need no source clones; they
 check the graph store, the embedding model and, through
@@ -21,7 +21,10 @@ manifest, and a clone and an extractor for each repo whose inventory lacks
 the shapes of the endpoints the brief names. `convert` is Phase 7's last
 (`prompts/phase7-convert.md`): the installed app, its API client as
 `api-client` writes it, the `screen-builder` and rules skills, and the
-next screen to convert.
+next screen to convert. `contracts` is Phase 8's
+(`prompts/phase8-contracts.md`): the snapshots that get a contract, a
+clone per repo, an extractor for each repo whose inventory lacks shapes in
+one of them, and the pinned `oasdiff` and `buf`.
 
 Read every line. Each is `ok`, `warn` or `FAIL`.
 
@@ -65,6 +68,9 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `api client`                     | Run `npx --no kit-tools api-client` and commit everything it writes, as `status` says; never edit what it writes                        |
 | `next screen`                    | A warning when every approved screen is converted: there is nothing to convert; stop                                                    |
 | `shape <endpoint>`               | A warning only: the type is unresolved; the mock API cannot serve that endpoint. Never write a shape yourself                           |
+| `snapshots`                      | No snapshot has a ledger yet: Phases 0 to 2 come first                                                                                  |
+| `shapes <repo>@<label>`          | A warning: run `extract-types` for that snapshot, as `prompts/phase8-contracts.md` says. A FAIL when the repo has no extractor          |
+| `oasdiff`, `buf`                 | A person installs `oasdiff` at the pinned version on PATH; `buf` comes with the kit (`npm ci`). Never install either yourself           |
 | `gh`                             | Install the GitHub CLI and sign in with a token that may push one branch to the frontend repo                                           |
 | `write access`                   | A warning only: `chat-pr` pushes one branch to the frontend repo, the kit's only write to a source                                      |
 | `skill <name>`                   | A warning only: a person runs the command in the detail (`--frameworks` lists every set to keep, D21)                                   |
