@@ -67,6 +67,8 @@ export function unitInputs(paths: Paths, unit: string): string[] {
       // Phase 8: the contract the endpoints gain parameters and shapes from.
       `${dir}/contracts/openapi.yaml`,
       `${dir}/contracts/proto/index.json`,
+      // ... and the database objects, from the data contract (D42).
+      `${dir}/contracts/data.json`,
     ];
   }
   return [...new Set(files)].filter((f) => exists(join(paths.root, f))).sort();
@@ -76,9 +78,11 @@ const INVENTORY = /^snapshots\/[^/]+\/inventory\/(?!join\.json$)[^/]+\.json$/;
 
 /**
  * A file's bytes as the graph sees them. The graph never loads an
- * inventory's type shapes, so an inventory is read without them: adding
- * shapes later (extract-types) leaves the graph current. Without shapes the
- * file's own bytes are used, so hashes from before shapes existed still hold.
+ * inventory's type shapes or its database and runtime sections (it reads
+ * the contracts instead), so an inventory is read without them: adding them
+ * later (extract-types, extract-data) leaves the graph current. Without
+ * them the file's own bytes are used, so hashes from before they existed
+ * still hold.
  */
 function graphBytes(root: string, f: string): Buffer | string {
   const bytes = readFileSync(join(root, f));
@@ -91,10 +95,15 @@ function graphBytes(root: string, f: string): Buffer | string {
     if (
       !inv ||
       typeof inv !== 'object' ||
-      (!inv.types && !endpoints.some((e) => e && e.params))
+      (!inv.types &&
+        !inv.database &&
+        !inv.runtime &&
+        !endpoints.some((e) => e && e.params))
     )
       return bytes;
     delete inv.types;
+    delete inv.database;
+    delete inv.runtime;
     for (const e of endpoints) if (e) delete e.params;
     return toJson(inv);
   } catch {

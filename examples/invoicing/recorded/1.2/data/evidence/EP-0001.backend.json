@@ -1,0 +1,56 @@
+{
+  "endpoint_id": "EP-0001",
+  "snapshot": "1.2",
+  "side": "backend",
+  "ui": "not_applicable",
+  "call_chain": [
+    "InvoicesController.getInvoice",
+    "InvoiceService.find",
+    "InvoiceRepository.findById"
+  ],
+  "evidence": [
+    {
+      "ev": "E1",
+      "kind": "branch",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        11,
+        14
+      ],
+      "symbol": "InvoicesController.getInvoice",
+      "snippet": "    const invoice = await this.invoices.find(id);\n    if (!invoice) {\n      throw new NotFound('No invoice with that id');\n    }",
+      "note": "not-found branch"
+    },
+    {
+      "ev": "E2",
+      "kind": "response",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        15,
+        15
+      ],
+      "symbol": "InvoicesController.getInvoice",
+      "snippet": "    return invoice;",
+      "note": "returns the invoice"
+    },
+    {
+      "ev": "E3",
+      "kind": "branch",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.repository.ts",
+      "lines": [
+        8,
+        12
+      ],
+      "symbol": "InvoiceRepository.findById",
+      "snippet": "    const result = await pool\n      .request()\n      .input('Id', sql.UniqueIdentifier, id)\n      .query<Invoice>('SELECT * FROM dbo.InvoiceSummary WHERE id = @Id');\n    return result.recordset[0];",
+      "note": "reads the invoice from the dbo.InvoiceSummary view"
+    }
+  ],
+  "unresolved": [],
+  "flags": [],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

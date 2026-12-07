@@ -1,7 +1,8 @@
-// Phase 8 (D40, D41): contracts writes a snapshot's API contract from its
-// inventories; check-contracts holds it to the OpenAPI 3.1 schema, to the
-// inventory both ways, to citations on every element, and to what contracts
-// and the changelog tools give now.
+// Phase 8 (D40 to D43): contracts writes a snapshot's API, data and runtime
+// contracts from its inventories; check-contracts holds them to their
+// schemas (OpenAPI 3.1 for the API), to the inventory both ways, to
+// citations on every element, and to what contracts and the changelog
+// tools give now.
 
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,6 +26,12 @@ import {
   serviceOf,
   type Sources,
 } from '../lib/contracts.js';
+import {
+  type DataContract,
+  type RuntimeContract,
+  secretProblems,
+  uncitedProblems,
+} from '../lib/data-contract.js';
 import { git, showFile } from '../lib/git.js';
 import {
   exists,
@@ -66,6 +73,8 @@ function writeContracts(
   files: ContractFiles,
 ): void {
   writeText(paths.openapi(label), files.openapi);
+  writeText(paths.dataContract(label), files.data);
+  writeText(paths.runtimeContract(label), files.runtime);
   rmSync(paths.protoDir(label), { recursive: true, force: true });
   for (const [rel, text] of files.proto)
     writeText(join(paths.protoDir(label), rel), text);
@@ -105,7 +114,7 @@ function changesFor(
 export const contractsCommand: Command = {
   name: 'contracts',
   summary:
-    'Phase 8: write snapshots/<label>/contracts/ (openapi.yaml, the gRPC .proto copies, changes.json) from the inventories',
+    'Phase 8: write snapshots/<label>/contracts/ (openapi.yaml, the gRPC .proto copies, data.json, runtime.json, changes.json) from the inventories',
   usage:
     '--snapshot <label>   needs the sources cloned, oasdiff and buf for a walked snapshot',
   options: { snapshot: { type: 'string' } },
@@ -130,13 +139,27 @@ export const contractsCommand: Command = {
     const protoFiles = [...files.proto.keys()].filter(
       (k) => k !== 'index.json',
     ).length;
+    const data = JSON.parse(files.data) as DataContract;
+    const objects = data.databases.reduce(
+      (n, d) =>
+        n +
+        (['tables', 'views', 'routines', 'triggers'] as const).reduce(
+          (m, k) => m + ((d[k] as unknown[] | undefined)?.length ?? 0),
+          0,
+        ),
+      0,
+    );
+    const services = (JSON.parse(files.runtime) as RuntimeContract).services
+      .length;
     ctx.out(
-      `contracts ${label}: ${operations} operations, ${doc['x-entry-points']?.length ?? 0} other entry points, ${Object.keys(doc.components.schemas).length} schemas, ${protoFiles} .proto files`,
+      `contracts ${label}: ${operations} operations, ${doc['x-entry-points']?.length ?? 0} other entry points, ${Object.keys(doc.components.schemas).length} schemas, ${protoFiles} .proto files, ${objects} database objects, ${services} runtime ${services === 1 ? 'entry' : 'entries'}`,
     );
     for (const u of files.unresolved) ctx.out(`  unresolved ${u}`);
     if (changes) {
+      const breaking = (list: { level: string }[]) =>
+        list.filter((c) => c.level === 'breaking').length;
       ctx.out(
-        `  since ${changes.from}: ${changes.openapi.changes.length} OpenAPI changes (${changes.openapi.changes.filter((c) => c.level === 'breaking').length} breaking), ${changes.proto.breaking.length} breaking .proto changes`,
+        `  since ${changes.from}: ${changes.openapi.changes.length} OpenAPI changes (${breaking(changes.openapi.changes)} breaking), ${changes.proto.breaking.length} breaking .proto changes, ${changes.data.changes.length} data changes (${breaking(changes.data.changes)} breaking), ${changes.runtime.changes.length} runtime changes (${breaking(changes.runtime.changes)} breaking)`,
       );
     }
     return 0;
@@ -296,6 +319,41 @@ function contractProblems(
         (p) => `proto/index.json ${p}`,
       ),
     );
+  // The data and runtime contracts: their schemas, a citation on every
+  // element, and no secret (D42, D43).
+  const committedText: Record<'data' | 'runtime', string | null> = {
+    data: null,
+    runtime: null,
+  };
+  const parsed: { data?: DataContract; runtime?: RuntimeContract } = {};
+  for (const [key, file, schema, path] of [
+    ['data', 'data.json', 'data-contract', paths.dataContract(label)],
+    [
+      'runtime',
+      'runtime.json',
+      'runtime-contract',
+      paths.runtimeContract(label),
+    ],
+  ] as const) {
+    if (!exists(path)) {
+      problems.push(`${file} is missing; run contracts`);
+      continue;
+    }
+    committedText[key] = readFileSync(path, 'utf8');
+    try {
+      const value = JSON.parse(committedText[key]) as unknown;
+      const invalid = validate(schema, value);
+      problems.push(...invalid.map((p) => `${file} ${p}`));
+      if (!invalid.length) (parsed as Record<string, unknown>)[key] = value;
+    } catch (err) {
+      problems.push(`${file} does not parse: ${(err as Error).message}`);
+    }
+  }
+  if (parsed.data && parsed.runtime)
+    problems.push(...uncitedProblems(parsed.data, parsed.runtime));
+  if (parsed.runtime)
+    problems.push(...secretProblems(parsed.runtime, 'runtime.json'));
+  if (parsed.data) problems.push(...secretProblems(parsed.data, 'data.json'));
   // What contracts writes now, from the inventories and the source.
   let fresh: ContractFiles | null = null;
   try {
@@ -309,6 +367,14 @@ function contractProblems(
       problems.push(
         'openapi.yaml differs from what contracts writes now (edited by hand, or the inventory or taxonomy changed without running contracts again)',
       );
+    for (const [key, file] of [
+      ['data', 'data.json'],
+      ['runtime', 'runtime.json'],
+    ] as const)
+      if (committedText[key] !== null && committedText[key] !== fresh[key])
+        problems.push(
+          `${file} differs from what contracts writes now (edited by hand, or the inventory changed without running contracts again)`,
+        );
     for (const rel of listFiles(paths.protoDir(label)))
       if (!fresh.proto.has(rel))
         problems.push(`proto/${rel} is not a file contracts writes now`);
@@ -341,7 +407,7 @@ function contractProblems(
       const now = changesFor(paths, label, fresh, sources, env);
       if (toJson(recorded) !== toJson(now))
         problems.push(
-          `contracts/changes.json differs from what oasdiff and buf say now about ${from} to ${label}; run contracts`,
+          `contracts/changes.json differs from what oasdiff, buf and the kit's diff say now about ${from} to ${label}; run contracts`,
         );
     } catch (err) {
       if (!(err instanceof UserError)) throw err;
@@ -354,7 +420,7 @@ function contractProblems(
 export const checkContractsCommand: Command = {
   name: 'check-contracts',
   summary:
-    'Phase 8: the contract is valid OpenAPI 3.1, every element cited, the inventory and the contract match both ways, and everything is what contracts writes now',
+    'Phase 8: the contracts are valid (OpenAPI 3.1 for the API), every element cited, no secret, the inventory and the contracts match both ways, and everything is what contracts writes now',
   usage: '--snapshot <label>',
   options: { snapshot: { type: 'string' } },
   run: (ctx: Ctx) => {

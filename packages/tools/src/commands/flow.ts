@@ -80,6 +80,7 @@ import {
   contractSnapshots,
 } from '../lib/contracts.js';
 import { contractBase, toolProblem } from '../lib/contract-changes.js';
+import { dataFactSourceProblems } from '../lib/data-contract.js';
 import { renderDiff, rootChangelogDiff } from './render.js';
 
 export interface Status {
@@ -674,18 +675,20 @@ export function contractsStatus(
     try {
       gaps = contractShapeGaps(p, label);
     } catch (err) {
-      gaps = [{ repo: '?', reason: (err as Error).message }];
+      gaps = [
+        { repo: '?', reason: (err as Error).message, command: 'extract-types' },
+      ];
     }
     if (gaps.length)
       return {
-        stage: `${done}; Phase 8: the inventories of ${label} lack shapes for the API contract (${gaps.map((g) => `${g.repo}: ${g.reason}`).join('; ')})`,
+        stage: `${done}; Phase 8: the inventories of ${label} lack what the contracts need (${gaps.map((g) => `${g.repo}: ${g.reason}`).join('; ')})`,
         next,
         who: 'agent',
         pending,
       };
     if (!exists(p.openapi(label)))
       return {
-        stage: `${done}; Phase 8: the API contract of ${label} is not written yet`,
+        stage: `${done}; Phase 8: the contracts of ${label} are not written yet`,
         next,
         who: 'agent',
         pending,
@@ -698,14 +701,14 @@ export function contractsStatus(
     }
     if (problems.length)
       return {
-        stage: `${done}; Phase 8: the API contract of ${label} does not pass check-contracts (${problems[0]})`,
+        stage: `${done}; Phase 8: the contracts of ${label} do not pass check-contracts (${problems[0]})`,
         next: `${next}, to write the contracts again from ${label} on`,
         who: 'agent',
         pending,
       };
   }
   return {
-    stage: 'Phase 8 complete: the API contract of every snapshot is written',
+    stage: 'Phase 8 complete: the contracts of every snapshot are written',
     next: 'Nothing more for now: the contracts are in snapshots/<label>/contracts/, and the contract changes in CHANGELOG.md',
     who: 'person',
     pending,
@@ -958,6 +961,21 @@ export const ciCommand: Command = {
         step(`check-types ${label}`, () =>
           withTypes.flatMap((inv) =>
             typeSourceProblems(inv, (path) => read(inv.repo, inv.commit, path)),
+          ),
+        );
+      }
+      // So may the database and runtime sections (extract-data).
+      const withData = loadInventories(ctx.paths, config, label).filter(
+        (inv) => inv.database || inv.runtime,
+      );
+      if (withData.length) {
+        ensureSources(ctx, config, manifest);
+        const read = gitReader(ctx);
+        step(`check-data ${label}`, () =>
+          withData.flatMap((inv) =>
+            dataFactSourceProblems(inv, (path) =>
+              read(inv.repo, inv.commit, path),
+            ),
           ),
         );
       }

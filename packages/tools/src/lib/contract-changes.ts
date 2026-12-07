@@ -1,7 +1,8 @@
-// The contract changelog of a walked snapshot (D41): what changed in the API
-// contract since the previous snapshot, from oasdiff for openapi.yaml (each
-// change with its level; breaking ones flagged) and buf breaking for the
-// copied .proto files. Both tools are pinned: contracts writes
+// The contract changelog of a walked snapshot (D41): what changed in the
+// contracts since the previous snapshot, from oasdiff for openapi.yaml (each
+// change with its level; breaking ones flagged), buf breaking for the
+// copied .proto files, and the kit's own diff for data.json and
+// runtime.json (data-changes.ts). Both tools are pinned: contracts writes
 // contracts/changes.json, render adds it to the changelog, and ci runs the
 // tools again and compares.
 
@@ -14,6 +15,13 @@ import { previousSnapshot } from './config.js';
 import { UserError, writeText } from './io.js';
 import type { Config } from './types.js';
 import type { ContractFiles, ProtoIndex } from './contracts.js';
+import {
+  dataChanges,
+  KIT_TOOL,
+  type KitChange,
+  runtimeChanges,
+} from './data-changes.js';
+import type { DataContract, RuntimeContract } from './data-contract.js';
 
 export const OASDIFF_VERSION = '1.42.0';
 export const BUF_VERSION = '1.76.0';
@@ -44,6 +52,10 @@ export interface ContractChanges {
       message: string;
     }[];
   };
+  /** The kit's own diff of data.json (D42). */
+  data: { tool: string; changes: KitChange[] };
+  /** The kit's own diff of runtime.json (D43). */
+  runtime: { tool: string; changes: KitChange[] };
 }
 
 export type ToolName = 'oasdiff' | 'buf';
@@ -348,6 +360,20 @@ export function contractChanges(
       tool: `buf ${BUF_VERSION}`,
       rules: BUF_RULES,
       breaking: protoBreaking(protoTree(base), protoTree(revision), env),
+    },
+    data: {
+      tool: KIT_TOOL,
+      changes: dataChanges(
+        JSON.parse(base.data) as DataContract,
+        JSON.parse(revision.data) as DataContract,
+      ),
+    },
+    runtime: {
+      tool: KIT_TOOL,
+      changes: runtimeChanges(
+        JSON.parse(base.runtime) as RuntimeContract,
+        JSON.parse(revision.runtime) as RuntimeContract,
+      ),
     },
   };
 }

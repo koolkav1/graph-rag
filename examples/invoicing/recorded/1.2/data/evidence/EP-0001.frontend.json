@@ -1,0 +1,33 @@
+{
+  "endpoint_id": "EP-0001",
+  "snapshot": "1.2",
+  "side": "frontend",
+  "ui": "found",
+  "callers": [
+    {
+      "repo": "invoicing-frontend",
+      "service_symbol": "InvoiceApiService.getInvoice",
+      "components": [],
+      "ui_routes": []
+    }
+  ],
+  "evidence": [
+    {
+      "ev": "E101",
+      "kind": "http_call",
+      "repo": "invoicing-frontend",
+      "file": "src/app/invoices/invoice-api.service.ts",
+      "lines": [
+        10,
+        12
+      ],
+      "symbol": "InvoiceApiService.getInvoice",
+      "snippet": "  getInvoice(id: string) {\n    return this.http.get(`${this.base}/${id}`);\n  }",
+      "note": "GET call"
+    }
+  ],
+  "unresolved": [],
+  "searches": [],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

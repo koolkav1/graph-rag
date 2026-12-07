@@ -237,9 +237,32 @@ function inventory(
         schema: { type: 'object' },
       },
     ],
+    database: NO_DATABASE,
+    runtime: UNREAD_RUNTIME,
     ...extra,
   };
 }
+
+/** A repo that defines no database object, and a backend whose runtime the source does not say. */
+const NO_DATABASE: Inventory['database'] = {
+  engine: null,
+  version: null,
+  evidence: [],
+  tables: [],
+  indexes: [],
+  views: [],
+  routines: [],
+  triggers: [],
+};
+const UNREAD_RUNTIME: Inventory['runtime'] = {
+  database: null,
+  auth: {
+    scheme: { unresolved: 'no auth middleware in the source' },
+    settings: [],
+    roles_claim: { unresolved: 'no auth middleware in the source' },
+  },
+  tenancy: { unresolved: 'no tenant filter in the source' },
+};
 
 const ENDPOINTS = [
   endpoint({
@@ -362,6 +385,9 @@ describe('buildContracts', () => {
     });
     expect(files.unresolved).toEqual([
       'openapi.components.schemas.Invoice.properties.extra: a dynamic dictionary',
+      'runtime invoicing-backend auth.scheme: no auth middleware in the source',
+      'runtime invoicing-backend auth.roles_claim: no auth middleware in the source',
+      'runtime invoicing-backend tenancy: no tenant filter in the source',
     ]);
     expect(doc.components.schemas.Meta).toEqual({
       type: 'object',
@@ -412,7 +438,7 @@ describe('buildContracts', () => {
     delete noTypes.types;
     setInventory(noTypes);
     expect(() => buildContracts(paths, '1.1', sources)).toThrow(
-      'the inventories of 1.1 lack shapes: invoicing-backend: its inventory has no types section',
+      'the inventories of 1.1 lack what the contracts need: invoicing-backend: its inventory has no types section (npx --no kit-tools extract-types --snapshot 1.1 --repo invoicing-backend)',
     );
     setInventory(
       inventory(
@@ -569,7 +595,8 @@ function protoContract(
     });
   }
   proto.set('index.json', JSON.stringify(index));
-  return { openapi, proto, unresolved: [] };
+  const empty = JSON.stringify({ databases: [], services: [] });
+  return { openapi, proto, data: empty, runtime: empty, unresolved: [] };
 }
 
 describe.runIf(tools)('contractChanges (oasdiff and buf)', () => {

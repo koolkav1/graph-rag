@@ -23,8 +23,9 @@ the shapes of the endpoints the brief names. `convert` is Phase 7's last
 `api-client` writes it, the `screen-builder` and rules skills, and the
 next screen to convert. `contracts` is Phase 8's
 (`prompts/phase8-contracts.md`): the snapshots that get a contract, a
-clone per repo, an extractor for each repo whose inventory lacks shapes in
-one of them, and the pinned `oasdiff` and `buf`.
+clone per repo, an extractor for each repo whose inventory lacks shapes, or
+its database and runtime sections, in one of them, and the pinned
+`oasdiff` and `buf`.
 
 Read every line. Each is `ok`, `warn` or `FAIL`.
 
@@ -70,6 +71,7 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `shape <endpoint>`               | A warning only: the type is unresolved; the mock API cannot serve that endpoint. Never write a shape yourself                           |
 | `snapshots`                      | No snapshot has a ledger yet: Phases 0 to 2 come first                                                                                  |
 | `shapes <repo>@<label>`          | A warning: run `extract-types` for that snapshot, as `prompts/phase8-contracts.md` says. A FAIL when the repo has no extractor          |
+| `data <repo>@<label>`            | A warning: run `extract-data` for that snapshot, as `prompts/phase8-contracts.md` says. A FAIL when the repo has no extractor           |
 | `oasdiff`, `buf`                 | A person installs `oasdiff` at the pinned version on PATH; `buf` comes with the kit (`npm ci`). Never install either yourself           |
 | `gh`                             | Install the GitHub CLI and sign in with a token that may push one branch to the frontend repo                                           |
 | `write access`                   | A warning only: `chat-pr` pushes one branch to the frontend repo, the kit's only write to a source                                      |

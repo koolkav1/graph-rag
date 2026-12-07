@@ -1,0 +1,2 @@
+Summary,Issue key,Issue Type,Status,Resolution,Assignee,Created,Resolved,Fix Version/s,Affects Version/s,Description,Custom field (Acceptance Criteria),Custom field (Client),Comment,Outward issue link (Blocks)
+Cap credit notes at the invoice total,INV-17,Story,Done,Done,Sam Lee,2026-03-20 09:00,2026-04-02 17:00,1.2,,Two credit notes against one invoice added up to more than its total. The credit notes on an invoice must never add up to more than the invoice total.,The credit notes on an invoice cannot add up to more than its total.,Client B,,

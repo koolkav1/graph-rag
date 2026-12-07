@@ -1,0 +1,495 @@
+{
+  "$comment": "What the invented backend's extractor adds once it writes the database and runtime sections (recorded-extractor.mjs --data merges it into the recorded inventory). kit-tools extract-data then adds it to the committed 1.2 inventory.",
+  "database": {
+    "engine": "sqlserver",
+    "version": "160",
+    "evidence": [
+      {
+        "file": "database/Invoicing.sqlproj",
+        "lines": [
+          4,
+          4
+        ],
+        "hash": "sha256:bfd1b625f33b531fb6624c1f35ab4accd72d43930f9926cfb16230dadc8d8e47"
+      }
+    ],
+    "tables": [
+      {
+        "name": "dbo.CreditNotes",
+        "file": "database/Tables/CreditNotes.sql",
+        "lines": [
+          1,
+          7
+        ],
+        "hash": "sha256:40dcf12b7cab1423dcdd94c74560338d940e4d9750ccc2da18b27547a686756b",
+        "columns": [
+          {
+            "name": "Id",
+            "type": "int",
+            "nullable": false,
+            "default": null,
+            "identity": true,
+            "computed": null
+          },
+          {
+            "name": "InvoiceId",
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "Amount",
+            "type": "decimal(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "IssuedAt",
+            "type": "datetime2",
+            "nullable": false,
+            "default": "SYSUTCDATETIME()",
+            "identity": false,
+            "computed": null
+          }
+        ],
+        "primary_key": {
+          "name": "PK_CreditNotes",
+          "columns": [
+            "Id"
+          ]
+        },
+        "foreign_keys": [
+          {
+            "name": "FK_CreditNotes_Invoices",
+            "columns": [
+              "InvoiceId"
+            ],
+            "references": {
+              "table": "dbo.Invoices",
+              "columns": [
+                "Id"
+              ]
+            },
+            "on_delete": null,
+            "on_update": null
+          }
+        ],
+        "unique": [],
+        "checks": [
+          {
+            "name": "CK_CreditNotes_Amount",
+            "expression": "Amount > 0"
+          }
+        ]
+      },
+      {
+        "name": "dbo.InvoiceLines",
+        "file": "database/Tables/InvoiceLines.sql",
+        "lines": [
+          1,
+          7
+        ],
+        "hash": "sha256:0341e179295936e978c6ad4b281c253b1af560c7c317e51a8463b7fa1335952e",
+        "columns": [
+          {
+            "name": "Id",
+            "type": "int",
+            "nullable": false,
+            "default": null,
+            "identity": true,
+            "computed": null
+          },
+          {
+            "name": "InvoiceId",
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "Description",
+            "type": "nvarchar(400)",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "Amount",
+            "type": "decimal(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          }
+        ],
+        "primary_key": {
+          "name": "PK_InvoiceLines",
+          "columns": [
+            "Id"
+          ]
+        },
+        "foreign_keys": [
+          {
+            "name": "FK_InvoiceLines_Invoices",
+            "columns": [
+              "InvoiceId"
+            ],
+            "references": {
+              "table": "dbo.Invoices",
+              "columns": [
+                "Id"
+              ]
+            },
+            "on_delete": "CASCADE",
+            "on_update": null
+          }
+        ],
+        "unique": [],
+        "checks": []
+      },
+      {
+        "name": "dbo.Invoices",
+        "file": "database/Tables/Invoices.sql",
+        "lines": [
+          1,
+          9
+        ],
+        "hash": "sha256:02647755244c22b5ee8197cc314d0deba0cb94f937058449e5b923498eebbe82",
+        "columns": [
+          {
+            "name": "Id",
+            "type": "uniqueidentifier",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "Number",
+            "type": "nvarchar(20)",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "Customer",
+            "type": "nvarchar(200)",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "IssuedOn",
+            "type": "date",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "Status",
+            "type": "nvarchar(20)",
+            "nullable": false,
+            "default": "'Open'",
+            "identity": false,
+            "computed": null
+          },
+          {
+            "name": "Total",
+            "type": "decimal(12, 2)",
+            "nullable": false,
+            "default": null,
+            "identity": false,
+            "computed": null
+          }
+        ],
+        "primary_key": {
+          "name": "PK_Invoices",
+          "columns": [
+            "Id"
+          ]
+        },
+        "foreign_keys": [],
+        "unique": [
+          {
+            "name": "UQ_Invoices_Number",
+            "columns": [
+              "Number"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "name": "CK_Invoices_Status",
+            "expression": "Status IN ('Open', 'Paid', 'Locked')"
+          }
+        ]
+      }
+    ],
+    "indexes": [
+      {
+        "name": "IX_CreditNotes_InvoiceId",
+        "table": "dbo.CreditNotes",
+        "columns": [
+          "InvoiceId"
+        ],
+        "include": [
+          "Amount"
+        ],
+        "unique": false,
+        "where": null,
+        "file": "database/Tables/CreditNotes.sql",
+        "lines": [
+          10,
+          10
+        ],
+        "hash": "sha256:f229b6e34720deff7e561255133eb8f5d51b52a26ee3290f24affa30cdec4c89"
+      }
+    ],
+    "views": [
+      {
+        "name": "dbo.InvoiceSummary",
+        "columns": [
+          "id",
+          "number",
+          "customer",
+          "issuedOn",
+          "status",
+          "total",
+          "creditedAmount"
+        ],
+        "file": "database/Views/InvoiceSummary.sql",
+        "lines": [
+          1,
+          11
+        ],
+        "hash": "sha256:0692b84a5b9878d40ce1c84036a0bff9a26499218bb78e72f0b52f2d447adaea"
+      }
+    ],
+    "routines": [
+      {
+        "name": "dbo.IssueCreditNote",
+        "kind": "procedure",
+        "parameters": [
+          {
+            "name": "@InvoiceId",
+            "type": "uniqueidentifier",
+            "mode": "in",
+            "default": null
+          },
+          {
+            "name": "@Amount",
+            "type": "decimal(12, 2)",
+            "mode": "in",
+            "default": null
+          }
+        ],
+        "returns": null,
+        "file": "database/Procedures/IssueCreditNote.sql",
+        "lines": [
+          1,
+          13
+        ],
+        "hash": "sha256:72a0f173ed91664043d58bf79c192ba38400bd98324852a559e308c9398a1edd"
+      },
+      {
+        "name": "dbo.SetInvoiceStatus",
+        "kind": "procedure",
+        "parameters": [
+          {
+            "name": "@Id",
+            "type": "uniqueidentifier",
+            "mode": "in",
+            "default": null
+          },
+          {
+            "name": "@Status",
+            "type": "nvarchar(20)",
+            "mode": "in",
+            "default": null
+          }
+        ],
+        "returns": null,
+        "file": "database/Procedures/SetInvoiceStatus.sql",
+        "lines": [
+          1,
+          5
+        ],
+        "hash": "sha256:107e23de1e5efe58cb6bdc143bdd1cec4eef869b5df9acc0f71b7febb92d57f1"
+      }
+    ],
+    "triggers": [
+      {
+        "name": "dbo.trg_CreditNotes_Cap",
+        "table": "dbo.CreditNotes",
+        "timing": "after",
+        "events": [
+          "insert",
+          "update"
+        ],
+        "file": "database/Triggers/CreditNotesCap.sql",
+        "lines": [
+          1,
+          13
+        ],
+        "hash": "sha256:85d4cd788b27490c8332c723086109bbd5cf8dcff31bf4a6959be837c7841a06"
+      }
+    ]
+  },
+  "runtime": {
+    "database": {
+      "engine": {
+        "value": "sqlserver",
+        "evidence": [
+          {
+            "file": "src/database.ts",
+            "lines": [
+              4,
+              10
+            ],
+            "hash": "sha256:7e6cff280474896ccef0a85aa9b72baa1da49957f103b6e1876992a1c891b287"
+          }
+        ]
+      },
+      "driver": {
+        "value": {
+          "name": "mssql",
+          "version": "11.0.1"
+        },
+        "evidence": [
+          {
+            "file": "package.json",
+            "lines": [
+              6,
+              6
+            ],
+            "hash": "sha256:95cc7f5bddd978c4ee51997a2f0e15d3a8f9a30d16f1d226a4783ca1dab88685"
+          }
+        ]
+      },
+      "sign_in": {
+        "value": "entra_token",
+        "evidence": [
+          {
+            "file": "src/database.ts",
+            "lines": [
+              7,
+              7
+            ],
+            "hash": "sha256:72920f6266afa05706479603dbfde7709654a463ba7475aab89178a1ec322801"
+          }
+        ]
+      },
+      "settings": [
+        {
+          "name": "INVOICING_DB_HOST",
+          "purpose": "host",
+          "file": "src/config.ts",
+          "lines": [
+            2,
+            2
+          ],
+          "hash": "sha256:248a2ae8642d11ffb4dd785ba3aed22d5b2b0fab7e2a3b293700fe608f7814db"
+        },
+        {
+          "name": "INVOICING_DB_NAME",
+          "purpose": "database",
+          "file": "src/config.ts",
+          "lines": [
+            3,
+            3
+          ],
+          "hash": "sha256:79475fcab7cac5766c576538d08bfde5d85e679939a2a40d4b0bd751c01189ce"
+        }
+      ],
+      "pooling": {
+        "value": {
+          "max": 10,
+          "min": 0,
+          "idleTimeoutMillis": 30000
+        },
+        "evidence": [
+          {
+            "file": "src/database.ts",
+            "lines": [
+              9,
+              9
+            ],
+            "hash": "sha256:38526f1ae6f01a55a759d82ff2a1dab650c35c6cd6f087c3c26a7094f2b62878"
+          }
+        ]
+      }
+    },
+    "auth": {
+      "scheme": {
+        "value": "jwt_bearer",
+        "evidence": [
+          {
+            "file": "src/auth.ts",
+            "lines": [
+              4,
+              9
+            ],
+            "hash": "sha256:34b2f4d37d3a8d1f8f86eb8b2f933118164a28ed2e1d0663d6f63799e9ac4136"
+          }
+        ]
+      },
+      "settings": [
+        {
+          "name": "AUTH_AUDIENCE",
+          "purpose": "audience",
+          "file": "src/config.ts",
+          "lines": [
+            5,
+            5
+          ],
+          "hash": "sha256:df629d2b2122f4d6b7e86fba932f2ec631f68b54cd55ebecb4cae9414ddcb4b0"
+        },
+        {
+          "name": "AUTH_ISSUER",
+          "purpose": "issuer",
+          "file": "src/config.ts",
+          "lines": [
+            4,
+            4
+          ],
+          "hash": "sha256:e4ddfed8caad909a61a7118d1ac3d761cc6262bfea152de9755d1ef88a2b3f3d"
+        },
+        {
+          "name": "AUTH_JWKS_URL",
+          "purpose": "jwks_url",
+          "file": "src/config.ts",
+          "lines": [
+            6,
+            6
+          ],
+          "hash": "sha256:6622bdb2c6588a9f0ef4ee1bf542a69be94740a8bff3ecfc8381bdd59bae7094"
+        }
+      ],
+      "roles_claim": {
+        "value": "roles",
+        "evidence": [
+          {
+            "file": "src/auth.ts",
+            "lines": [
+              8,
+              8
+            ],
+            "hash": "sha256:d669c47b53ebffe598b33df68981c46d538d00e7055c421f2d4acc800e1af865"
+          }
+        ]
+      }
+    },
+    "tenancy": {
+      "unresolved": "no tenant column or filter in the source: invoices carry no tenant, and no query filters by one"
+    }
+  }
+}

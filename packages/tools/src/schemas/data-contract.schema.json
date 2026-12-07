@@ -1,0 +1,730 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/data-contract.schema.json",
+  "title": "snapshots/<label>/contracts/data.json",
+  "description": "The data contract of a snapshot (D42), written by kit-tools contracts from the inventories' database sections and db_objects: per repo that defines database objects, its tables (columns, keys, checks, indexes), views, routines and triggers, each citing its source and saying what uses it. An object something uses that no repo defines is in unresolved. check-contracts holds it to what contracts writes now; check-evidence re-reads every citation.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "description": {
+      "type": "string"
+    },
+    "commits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40}$"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      }
+    },
+    "databases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "engine": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "version": {
+            "type": ["string", "null"]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/citation"
+            },
+            "minItems": 1
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "unresolved": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": ["unresolved"]
+                          }
+                        ],
+                        "description": "The column's database type as declared; unresolved when the source states none (an ORM mapping without a store type)."
+                      },
+                      "nullable": {
+                        "type": "boolean"
+                      },
+                      "default": {
+                        "type": ["string", "null"]
+                      },
+                      "identity": {
+                        "type": "boolean"
+                      },
+                      "computed": {
+                        "type": ["string", "null"]
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "type",
+                      "nullable",
+                      "default",
+                      "identity",
+                      "computed"
+                    ]
+                  }
+                },
+                "primary_key": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": ["string", "null"]
+                        },
+                        "columns": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/citation"
+                          },
+                          "minItems": 1
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": ["name", "columns"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "foreign_keys": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": ["string", "null"]
+                      },
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "references": {
+                        "type": "object",
+                        "properties": {
+                          "table": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "columns": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["table", "columns"]
+                      },
+                      "on_delete": {
+                        "enum": [
+                          "CASCADE",
+                          "SET NULL",
+                          "SET DEFAULT",
+                          "RESTRICT",
+                          "NO ACTION",
+                          null
+                        ]
+                      },
+                      "on_update": {
+                        "enum": [
+                          "CASCADE",
+                          "SET NULL",
+                          "SET DEFAULT",
+                          "RESTRICT",
+                          "NO ACTION",
+                          null
+                        ]
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "columns",
+                      "references",
+                      "on_delete",
+                      "on_update"
+                    ]
+                  }
+                },
+                "unique": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": ["string", "null"]
+                      },
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["name", "columns"]
+                  }
+                },
+                "checks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": ["string", "null"]
+                      },
+                      "expression": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["name", "expression"]
+                  }
+                },
+                "indexes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "include": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "unique": {
+                        "type": "boolean"
+                      },
+                      "where": {
+                        "type": ["string", "null"]
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "columns",
+                      "include",
+                      "unique",
+                      "where",
+                      "evidence"
+                    ]
+                  }
+                },
+                "triggers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/citation"
+                  },
+                  "minItems": 1
+                },
+                "used_by": {
+                  "type": "object",
+                  "properties": {
+                    "endpoints": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "objects": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["endpoints", "objects"]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "columns",
+                "primary_key",
+                "foreign_keys",
+                "unique",
+                "checks",
+                "indexes",
+                "triggers",
+                "evidence",
+                "used_by"
+              ]
+            }
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "columns": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "unresolved": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": ["unresolved"]
+                    }
+                  ]
+                },
+                "definition": {
+                  "type": ["string", "null"],
+                  "description": "The cited lines as they are in the source."
+                },
+                "reads": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "executes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/citation"
+                  },
+                  "minItems": 1
+                },
+                "used_by": {
+                  "type": "object",
+                  "properties": {
+                    "endpoints": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "objects": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["endpoints", "objects"]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "columns",
+                "definition",
+                "reads",
+                "executes",
+                "evidence",
+                "used_by"
+              ]
+            }
+          },
+          "routines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "enum": ["procedure", "function"]
+                },
+                "parameters": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "type": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mode": {
+                        "enum": ["in", "out", "inout"]
+                      },
+                      "default": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["name", "type", "mode", "default"]
+                  }
+                },
+                "returns": {
+                  "type": ["string", "null"]
+                },
+                "definition": {
+                  "type": ["string", "null"],
+                  "description": "The cited lines as they are in the source."
+                },
+                "reads": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "writes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "executes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/citation"
+                  },
+                  "minItems": 1
+                },
+                "used_by": {
+                  "type": "object",
+                  "properties": {
+                    "endpoints": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "objects": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["endpoints", "objects"]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "kind",
+                "parameters",
+                "returns",
+                "definition",
+                "reads",
+                "writes",
+                "executes",
+                "evidence",
+                "used_by"
+              ]
+            }
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "table": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "timing": {
+                  "enum": ["after", "before", "instead_of"]
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "enum": ["insert", "update", "delete"]
+                  },
+                  "minItems": 1
+                },
+                "definition": {
+                  "type": ["string", "null"],
+                  "description": "The cited lines as they are in the source."
+                },
+                "reads": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "writes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "executes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/citation"
+                  },
+                  "minItems": 1
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "table",
+                "timing",
+                "events",
+                "definition",
+                "reads",
+                "writes",
+                "executes",
+                "evidence"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "repo",
+          "engine",
+          "version",
+          "evidence",
+          "tables",
+          "views",
+          "routines",
+          "triggers"
+        ]
+      }
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "used_by": {
+            "type": "object",
+            "properties": {
+              "endpoints": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "objects": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": ["endpoints", "objects"]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["name", "used_by", "reason"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "description", "commits", "databases", "unresolved"],
+  "$defs": {
+    "citation": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lines": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["repo", "file", "lines", "hash"]
+    }
+  }
+}

@@ -1,8 +1,9 @@
 # Invented example: invoicing
 
 A tiny invented product (an invoicing backend and frontend, a Jira export and
-two snapshots) that the kit's tests run the pipeline against. None of it is
-real code, and none of it comes from any real product.
+three releases, the third walked after Phase 8) that the kit's tests run the
+pipeline against. None of it is real code, and none of it comes from any
+real product.
 
 | Path                       | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -10,6 +11,7 @@ real code, and none of it comes from any real product.
 | `history.json`             | The commits that build each repo's git history, oldest first. A commit with `edits` changes those lines; the last commit of a snapshot copies its tree                                                                                                                                                                                                                                                                                                                               |
 | `example.env`              | The settings, as a user would put them in `.env`                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `jira/export.csv`          | A Jira CSV export                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `jira/1.2.csv`             | The ticket of release 1.2 (INV-17), which the graph end-to-end test imports when a person adds 1.2 after Phase 8                                                                                                                                                                                                                                                                                                                                                                     |
 | `jira/later.csv`           | Two tickets filed after the Phase 4 evaluation, which the Phase 5 test imports before the gap analysis                                                                                                                                                                                                                                                                                                                                                                               |
 | `traffic.json`             | Requests per endpoint for one month, as a person would export them from the logs into `inputs/traffic.json`                                                                                                                                                                                                                                                                                                                                                                          |
 | `design/tokens.json`       | An invented company theme in W3C Design Tokens JSON, with dark values, as a person would put it in `inputs/design/tokens.json`                                                                                                                                                                                                                                                                                                                                                       |
@@ -90,6 +92,24 @@ API contract of 1.0 and 1.1 (`kit-tools contracts`), checks both, renders
 oasdiff's "endpoint added" for the lock endpoint into the 1.1 changelog,
 and loads the contracts into the graph. The example has no gRPC service;
 `packages/tools/src/contracts.spec.ts` covers the `.proto` copies.
+`recorded/<snapshot>/contract-facts/invoicing-backend.json` holds the
+database and runtime sections an extractor extended for them would add
+(once `tools/extract-invoicing-backend/writes-data` exists, or with
+`--data`); in 1.0 and 1.1 the backend keeps invoices in memory, so it
+defines no database and its auth and tenancy are unresolved.
+
+Release 1.2 comes after Phase 8: a person adds it to the config and
+`jira/1.2.csv` to the inputs, and the graph end-to-end test walks it
+(`exampleWalk12` in `packages/tools/src/testing.ts`), then writes its
+contracts. In 1.2 storage moves to SQL Server: `database/` is an SSDT
+project with three tables, an index, a view, two procedures and a
+trigger, and `src/invoices/invoice.repository.ts` runs them, with
+`src/config.ts`, `src/database.ts` and `src/auth.ts` for the runtime
+contract. INV-17 caps the credit notes on an invoice at its total: the
+procedure sums the notes already issued, and the trigger repeats the
+check. Phase 2 sees three changed endpoints (their `db_objects`); the
+lookup and the lock keep their scenarios, and the credit note gains one.
+The frontend's 1.2 is its 1.1 commit. Phases 3 to 7 still end at 1.1.
 
 `recorded/redesign/app/` is the converted app: the five approved screens as
 the `screen-builder` role writes them, in each of the four frameworks.

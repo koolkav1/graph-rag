@@ -240,7 +240,7 @@
       }
     },
     "contract": {
-      "description": "Phase 8: what changed in the API contract since the previous snapshot, as contracts/changes.json records it (schema contract-changes). Absent until the snapshot's contract is written.",
+      "description": "Phase 8: what changed in the contracts (API, data, runtime) since the previous snapshot, as contracts/changes.json records it (schema contract-changes). Absent until the snapshot's contract is written.",
       "type": "object"
     }
   },

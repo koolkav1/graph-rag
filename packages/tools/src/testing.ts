@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import YAML from 'yaml';
 
 export const EXAMPLE = join(
   import.meta.dirname,
@@ -57,7 +58,13 @@ function readFileSafe(path: string) {
 
 export type ExamplePrs = Record<
   string,
-  { number: number; branch: string; sha: string }[]
+  {
+    number: number;
+    branch: string;
+    sha: string;
+    snapshot: string;
+    message: string;
+  }[]
 >;
 
 /** Build each example repo's history: one commit per history entry, the snapshot tree on its last commit. */
@@ -115,6 +122,8 @@ export function buildExampleRepos(work: string): ExamplePrs {
             number,
             branch: c.pr_branch,
             sha: exampleGit(dir, ['rev-parse', 'HEAD']),
+            snapshot: snap,
+            message: c.message,
           });
         }
       });
@@ -124,22 +133,34 @@ export function buildExampleRepos(work: string): ExamplePrs {
   return prs;
 }
 
-/** The pull requests GitHub would return for the example's squash merges. */
-export function examplePullRequests(prs: ExamplePrs) {
+/**
+ * The pull requests GitHub would return for the example's squash merges,
+ * up to and including the snapshots given (a later release's pull requests
+ * are fetched when it is walked).
+ */
+export function examplePullRequests(
+  prs: ExamplePrs,
+  snapshots: string[] = ['1.0', '1.1'],
+) {
   return {
     repo: 'invoicing-backend',
     source: 'github',
-    pull_requests: prs.backend.map((p) => ({
-      number: p.number,
-      title: 'Lock invoices after month end',
-      body: '',
-      branch: p.branch,
-      base: 'main',
-      merge_commit_sha: p.sha,
-      merged_at: '2026-01-20T09:00:00Z',
-      author: 'example-dev',
-      ticket_keys: ['INV-7'],
-    })),
+    pull_requests: prs.backend
+      .filter((p) => snapshots.includes(p.snapshot))
+      .map((p) => ({
+        number: p.number,
+        title: p.message.replace(/ \(#\d+\)$/, ''),
+        body: '',
+        branch: p.branch,
+        base: 'main',
+        merge_commit_sha: p.sha,
+        merged_at:
+          p.snapshot === '1.1'
+            ? '2026-01-20T09:00:00Z'
+            : '2026-02-10T09:00:00Z',
+        author: 'example-dev',
+        ticket_keys: [/INV-\d+/.exec(p.branch)![0]],
+      })),
   };
 }
 
@@ -152,7 +173,7 @@ export async function examplePipeline(
   work: string,
   caps: string,
   run: (...args: string[]) => Promise<unknown>,
-): Promise<void> {
+): Promise<ExamplePrs> {
   const prs = buildExampleRepos(work);
   mkdirSync(caps);
   exampleGit(caps, ['init', '-q', '-b', 'main']);
@@ -229,4 +250,75 @@ export async function examplePipeline(
   await run('update-ledger', '--snapshot', '1.1', '--ids', 'EP-0001,EP-0004');
   await run('register-ids', '--snapshot', '1.1');
   await run('render', '--snapshot', '1.1');
+  return prs;
 }
+
+/**
+ * A person adds the next release to capabilities.config.yaml (every repo at
+ * its release/<label> branch) and its Jira tickets to inputs/jira/.
+ */
+export function exampleAddRelease(caps: string, label: string): void {
+  const path = join(caps, 'capabilities.config.yaml');
+  const doc = YAML.parseDocument(readFileSync(path, 'utf8'));
+  const repos = (doc.toJS() as { repos: { id: string }[] }).repos;
+  doc.addIn(['snapshots'], {
+    label,
+    refs: Object.fromEntries(repos.map((r) => [r.id, `release/${label}`])),
+  });
+  writeFileSync(path, doc.toString());
+  cpSync(
+    join(EXAMPLE, 'jira', `${label}.csv`),
+    join(caps, 'inputs', 'jira', `${label}.csv`),
+  );
+}
+
+/**
+ * The Phase 2 walk of release 1.2 with its recorded outputs, once it is in
+ * the config: the sources, the history and tickets, the diff, then the
+ * ticket matches, deltas and verdicts a model would write. `run` is
+ * kit-tools main bound to the capabilities repo; it must throw on failure.
+ */
+export async function exampleWalk12(
+  caps: string,
+  prs: ExamplePrs,
+  run: (...args: string[]) => Promise<unknown>,
+): Promise<void> {
+  const label = '1.2';
+  const place = (rel: string) =>
+    cpSync(
+      join(EXAMPLE, 'recorded', label, rel),
+      join(caps, 'snapshots', label, rel),
+      { recursive: true },
+    );
+  await run('pin-sources', '--snapshot', label, '--no-fetch');
+  await run('run-extractors', '--snapshot', label);
+  await run('assign-endpoint-ids', '--snapshot', label);
+  await run('join', '--snapshot', label);
+  writeFileSync(
+    join(caps, 'history', 'invoicing-backend.pull-requests.json'),
+    `${JSON.stringify(examplePullRequests(prs, ['1.0', '1.1', label]), null, 2)}\n`,
+  );
+  await run('git-history');
+  await run('jira-import', '--input', 'inputs/jira');
+  await run('link-tickets');
+  await run('diff', '--snapshot', label);
+  await run('extend-taxonomy', '--snapshot', label);
+  place('capabilities.yaml');
+  place('diff/matches.json');
+  await run('plan-deltas', '--snapshot', label);
+  for (const kind of [
+    'evidence',
+    'scenarios',
+    'verify',
+    'deltas',
+    'delta-verify',
+  ])
+    place(`data/${kind}`);
+  await run('mark-changes', '--snapshot', label, '--ids', WALK_12_IDS);
+  await run('update-ledger', '--snapshot', label, '--ids', WALK_12_IDS);
+  await run('register-ids', '--snapshot', label);
+  await run('render', '--snapshot', label);
+}
+
+/** The endpoints release 1.2 changes: the lookup, the credit note and the lock now run SQL. */
+export const WALK_12_IDS = 'EP-0001,EP-0002,EP-0004';

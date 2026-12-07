@@ -1184,7 +1184,8 @@ function typesPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
 /**
  * Phase 8 (D40, D41): every snapshot from the baseline on that has a
  * ledger, its sources cloned, an extractor for each repo whose inventory
- * lacks shapes, and the pinned oasdiff and buf.
+ * lacks shapes or its database and runtime sections, and the pinned
+ * oasdiff and buf.
  */
 function contractsPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
   const labels = contractSnapshots(ctx.paths, config);
@@ -1214,9 +1215,9 @@ function contractsPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
       const repo = config.repos.find((r) => r.id === gap.repo);
       findings.push({
         level: repo?.extractor ? 'warn' : 'fail',
-        check: `shapes ${gap.repo}@${label}`,
+        check: `${gap.command === 'extract-data' ? 'data' : 'shapes'} ${gap.repo}@${label}`,
         detail: repo?.extractor
-          ? `${gap.reason}; npx --no kit-tools extract-types --snapshot ${label} --repo ${gap.repo} adds them (extractor: ${repo.extractor})`
+          ? `${gap.reason}; npx --no kit-tools ${gap.command} --snapshot ${label} --repo ${gap.repo} adds ${gap.command === 'extract-data' ? 'it' : 'them'} (extractor: ${repo.extractor})`
           : `${gap.reason}, and the repo has no extractor configured`,
       });
     }

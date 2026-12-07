@@ -1,0 +1,27 @@
+{
+  "endpoint_id": "EP-0001",
+  "from": "1.1",
+  "to": "1.2",
+  "change": "changed",
+  "scenarios": [
+    {
+      "local_key": "s1",
+      "relation": "unchanged",
+      "was": "invoicing.invoices.2d9d"
+    },
+    {
+      "local_key": "s2",
+      "relation": "unchanged",
+      "was": "invoicing.invoices.faed"
+    }
+  ],
+  "removed": [],
+  "neutral": [
+    {
+      "ev": "E3",
+      "why": "the invoice is now read from the dbo.InvoiceSummary view; the lookup and its not-found branch behave as before"
+    }
+  ],
+  "mismatches": [],
+  "model": "recorded-fixture"
+}

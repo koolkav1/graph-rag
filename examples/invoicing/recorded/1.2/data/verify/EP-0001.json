@@ -1,0 +1,61 @@
+{
+  "endpoint_id": "EP-0001",
+  "snapshot": "1.2",
+  "scenario_verdicts": [
+    {
+      "local_key": "s1",
+      "verdict": "pass",
+      "steps": [
+        {
+          "index": 0,
+          "result": "supported",
+          "quote": "const invoice = await this.invoices.find(id);",
+          "extra_claim": ""
+        },
+        {
+          "index": 1,
+          "result": "supported",
+          "quote": "getInvoice(id: string) {",
+          "extra_claim": ""
+        },
+        {
+          "index": 2,
+          "result": "supported",
+          "quote": "return invoice;",
+          "extra_claim": ""
+        }
+      ]
+    },
+    {
+      "local_key": "s2",
+      "verdict": "pass",
+      "steps": [
+        {
+          "index": 0,
+          "result": "supported",
+          "quote": "if (!invoice) {",
+          "extra_claim": ""
+        },
+        {
+          "index": 1,
+          "result": "supported",
+          "quote": "getInvoice(id: string) {",
+          "extra_claim": ""
+        },
+        {
+          "index": 2,
+          "result": "supported",
+          "quote": "throw new NotFound('No invoice with that id');",
+          "extra_claim": ""
+        }
+      ]
+    }
+  ],
+  "coverage_gaps": [],
+  "evidence_requests": [],
+  "summary": {
+    "pass": 2,
+    "fail": 0
+  },
+  "model": "recorded-fixture"
+}

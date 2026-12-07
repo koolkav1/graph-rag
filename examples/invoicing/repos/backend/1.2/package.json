@@ -1,0 +1,8 @@
+{
+  "name": "invoicing-backend",
+  "version": "1.2.0",
+  "private": true,
+  "dependencies": {
+    "mssql": "11.0.1"
+  }
+}

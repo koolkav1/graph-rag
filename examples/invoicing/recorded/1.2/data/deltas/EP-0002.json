@@ -1,0 +1,37 @@
+{
+  "endpoint_id": "EP-0002",
+  "from": "1.1",
+  "to": "1.2",
+  "change": "changed",
+  "scenarios": [
+    {
+      "local_key": "s1",
+      "relation": "unchanged",
+      "was": "invoicing.credit-notes.b7cc"
+    },
+    {
+      "local_key": "s2",
+      "relation": "unchanged",
+      "was": "invoicing.credit-notes.394d"
+    },
+    {
+      "local_key": "s3",
+      "relation": "unchanged",
+      "was": "invoicing.credit-notes.1cde"
+    },
+    {
+      "local_key": "s4",
+      "relation": "added",
+      "was": null
+    }
+  ],
+  "removed": [],
+  "neutral": [
+    {
+      "ev": "E10",
+      "why": "the credit note is now stored by dbo.IssueCreditNote; a valid one is added as before"
+    }
+  ],
+  "mismatches": [],
+  "model": "recorded-fixture"
+}

@@ -122,6 +122,40 @@ Controllers: classes annotated `@RestController`, or `@Controller` with
   gives `config:<name>`; feature-flag SDK checks with literal keys give
   `feature:<key>`.
 
+Database and runtime (README, "database and runtime"):
+
+- `database`: Flyway (`db/migration/V*__*.sql`) and Liquibase SQL
+  changesets parse with the SQL profile for the datasource, applied in
+  order; prefer them over the entities. Without them, read JPA entities:
+  `@Table`, `@Column` (`name`, `nullable`, `columnDefinition`, `length`,
+  `precision`, `scale`), `@Id` with `@GeneratedValue(strategy = IDENTITY)`, `@JoinColumn`
+  for foreign keys, `@Table(indexes, uniqueConstraints)`. A column whose
+  store type the source does not state has `type: { "unresolved": "<reason>" }`.
+- `driver`: the JDBC artifact (`com.microsoft.sqlserver:mssql-jdbc`,
+  `org.postgresql:postgresql`), version from `gradle.lockfile`, else the
+  build file; a version managed by the Spring Boot BOM is `null`.
+- `settings`: Boot reads `spring.datasource.url`, `username`, `password`
+  and `spring.datasource.hikari.*`; cite them in `application.yml` or
+  `.properties`. A placeholder (`${INVOICING_DB_CONNECTION}`) adds the
+  environment variable it names. `@Value("${a.b}")` reads as named.
+- `sign_in`: JDBC URL keywords written in a committed file, never with a
+  password on the line: `authentication=ActiveDirectoryDefault` (or
+  `ActiveDirectoryManagedIdentity`) is `entra_token`,
+  `integratedSecurity=true` is `integrated`; a `username` and `password`
+  pair is `sql_login`; the whole URL from one placeholder is `url`.
+- `pooling`: literal `spring.datasource.hikari.maximum-pool-size`,
+  `minimum-idle`, `connection-timeout`; none written: unresolved.
+- `auth.scheme`: `oauth2ResourceServer(o -> o.jwt(...))` is `jwt_bearer`,
+  `formLogin` is `cookie_session`, `httpBasic` is `basic`, `x509` is
+  `mtls`. Settings: `spring.security.oauth2.resourceserver.jwt.issuer-uri`
+  (`issuer`), `jwk-set-uri` (`jwks_url`), `audiences` (`audience`).
+  `roles_claim`: `JwtGrantedAuthoritiesConverter.setAuthoritiesClaimName`;
+  not set: unresolved.
+- `tenancy`: Hibernate `@TenantId` or a `@Filter` enabled for every
+  session on a tenant column is `column`; a
+  `MultiTenantConnectionProvider` choosing a schema or database per
+  tenant is `schema` or `database`.
+
 ## 6. Frontend
 
 Not applicable. Thymeleaf or JSP views: record `@Controller` methods returning
@@ -140,20 +174,21 @@ view names as endpoints; do not parse templates.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                                       | Expected fragment                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `@RestController @RequestMapping("/api/invoices")` + `@GetMapping("/{id}")`, `context-path: /billing`                         | `GET billing/api/invoices/{id}`                                        |
-| `@PostMapping({"/a", "/b"})`                                                                                                  | two endpoints, `~2` suffix                                             |
-| `@PreAuthorize("hasRole('FINANCE')")`                                                                                         | `auth: ["hasRole('FINANCE')"]`                                         |
-| `SecurityFilterChain` with `requestMatchers("/api/public/**").permitAll()`                                                    | matching endpoints get `anonymous`                                     |
-| Controller -> `InvoiceService` interface with one `@Service` impl -> `InvoiceRepository extends JpaRepository<Invoice, Long>` | `calls` in order, `db_objects: ["invoice"]`                            |
-| Interface with two impls, no `@Primary`                                                                                       | `unresolved_calls` entry                                               |
-| `@Query(value = "select * from billing.invoices where ...", nativeQuery = true)`                                              | `db_objects: ["billing.invoices"]`                                     |
-| `@Scheduled(cron = "0 0 6 * * *")` in `ReminderJob.run`                                                                       | `JOB job/ReminderJob.run`                                              |
-| `@KafkaListener(topics = "${invoicing.topics.created}")`                                                                      | `MESSAGE kafka/<resolved topic>`                                       |
-| `@Value("${invoicing.credit-notes.enabled}")` read in the chain                                                               | `flags: ["config:invoicing.credit-notes.enabled"]`                     |
-| `@GetMapping("/{id}") InvoiceDto get(@PathVariable long id)` with a `record InvoiceDto(String number, BigDecimal total)`      | `types` InvoiceDto with both fields required, `params` id as `integer` |
-| `@GrpcService InvoiceGrpcService extends InvoiceServiceGrpc.InvoiceServiceImplBase` overriding `getInvoice`                   | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`            |
+| Fixture                                                                                                                       | Expected fragment                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `@RestController @RequestMapping("/api/invoices")` + `@GetMapping("/{id}")`, `context-path: /billing`                         | `GET billing/api/invoices/{id}`                                                                                            |
+| `@PostMapping({"/a", "/b"})`                                                                                                  | two endpoints, `~2` suffix                                                                                                 |
+| `@PreAuthorize("hasRole('FINANCE')")`                                                                                         | `auth: ["hasRole('FINANCE')"]`                                                                                             |
+| `SecurityFilterChain` with `requestMatchers("/api/public/**").permitAll()`                                                    | matching endpoints get `anonymous`                                                                                         |
+| Controller -> `InvoiceService` interface with one `@Service` impl -> `InvoiceRepository extends JpaRepository<Invoice, Long>` | `calls` in order, `db_objects: ["invoice"]`                                                                                |
+| Interface with two impls, no `@Primary`                                                                                       | `unresolved_calls` entry                                                                                                   |
+| `@Query(value = "select * from billing.invoices where ...", nativeQuery = true)`                                              | `db_objects: ["billing.invoices"]`                                                                                         |
+| `@Scheduled(cron = "0 0 6 * * *")` in `ReminderJob.run`                                                                       | `JOB job/ReminderJob.run`                                                                                                  |
+| `@KafkaListener(topics = "${invoicing.topics.created}")`                                                                      | `MESSAGE kafka/<resolved topic>`                                                                                           |
+| `@Value("${invoicing.credit-notes.enabled}")` read in the chain                                                               | `flags: ["config:invoicing.credit-notes.enabled"]`                                                                         |
+| `@GetMapping("/{id}") InvoiceDto get(@PathVariable long id)` with a `record InvoiceDto(String number, BigDecimal total)`      | `types` InvoiceDto with both fields required, `params` id as `integer`                                                     |
+| `@GrpcService InvoiceGrpcService extends InvoiceServiceGrpc.InvoiceServiceImplBase` overriding `getInvoice`                   | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`                                                                |
+| `spring.datasource.url: ${INVOICING_DB_CONNECTION}`, `hikari.maximum-pool-size: 10`, `oauth2ResourceServer(o -> o.jwt(...))`  | settings `spring.datasource.url` and `INVOICING_DB_CONNECTION`, `pooling: { maximum-pool-size: 10 }`, `scheme: jwt_bearer` |
 
 ## 9. Done when
 

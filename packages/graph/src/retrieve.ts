@@ -276,6 +276,27 @@ export class Retriever {
             snapshot: s,
           }))
             screens.add(String(r.node.props.path));
+        // Phase 8: the database objects it uses, from the data contract.
+        const database = [];
+        for (const u of await this.out('Endpoint', m.node.key, 'USES', {
+          snapshot: s,
+        })) {
+          const facts = (
+            await this.out('DbObject', u.node.key, 'IN', { snapshot: s })
+          )[0]?.edge;
+          database.push({
+            name: str(u.node.props.name),
+            repo: str(u.node.props.repo),
+            ...(facts?.contract
+              ? Object.fromEntries(
+                  Object.entries(facts).filter(
+                    ([k]) => !['snapshot', 'unit'].includes(k),
+                  ),
+                )
+              : {}),
+          });
+        }
+        database.sort((a, b) => (String(a.name) < String(b.name) ? -1 : 1));
         endpoints.push({
           id: m.node.key,
           call: at ? `${at.verb} ${at.route}` : null,
@@ -285,6 +306,7 @@ export class Retriever {
           handler: str(at?.action_symbol),
           file: at ? `${at.file}#L${at.start}-L${at.end}` : null,
           screens: [...screens].sort(),
+          ...(database.length ? { database } : {}),
           // Phase 8: what it takes and returns, from the API contract.
           // A gRPC method's contract is its .proto file, named alone.
           ...(at?.contract ? { contract: str(at.contract) } : {}),

@@ -159,7 +159,10 @@ uses) and its path, query and header parameters (`params`): optional in the
 inventory schema, they feed the redesign app's mock API (D36) and the API
 contract (D40), and
 `kit-tools extract-types` adds them to an inventory that is already
-committed, refusing any other change. Calls through generated gRPC clients
+committed, refusing any other change. The database objects a repo defines
+(`database`) and how a backend runs (`runtime`) are optional the same way:
+they feed the data and runtime contracts (D42, D43), and
+`kit-tools extract-data` adds them. Calls through generated gRPC clients
 (gRPC-Web, Connect, protobuf-ts) are first-class: verb `GRPC`, named by
 the method's full name `<package.Service>/<Method>` as read from the
 generated code, and joined exactly to the backend's `GRPC` endpoint of
@@ -345,7 +348,7 @@ token, never from model input.
 | 5.5   | Stitch designs the chat and query interface for the existing app                                                |
 | 6     | The chat built into the existing frontend as a draft PR, plus use cases and user jobs derived from capabilities |
 | 7     | Redesign: the first 5 screens as a working sample app                                                           |
-| 8     | The API contract of every snapshot (OpenAPI 3.1 and the gRPC `.proto` files), and what changed between them     |
+| 8     | The contracts of every snapshot (API, data, runtime), and what changed between them                             |
 
 **D28. Phase 6 touches the existing frontend only.**
 One draft pull request against a branch named in config, merged by a person.
@@ -771,8 +774,8 @@ The inventory records no status codes, media types or validation rules,
 so the contract states none: every response is `default`, every body
 `application/json` (the kit's assumption, which the document says), and a
 part the compiler could not resolve is `{"x-unresolved": "<reason>"}`.
-Security schemes wait for the runtime contract (build step 6a's second
-pull request). A contract OpenAPI 3.1 would refuse, such as one with an
+Security schemes are not in it: how callers sign in is in the runtime
+contract (D43). A contract OpenAPI 3.1 would refuse, such as one with an
 optional path parameter, is not written.
 
 Every element cites its source: an operation's and an entry point's
@@ -797,7 +800,8 @@ service is an endpoint or, by full name, in
 string are not read as code.
 
 Before writing, the inventories of a snapshot must have `types` and every
-endpoint `params`. `status` names `prompts/phase8-contracts.md` until
+endpoint `params`, and the `database` and `runtime` sections D42 and D43
+read. `status` names `prompts/phase8-contracts.md` until
 they do and until every contract passes `check-contracts`; a missing tool
 is a person's step and missing clones are `clone-sources`, never a failing
 contract.
@@ -825,8 +829,9 @@ written out); `get_capability` shows them to internal callers.
 For a snapshot after the baseline, `contracts` also writes
 `contracts/changes.json`: oasdiff's changelog from the previous snapshot's
 contract (each change with its level, `breaking`, `warning` or `info`),
-and `buf breaking` with the `FILE` rules (buf's default and strictest) on
-the `.proto` copies. buf runs once per repo, on its files laid out from
+`buf breaking` with the `FILE` rules (buf's default and strictest) on
+the `.proto` copies, and the kit's own diff of `data.json` and
+`runtime.json` with the same three levels (D42, D43). buf runs once per repo, on its files laid out from
 the folder their imports are written from; a repo that no longer serves
 gRPC has every file reported deleted, a new one breaks nothing, and copies
 that do not compile stop the command. Both sides are the contracts as
@@ -848,6 +853,77 @@ workflows download the release, check its sha256 and name it in
 so `npm ci` brings it; `BUF_BIN` overrides it). `preflight --phase
 contracts` fails on another version. The kit's bundles still carry no
 dependencies (D13); the plugin package now has one that ships a binary.
+
+**D42. The data contract.**
+`contracts` also writes `contracts/data.json`: per repo that defines
+database objects, its engine and declared version, its tables (columns
+with type, nullability, default, identity and computed expression;
+primary, foreign and unique keys; checks; indexes; the triggers on it),
+views (columns), routines (parameters, return type) and triggers (table,
+timing, events). A view, routine or trigger carries its definition: the
+cited lines as they are in the source. Each object says what uses it
+(`used_by`: endpoints through their `db_objects`, objects through what
+`db_objects` says they read, write and execute), and a view, routine or
+trigger what it reads, writes and executes. An object something uses that
+no repo defines is in `unresolved`: it lives only in a database, which
+`kit-tools introspect-db` (build step 6a's third pull request) reads.
+
+The facts come from the inventory's `database` section, which the
+extractor fills from DDL files, migrations or ORM mappings (D14; the SQL
+and backend profiles say how), never a model. Names are as in
+`db_objects` (`schema.name`), and every view, routine and trigger is in
+`db_objects` too, both ways; names are unique, and the columns a key or
+index names are the table's. A column type the source does not state (an
+ORM mapping without a store type) is `{"unresolved": "<reason>"}`. Every
+object cites its lines, and a column or constraint declared outside its
+table's lines (an `ALTER TABLE`, a migration) cites its own; `contracts`
+re-hashes each from the source and refuses an inventory whose hash is not
+the source's. A repo that defines nothing has engine `null` and empty
+lists, and is not in the file.
+
+The kit's diff, by object name: a table, column, view or routine removed,
+a column's type changed or made `NOT NULL`, a new `NOT NULL` column
+without a default, a key, parameters or return type changed are
+`breaking`; a trigger added or removed, a constraint added, a definition,
+default or declared version changed are `warning`; the rest is `info`.
+Each object of a new database is listed as added.
+
+**D43. The runtime contract.**
+`contracts` also writes `contracts/runtime.json`: per backend (a repo
+with endpoints), its database connection (engine, driver and version,
+sign-in method: `sql_login`, `integrated`, `entra_token`, `iam_token` or
+`url`; the settings it reads; pooling written in code), how callers sign
+in (scheme: `jwt_bearer`, `cookie_session`, `api_key`, `basic` or `mtls`;
+its settings; the roles claim) and how tenants are kept apart (`column`
+with the columns, `schema`, `database` or `roles`). `database` is `null`
+when the source opens no connection.
+
+Each fact is a value with its citations or `{"unresolved": "<reason>"}`;
+absence is never a value ("no auth middleware" is unresolved, saying what
+was looked for), since the source cannot be cited for what it lacks. The
+facts come from the inventory's `runtime` section (D14). A setting is a
+name (an environment variable or a configuration key) with its purpose,
+never its value: `check-contracts`, `validate` and `run-extractors` refuse
+anything in the runtime section, the data section or the two contracts
+that looks like a credential, a key, a URL with a password or a long
+encoded value. 6b connects as this file says, and stops on what is
+unresolved.
+
+The kit's diff: a fact changed from one value to another is `breaking` for
+the engine, driver, sign-in method, scheme, roles claim and tenancy (a
+driver version alone is `warning`), `warning` otherwise; a fact no longer
+read from the source is `warning`, a fact newly read `info`; a setting
+added is `warning` (a deployment must set it), removed `info`.
+
+Both sections may be added to a frozen inventory (`extract-data`, which
+runs the extractor again and refuses any other change, as
+`extract-types` does); ci re-reads their citations (`check-data`), and
+the graph's hash of an inventory leaves them out, since the graph reads
+the contracts. Phase 3 loads `data.json` (D25): each database object's
+edge into its snapshot gains its columns, keys and indexes or its
+parameters and definition, an object one repo uses and exactly one repo
+defines is that repo's node, and `get_capability` shows each endpoint's
+objects to internal callers.
 
 ## Change log
 
@@ -2544,3 +2620,47 @@ dependencies (D13); the plugin package now has one that ships a binary.
     a name clash, an optional path parameter, copies re-read with CRLF
     sources and a forged index path, and a tool of another version; the
     graph end-to-end test removes a contract and forges its changelog.
+- 2026-12-07, Phase 8's data and runtime contracts (build step 6a, second
+  pull request; D42 and D43 added, D14, D27, D40 and D41 extended):
+  - **Choices made here** (the person's, 2026-12-07): the facts come from
+    new optional inventory sections (`database`, `runtime`) that the
+    extractor fills, not from a kit parser; what the source does not say
+    is unresolved with a reason, with no person-written input; the
+    example gains release 1.2, walked through Phase 2; the kit's diff of
+    both files goes into `changes.json` and the graph loads the database
+    objects in this pull request, so the third only adds `introspect-db`.
+  - **The example's release 1.2**: storage moves to SQL Server
+    (`database/` with an SSDT project, three tables, an index, a view, two
+    procedures and a trigger; `src/invoice.repository.ts` runs them;
+    `src/config.ts`, `src/database.ts` and `src/auth.ts` give the runtime
+    contract a connection, a JWT scheme and settings), and INV-17 caps the
+    credit notes on an invoice at its total, checked by the procedure and
+    repeated by the trigger. The first idea, "a locked invoice cannot be
+    credited", was already true in 1.1 (locking sets the status, and only
+    paid invoices are credited), so it would have changed nothing. The
+    frontend's 1.2 is its 1.1 commit. 1.0 and 1.1 are unchanged; they gain
+    `recorded/<label>/contract-facts/`, which says they define no database
+    and leaves their auth and tenancy unresolved. 1.2 is walked after
+    Phase 8 in the graph end-to-end test (a person adds it to the config
+    and its tickets, `jira/1.2.csv`), so Phases 3 to 7 still end at 1.1.
+  - **Departures from the design agreed outside this repo on 2026-12-01.**
+    The runtime contract records no pooling settings read from a
+    connection string (only what code writes) and no issuer, audience or
+    JWKS values, only their setting names. Inline SQL in backend code is
+    not captured yet: 6b, which runs the same SQL, adds it. The design's
+    check that every table an endpoint touches is in the data contract is
+    `unresolved` instead of a failure until `introspect-db` exists.
+  - **Accepted limits.** Postgres overloaded functions keep the first
+    overload (the profile lists the rest in `detected`); Phase 2's diff
+    does not yet treat a changed procedure body as a change to the
+    endpoints that run it (1.2's endpoints change through `db_objects`);
+    the secret scan is a pattern check, so a profile must never cite a
+    line that holds a secret.
+  - **Tests.** Unit tests cover the checks the schema cannot make, the
+    secret scan, the build with citations, definitions and users, a
+    forged hash, re-reading citations, `mergeDataFacts` and both diffs;
+    the graph end-to-end test adds the sections to 1.0 and 1.1 with
+    `extract-data`, refuses a leaked value in `runtime.json`, walks 1.2,
+    writes and checks its contracts and changelog, refuses a hand-edited
+    `data.json` and a forged citation, and loads the objects into the
+    graph.

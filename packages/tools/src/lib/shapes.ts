@@ -178,10 +178,16 @@ export function shapeProblems(inv: Inventory): string[] {
   return problems;
 }
 
-/** The inventory without what extract-types may add or ignore: types, params, endpoint ids and the extractor's version. */
+/**
+ * The inventory without what extract-types and extract-data may add or
+ * ignore: types, params, database, runtime, endpoint ids and the
+ * extractor's version.
+ */
 export function withoutShapes(inv: Inventory): unknown {
   const copy = structuredClone(inv) as Inventory & Record<string, unknown>;
   delete copy.types;
+  delete copy.database;
+  delete copy.runtime;
   copy.extractor = { ...copy.extractor, version: '' };
   copy.endpoints = copy.endpoints?.map((e) => {
     const { id: _id, params: _params, ...rest } = e;
@@ -190,11 +196,13 @@ export function withoutShapes(inv: Inventory): unknown {
   return copy;
 }
 
-/** True when two inventories differ in their type shapes (types, params) only. */
+/** True when two inventories differ only in what extract-types and extract-data add (types, params, database, runtime). */
 export function onlyShapesDiffer(before: Inventory, after: Inventory): boolean {
   const strip = (inv: Inventory) => {
     const copy = structuredClone(inv);
     delete copy.types;
+    delete copy.database;
+    delete copy.runtime;
     for (const e of copy.endpoints ?? []) delete e.params;
     return copy;
   };

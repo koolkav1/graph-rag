@@ -1,11 +1,13 @@
-// Phase 8: the API contract of a snapshot, written from its inventories,
-// never by a model (D5, D40). HTTP endpoints become
+// Phase 8: the contracts of a snapshot, written from its inventories,
+// never by a model (D5, D40, D42, D43). HTTP endpoints become
 // snapshots/<label>/contracts/openapi.yaml (OpenAPI 3.1, JSON Schema
 // 2020-12), from the endpoints, their params and the types they name; other
 // entry points (jobs, messages, hubs) go in its x-entry-points; a gRPC
 // service's contract is its .proto, copied as it is at the snapshot's commit
-// into contracts/proto/ (D40). Every element cites its source, which
-// check-evidence re-reads, and ci holds the files to what this writes now.
+// into contracts/proto/ (D40). The database objects the repos define go in
+// data.json, and how each backend runs in runtime.json (data-contract.ts).
+// Every element cites its source, which check-evidence re-reads, and ci
+// holds the files to what this writes now.
 
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
@@ -14,7 +16,13 @@ import openapiSchema from '../vendor/openapi-3.1/schema.json' with { type: 'json
 import { refName, typeName } from './api-code.js';
 import { loadConfig } from './config.js';
 import { grpcMethod, isGrpc } from './grpc.js';
-import { exists, readJson, readYaml, UserError } from './io.js';
+import {
+  buildDataContracts,
+  dataContractCitations,
+  dataFactProblems,
+  dataGap,
+} from './data-contract.js';
+import { exists, readJson, readYaml, toJson, UserError } from './io.js';
 import type { Paths } from './paths.js';
 import { selectProtoFiles } from './proto.js';
 import { validate } from './schemas.js';
@@ -66,6 +74,10 @@ export interface ContractFiles {
   openapi: string;
   /** contracts/proto/<repo>/<path>, and contracts/proto/index.json; empty when no repo serves gRPC. */
   proto: Map<string, string>;
+  /** contracts/data.json (D42). */
+  data: string;
+  /** contracts/runtime.json (D43). */
+  runtime: string;
   /** What the contract leaves out because the inventory says the compiler could not tell. */
   unresolved: string[];
 }
@@ -118,28 +130,43 @@ export function contractSnapshots(paths: Paths, config: Config): string[] {
     .filter((l) => exists(paths.ledger(l)));
 }
 
-/** The inventories of a snapshot that have entry points. */
-function servingInventories(paths: Paths, label: string): Inventory[] {
+/** The inventories of a snapshot that the contracts read: those with entry points or database objects. */
+function contractInventories(paths: Paths, label: string): Inventory[] {
   return loadInventories(paths, loadConfig(paths), label).filter(
-    (inv) => (inv.endpoints ?? []).length > 0,
+    (inv) =>
+      (inv.endpoints ?? []).length > 0 || (inv.db_objects ?? []).length > 0,
   );
 }
 
 /**
- * What a snapshot's inventories still lack for a contract: a types section,
- * or params on an endpoint. An unresolved part is not a gap; the contract
- * marks it.
+ * What a snapshot's inventories still lack for its contracts: the type
+ * shapes (a types section, params on every endpoint), which extract-types
+ * adds, and the database and runtime sections, which extract-data adds. An
+ * unresolved part is not a gap; the contract marks it.
  */
 export function contractShapeGaps(
   paths: Paths,
   label: string,
-): { repo: string; reason: string }[] {
-  const gaps: { repo: string; reason: string }[] = [];
-  for (const inv of servingInventories(paths, label)) {
+): {
+  repo: string;
+  reason: string;
+  command: 'extract-types' | 'extract-data';
+}[] {
+  const gaps: {
+    repo: string;
+    reason: string;
+    command: 'extract-types' | 'extract-data';
+  }[] = [];
+  for (const inv of contractInventories(paths, label)) {
+    const data = dataGap(inv);
+    if (data)
+      gaps.push({ repo: inv.repo, reason: data, command: 'extract-data' });
+    if (!(inv.endpoints ?? []).length) continue;
     if (!inv.types) {
       gaps.push({
         repo: inv.repo,
         reason: 'its inventory has no types section',
+        command: 'extract-types',
       });
       continue;
     }
@@ -151,6 +178,7 @@ export function contractShapeGaps(
           .slice(0, 3)
           .map((e) => e.id ?? e.action_symbol)
           .join(', ')}${without.length > 3 ? ', ...' : ''})`,
+        command: 'extract-types',
       });
   }
   return gaps;
@@ -225,12 +253,13 @@ export function buildContracts(
   sources: Sources,
 ): ContractFiles {
   const manifest = loadManifest(paths, label);
-  const inventories = servingInventories(paths, label);
+  const all = contractInventories(paths, label);
+  const inventories = all.filter((inv) => (inv.endpoints ?? []).length > 0);
   endpointsById(inventories); // every endpoint has its permanent id
   const gaps = contractShapeGaps(paths, label);
   if (gaps.length)
     throw new UserError(
-      `the inventories of ${label} lack shapes: ${gaps.map((g) => `${g.repo}: ${g.reason}`).join('; ')}. Add them with npx --no kit-tools extract-types --snapshot ${label} --repo <repo> (prompts/phase8-contracts.md)`,
+      `the inventories of ${label} lack what the contracts need: ${gaps.map((g) => `${g.repo}: ${g.reason} (npx --no kit-tools ${g.command} --snapshot ${label} --repo ${g.repo})`).join('; ')} (prompts/phase8-contracts.md)`,
     );
   const capability = exists(paths.taxonomy(label))
     ? capabilityOf(loadTaxonomy(paths, label))
@@ -450,6 +479,16 @@ export function buildContracts(
     }
     index.repos.push({ repo: inv.repo, commit, root: selection.root, files });
   }
+  // The data and runtime contracts (D42, D43).
+  for (const inv of all)
+    problems.push(...dataFactProblems(inv).map((p) => `${inv.repo}: ${p}`));
+  const dataContracts = buildDataContracts(
+    label,
+    all,
+    commitOf,
+    { cite, text: (repo, file) => read(repo, file) },
+    problems,
+  );
   if (problems.length)
     throw new UserError(
       `the contract of ${label} cannot be written:\n  ${problems.join('\n  ')}`,
@@ -504,11 +543,14 @@ export function buildContracts(
     );
   const unresolved: string[] = [];
   unresolvedIn(doc, 'openapi', unresolved);
+  unresolved.push(...dataContracts.unresolved);
   return {
     openapi:
       OPENAPI_HEADER +
       YAML.stringify(doc, { lineWidth: 0, aliasDuplicateObjects: false }),
     proto,
+    data: toJson(dataContracts.data),
+    runtime: toJson(dataContracts.runtime),
     unresolved,
   };
 }
@@ -593,21 +635,36 @@ export function openapiSchemaProblems(doc: unknown): string[] {
   return problems;
 }
 
-/** Each citation of a contract, read from the committed files. */
+/** Each citation of a contract, read from the committed files, with the file it is in. */
 export function contractCitations(
   paths: Paths,
   label: string,
 ): {
+  file: string;
   at: string;
   citation: Citation;
 }[] {
-  const out: { at: string; citation: Citation }[] = [];
+  const out: { file: string; at: string; citation: Citation }[] = [];
+  out.push(
+    ...dataContractCitations(
+      exists(paths.dataContract(label))
+        ? readJson(paths.dataContract(label))
+        : null,
+      exists(paths.runtimeContract(label))
+        ? readJson(paths.runtimeContract(label))
+        : null,
+    ),
+  );
   if (!exists(paths.openapi(label))) return out;
   const doc = readYaml<Json>(paths.openapi(label));
   const add = (at: string, list: unknown) => {
     if (Array.isArray(list))
       list.forEach((c, i) =>
-        out.push({ at: `${at}[${i}]`, citation: c as Citation }),
+        out.push({
+          file: 'openapi.yaml',
+          at: `${at}[${i}]`,
+          citation: c as Citation,
+        }),
       );
   };
   for (const [path, item] of Object.entries(
@@ -664,12 +721,15 @@ function evidenceProblems(
   const problems: string[] = [];
   const manifest = loadManifest(paths, label);
   const at = `snapshots/${label}/contracts`;
-  for (const { at: where, citation: c } of contractCitations(paths, label)) {
+  for (const { file: doc, at: where, citation: c } of contractCitations(
+    paths,
+    label,
+  )) {
     const pin =
       c && typeof c.repo === 'string' ? manifest.repos[c.repo] : undefined;
     if (!pin) {
       problems.push(
-        `${at}/openapi.yaml ${where}: repo ${String(c?.repo)} is not in this snapshot's manifest`,
+        `${at}/${doc} ${where}: repo ${String(c?.repo)} is not in this snapshot's manifest`,
       );
       continue;
     }
@@ -679,16 +739,16 @@ function evidenceProblems(
         : null;
     if (text === null) {
       problems.push(
-        `${at}/openapi.yaml ${where}: ${String(c.file)} is not in ${c.repo} at ${pin.commit.slice(0, 12)}`,
+        `${at}/${doc} ${where}: ${String(c.file)} is not in ${c.repo} at ${pin.commit.slice(0, 12)}`,
       );
       continue;
     }
     const lines = citeLines(text, c.lines);
     if ('problem' in lines)
-      problems.push(`${at}/openapi.yaml ${where}: ${c.file}: ${lines.problem}`);
+      problems.push(`${at}/${doc} ${where}: ${c.file}: ${lines.problem}`);
     else if (lines.hash !== c.hash)
       problems.push(
-        `${at}/openapi.yaml ${where}: ${c.repo} ${c.file}:${(c.lines as number[]).join('-')} does not hash to ${c.hash}; the element is not from this source`,
+        `${at}/${doc} ${where}: ${c.repo} ${c.file}:${(c.lines as number[]).join('-')} does not hash to ${c.hash}; the element is not from this source`,
       );
   }
   if (exists(paths.protoIndex(label))) {

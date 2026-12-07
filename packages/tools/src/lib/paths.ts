@@ -114,6 +114,14 @@ export class Paths {
   protoIndex(label: string) {
     return join(this.protoDir(label), 'index.json');
   }
+  /** The data contract: the database objects the repos define, and what uses them (D42). */
+  dataContract(label: string) {
+    return join(this.contractsDir(label), 'data.json');
+  }
+  /** The runtime contract: how each backend connects, signs callers in and keeps tenants apart (D43). */
+  runtimeContract(label: string) {
+    return join(this.contractsDir(label), 'runtime.json');
+  }
   /** What changed in the contracts since the previous snapshot (oasdiff, buf breaking). */
   contractChanges(label: string) {
     return join(this.contractsDir(label), 'changes.json');

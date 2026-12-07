@@ -36,6 +36,7 @@ import {
 } from './commands/history.js';
 import {
   assignEndpointIdsCommand,
+  extractDataCommand,
   extractTypesCommand,
   initSnapshotCommand,
   joinCommand,
@@ -121,6 +122,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       joinCommand,
       initSnapshotCommand,
       extractTypesCommand,
+      extractDataCommand,
     ],
   },
   {

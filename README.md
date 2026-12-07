@@ -15,7 +15,7 @@ product ever comes back to this repo.
 > MCP server and triage service with an evaluation against Jira history,
 > the gap analysis with a roadmap a person signs off, the chat panel's
 > designs and draft pull request, the first screens of a redesigned app,
-> and the API contract of every release. Later phases land in order. See [docs/DECISIONS.md](docs/DECISIONS.md) for
+> and the API, data and runtime contracts of every release. Later phases land in order. See [docs/DECISIONS.md](docs/DECISIONS.md) for
 > the design.
 
 ## How it works
@@ -25,18 +25,18 @@ facts into readable capabilities and Gherkin scenarios, and every claim cites
 a snippet that a script re-reads from git. A second model audits the first.
 CI checks act as gates, and every batch of work is one pull request.
 
-| Phase | What you get                                                                                                          |
-| ----- | --------------------------------------------------------------------------------------------------------------------- |
-| 0     | Inventory of every entry point, screen and database object per release, plus git and Jira history                     |
-| 1     | Capability catalogue and behaviour scenarios for your baseline release                                                |
-| 2     | A changelog per release, ticket by ticket, including code changes no ticket explains                                  |
-| 3     | A knowledge graph (Neo4j) with vector and full-text search                                                            |
-| 4     | An MCP server over the graph, and a triage assistant: bug, regression, feature request, works as designed, or unclear |
-| 5     | Gap analysis and roadmap: repeated asks, unfinished features, candidates to retire or merge                           |
-| 5.5   | Designs for a chat and query panel inside your existing app                                                           |
-| 6     | That chat panel built into your existing frontend, as a draft pull request                                            |
-| 7     | Five redesigned screens as a working sample app, in your choice of framework                                          |
-| 8     | The API contract of every release: OpenAPI 3.1 for HTTP, the `.proto` files for gRPC, and what changed between them   |
+| Phase | What you get                                                                                                            |
+| ----- | ----------------------------------------------------------------------------------------------------------------------- |
+| 0     | Inventory of every entry point, screen and database object per release, plus git and Jira history                       |
+| 1     | Capability catalogue and behaviour scenarios for your baseline release                                                  |
+| 2     | A changelog per release, ticket by ticket, including code changes no ticket explains                                    |
+| 3     | A knowledge graph (Neo4j) with vector and full-text search                                                              |
+| 4     | An MCP server over the graph, and a triage assistant: bug, regression, feature request, works as designed, or unclear   |
+| 5     | Gap analysis and roadmap: repeated asks, unfinished features, candidates to retire or merge                             |
+| 5.5   | Designs for a chat and query panel inside your existing app                                                             |
+| 6     | That chat panel built into your existing frontend, as a draft pull request                                              |
+| 7     | Five redesigned screens as a working sample app, in your choice of framework                                            |
+| 8     | The contracts of every release: OpenAPI 3.1 and `.proto` files for the API, the database, the runtime, and what changed |
 
 Releases are configured as **snapshots**: a label plus the branch, tag or
 commit in each repo. Phase 1 builds the baseline from the first one; Phase 2
@@ -152,7 +152,7 @@ writes. An app made before the chat designs preview also needs
 | `phase7-design`       | The approved screens' designs, mapped onto your theme tokens                |
 | `phase7-types`        | The request and response shapes of the screens' endpoints                   |
 | `phase7-convert`      | One screen in the sample app, with an acceptance test per scenario          |
-| `phase8-contracts`    | The API contract of every snapshot, and what changed in it between them     |
+| `phase8-contracts`    | The contracts of every snapshot, and what changed in them between them      |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
@@ -283,7 +283,7 @@ and checks their results (`kit-tools check-acceptance`). Built with
 at `/preview/chat`, drawn with its theme, for review
 (`kit-tools chat-preview` writes those pages from them).
 
-## The API contract of every release (Phase 8)
+## The contracts of every release (Phase 8)
 
 After Phase 7, `kit-tools contracts` writes each snapshot's API contract
 into `snapshots/<label>/contracts/`, from the inventories, the taxonomy and
@@ -302,8 +302,20 @@ from [oasdiff](https://github.com/oasdiff/oasdiff) for the OpenAPI
 (breaking changes flagged) and `buf breaking` for the `.proto` files, and
 the changelog shows it. `kit-tools check-contracts` holds each contract to
 the OpenAPI schema, to the inventory both ways, and to what the tools
-write now. The graph then loads it, so the MCP tool `get_capability`
-tells internal callers what each endpoint takes and returns. `buf` comes with the kit; `oasdiff` 1.42.0 is
+write now.
+
+Beside it, `data.json` holds the database objects your repos define (tables
+with columns, keys, checks and indexes; views; procedures and functions;
+triggers), each with its definition and what uses it, and `runtime.json`
+how each backend connects to its database (engine, driver, sign-in method,
+the settings it reads, by name, never their values), how callers sign in,
+and how tenants are kept apart. Both come from two optional inventory
+sections the extractor fills from source (`kit-tools extract-data` adds
+them to a committed inventory); a fact the source does not say is
+`unresolved`, with the reason. `changes.json` holds the kit's own diff of
+both. The graph then loads the contracts, so the MCP tool `get_capability`
+tells internal callers what each endpoint takes and returns and which
+database objects it uses. `buf` comes with the kit; `oasdiff` 1.42.0 is
 a person's install (the shipped `capabilities-checks` workflow installs
 it).
 

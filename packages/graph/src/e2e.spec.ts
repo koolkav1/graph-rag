@@ -36,8 +36,11 @@ import {
 import { main as tools } from '@graph-rag-kit/tools';
 import {
   EXAMPLE,
+  exampleAddRelease,
   exampleGit,
   examplePipeline,
+  type ExamplePrs,
+  exampleWalk12,
 } from '@graph-rag-kit/tools/testing';
 import { createVerifier } from './auth.js';
 import { main as graph } from './cli.js';
@@ -72,6 +75,7 @@ const store: GraphStore = neo4jUri
   : new MemoryStore();
 const embedder = new HashingEmbedder();
 const RECORDED = join(EXAMPLE, 'recorded', 'triage');
+let prs: ExamplePrs;
 
 const graphEnv = {
   ...process.env,
@@ -150,7 +154,9 @@ const serveDeps = (o: Partial<ServeDeps> = {}): ServeDeps => ({
 
 beforeAll(async () => {
   if (store instanceof Neo4jStore) await store.clear();
-  await examplePipeline(work, caps, async (...args) => ok(runTools(...args)));
+  prs = await examplePipeline(work, caps, async (...args) =>
+    ok(runTools(...args)),
+  );
 }, 120_000);
 
 afterAll(async () => {
@@ -2758,7 +2764,7 @@ test('invoicing.locking.c23d: Lock an invoice', async ({ page }) => {
   });
 });
 
-describe('Phase 8: the API contract per snapshot', () => {
+describe('Phase 8: the contracts per snapshot', () => {
   const git = (...args: string[]) => exampleGit(caps, args);
   const commit = (message: string) => {
     git('add', '-A');
@@ -2779,16 +2785,19 @@ describe('Phase 8: the API contract per snapshot', () => {
       [],
     );
 
-  it('follows Phase 7 in status, and first asks for the shapes of every snapshot (D40)', async () => {
+  it('follows Phase 7 in status, and first asks for the shapes, database and runtime of every snapshot (D40, D42, D43)', async () => {
     const st = statusNow();
     expect(st.stage).toContain(
-      'Phase 8: the inventories of 1.0 lack shapes for the API contract (invoicing-backend: its inventory has no types section)',
+      'Phase 8: the inventories of 1.0 lack what the contracts need (invoicing-backend: its inventory has no database or runtime section; invoicing-backend: its inventory has no types section)',
     );
     expect(st.next).toBe('Follow prompts/phase8-contracts.md');
     const pf = await ok(runTools('preflight', '--phase', 'contracts'));
     expect(pf).toContain('ok    snapshots: 1.0, 1.1');
     expect(pf).toContain(
       'warn  shapes invoicing-backend@1.0: its inventory has no types section; npx --no kit-tools extract-types --snapshot 1.0 --repo invoicing-backend adds them',
+    );
+    expect(pf).toContain(
+      'warn  data invoicing-backend@1.1: its inventory has no database or runtime section; npx --no kit-tools extract-data --snapshot 1.1 --repo invoicing-backend adds it',
     );
     expect(pf).toContain('ok    oasdiff: 1.42.0');
     expect(pf).toContain('ok    buf: 1.76.0');
@@ -2810,6 +2819,39 @@ describe('Phase 8: the API contract per snapshot', () => {
     ).toContain(
       'invoicing-backend: 4 types (0 unresolved), params on 3 endpoints; nothing else changed',
     );
+    // The database and runtime come from an extractor extended for them
+    // (the build-extractor skill's "Database and runtime"), never a model.
+    const old = await runTools(
+      'extract-data',
+      '--snapshot',
+      '1.0',
+      '--repo',
+      'invoicing-backend',
+    );
+    expect(old.code).toBe(1);
+    expect(old.err).toContain(
+      'the extractor wrote no database or runtime section',
+    );
+    writeFileSync(
+      join(caps, 'tools', 'extract-invoicing-backend', 'writes-data'),
+      '',
+    );
+    for (const label of ['1.0', '1.1']) {
+      await ok(runTools('pin-sources', '--snapshot', label, '--no-fetch'));
+      expect(
+        await ok(
+          runTools(
+            'extract-data',
+            '--snapshot',
+            label,
+            '--repo',
+            'invoicing-backend',
+          ),
+        ),
+      ).toContain(
+        'invoicing-backend: no database (0 tables, 0 indexes, 0 views, 0 routines, 0 triggers), runtime with 3 unresolved facts; nothing else changed',
+      );
+    }
     // A walked snapshot is compared with the one before it, so 1.0 comes
     // first, and nothing is written until it does.
     const early = await runTools('contracts', '--snapshot', '1.1');
@@ -2820,14 +2862,18 @@ describe('Phase 8: the API contract per snapshot', () => {
     expect(existsSync(contract('1.1'))).toBe(false);
 
     expect(await ok(runTools('contracts', '--snapshot', '1.0'))).toContain(
-      'contracts 1.0: 3 operations, 0 other entry points, 4 schemas, 0 .proto files',
+      'contracts 1.0: 3 operations, 0 other entry points, 4 schemas, 0 .proto files, 0 database objects, 1 runtime entry',
     );
     const out = await ok(runTools('contracts', '--snapshot', '1.1'));
+    // What the source does not say stays unresolved, with the reason.
     expect(out).toContain(
-      'contracts 1.1: 4 operations, 0 other entry points, 4 schemas, 0 .proto files',
+      '  unresolved runtime invoicing-backend tenancy: no tenant column or filter in the source',
+    );
+    expect(out).toContain(
+      'contracts 1.1: 4 operations, 0 other entry points, 4 schemas, 0 .proto files, 0 database objects, 1 runtime entry',
     );
     expect(out).toMatch(
-      /since 1\.0: \d+ OpenAPI changes \(0 breaking\), 0 breaking \.proto changes/,
+      /since 1\.0: \d+ OpenAPI changes \(0 breaking\), 0 breaking \.proto changes, 0 data changes \(0 breaking\), 0 runtime changes \(0 breaking\)/,
     );
 
     const text = readFileSync(join(contract('1.1'), 'openapi.yaml'), 'utf8');
@@ -2883,7 +2929,25 @@ describe('Phase 8: the API contract per snapshot', () => {
       from: '1.0',
       openapi: { tool: 'oasdiff 1.42.0' },
       proto: { tool: 'buf 1.76.0', rules: 'FILE', breaking: [] },
+      data: { tool: 'kit-tools', changes: [] },
+      runtime: { tool: 'kit-tools', changes: [] },
     });
+    expect(readJson('snapshots/1.1/contracts/data.json')).toMatchObject({
+      snapshot: '1.1',
+      databases: [],
+      unresolved: [],
+    });
+    expect(
+      readJson('snapshots/1.1/contracts/runtime.json').services,
+    ).toMatchObject([
+      {
+        repo: 'invoicing-backend',
+        database: null,
+        auth: {
+          scheme: { unresolved: expect.stringContaining('../framework') },
+        },
+      },
+    ]);
     expect(changes.openapi.changes).toContainEqual(
       expect.objectContaining({
         id: 'endpoint-added',
@@ -2909,7 +2973,7 @@ describe('Phase 8: the API contract per snapshot', () => {
     const md = readFileSync(join(caps, 'snapshots/1.1/changelog.md'), 'utf8');
     expect(md).toContain('## Contract changes');
     expect(md).toContain(
-      'From the API contract of 1.0 to 1.1 (oasdiff 1.42.0, buf 1.76.0 breaking with rules FILE)',
+      'From the contracts of 1.0 to 1.1 (oasdiff 1.42.0, buf 1.76.0 breaking with rules FILE, kit-tools for data and runtime)',
     );
     expect(md).toMatch(
       /- Info `POST \/api\/invoices\/\{id\}\/lock` \(EP-0004\)/,
@@ -2924,9 +2988,10 @@ describe('Phase 8: the API contract per snapshot', () => {
     expect(ci).toContain('ok    check-contracts 1.0');
     expect(ci).toContain('ok    check-contracts 1.1');
     expect(ci).toContain('ok    check-evidence 1.1 contract');
+    expect(ci).toContain('ok    check-data 1.1');
     expect(ci).toContain('ci: all gates passed');
     expect(statusNow().stage).toBe(
-      'Phase 8 complete: the API contract of every snapshot is written',
+      'Phase 8 complete: the contracts of every snapshot are written',
     );
   });
 
@@ -2992,9 +3057,32 @@ describe('Phase 8: the API contract per snapshot', () => {
     doctored.openapi.changes = [];
     writeFileSync(changesPath, `${JSON.stringify(doctored, null, 2)}\n`);
     expect(await check()).toContain(
-      'contracts/changes.json differs from what oasdiff and buf say now about 1.0 to 1.1',
+      "contracts/changes.json differs from what oasdiff, buf and the kit's diff say now about 1.0 to 1.1",
     );
     writeFileSync(changesPath, changes);
+
+    // The runtime contract holds setting names, never values, and is what
+    // contracts writes now.
+    const runtimePath = join(contract('1.1'), 'runtime.json');
+    const runtime = readFileSync(runtimePath, 'utf8');
+    const leaked = JSON.parse(runtime);
+    const cited =
+      readYaml<Record<string, any>>(path).paths['/api/invoices/{id}/lock'].post[
+        'x-evidence'
+      ];
+    leaked.services[0].tenancy = {
+      value: { model: 'column', columns: ['password=hunter2'] },
+      evidence: cited,
+    };
+    writeFileSync(runtimePath, `${JSON.stringify(leaked, null, 2)}\n`);
+    err = await check();
+    expect(err).toContain(
+      'runtime.json.services[0].tenancy.value.columns[0] looks like a credential assignment',
+    );
+    expect(err).toContain(
+      'runtime.json differs from what contracts writes now',
+    );
+    writeFileSync(runtimePath, runtime);
 
     // A hand edit to 1.0's contract: ci checks 1.0, and 1.1 too, since its
     // changes compare with 1.0, rebuilt from the source rather than read
@@ -3081,5 +3169,191 @@ describe('Phase 8: the API contract per snapshot', () => {
       'description',
       'amount',
     ]);
+  });
+});
+
+describe('A later release (1.2): its database and runtime in the contracts', () => {
+  const git = (...args: string[]) => exampleGit(caps, args);
+  const commit = (message: string) => {
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+  };
+  const contract = (label: string) =>
+    join(caps, 'snapshots', label, 'contracts');
+
+  it('walks 1.2 like any release: storage moves to SQL Server, and INV-17 caps credit notes (Phase 2)', async () => {
+    git('checkout', '-q', 'main');
+    exampleAddRelease(caps, '1.2');
+    await exampleWalk12(caps, prs, (...args) => ok(runTools(...args)));
+    const changes = readJson('snapshots/1.2/diff/changes.json');
+    expect(
+      changes.endpoints
+        .filter((e: { change: string }) => e.change === 'changed')
+        .map((e: { endpoint_id: string }) => e.endpoint_id),
+    ).toEqual(['EP-0001', 'EP-0002', 'EP-0004']);
+    expect(await ok(runTools('check-deltas', '--snapshot', '1.2'))).toContain(
+      'check-deltas: ok (3 endpoints)',
+    );
+    // The run-extractors of a release walked after Phase 8 already has
+    // the extended extractor: the inventory carries its database.
+    expect(
+      readJson('snapshots/1.2/inventory/invoicing-backend.json').database
+        .engine,
+    ).toBe('sqlserver');
+    commit('Phase 2: walk to 1.2');
+    // The graph reloads first; the contracts of 1.2 follow (Phase 8).
+    expect(await ok(runTools('status'))).toContain(
+      'next (agent): Follow prompts/phase3-graph.md',
+    );
+  });
+
+  it('writes the data and runtime contracts of 1.2 from its source, and the changes since 1.1', async () => {
+    git('checkout', '-q', '-b', 'contracts-1.2');
+    await ok(runTools('pin-sources', '--snapshot', '1.2', '--no-fetch'));
+    const out = await ok(runTools('contracts', '--snapshot', '1.2'));
+    expect(out).toContain(
+      'contracts 1.2: 4 operations, 0 other entry points, 4 schemas, 0 .proto files, 7 database objects, 1 runtime entry',
+    );
+    expect(out).toContain(
+      '  since 1.1: 1 OpenAPI changes (0 breaking), 0 breaking .proto changes, 8 data changes (0 breaking), 8 runtime changes (0 breaking)',
+    );
+    const data = readJson('snapshots/1.2/contracts/data.json');
+    const db = data.databases[0];
+    expect(db).toMatchObject({
+      repo: 'invoicing-backend',
+      engine: 'sqlserver',
+      version: '160',
+    });
+    expect(db.tables.map((x: { name: string }) => x.name)).toEqual([
+      'dbo.CreditNotes',
+      'dbo.InvoiceLines',
+      'dbo.Invoices',
+    ]);
+    const credit = db.tables[0];
+    expect(credit.columns[0]).toEqual({
+      name: 'Id',
+      type: 'int',
+      nullable: false,
+      default: null,
+      identity: true,
+      computed: null,
+    });
+    expect(credit).toMatchObject({
+      triggers: ['dbo.trg_CreditNotes_Cap'],
+      indexes: [{ name: 'IX_CreditNotes_InvoiceId', include: ['Amount'] }],
+    });
+    const proc = db.routines.find(
+      (r: { name: string }) => r.name === 'dbo.IssueCreditNote',
+    );
+    expect(proc.definition).toContain(
+      "THROW 50001, 'Credit notes would exceed the invoice total', 1;",
+    );
+    expect(proc.used_by).toEqual({ endpoints: ['EP-0002'], objects: [] });
+    expect(proc.evidence[0]).toMatchObject({
+      repo: 'invoicing-backend',
+      file: 'database/Procedures/IssueCreditNote.sql',
+      lines: [1, 13],
+    });
+    const runtime = readJson('snapshots/1.2/contracts/runtime.json');
+    expect(runtime.services[0]).toMatchObject({
+      database: {
+        engine: { value: 'sqlserver' },
+        driver: { value: { name: 'mssql', version: '11.0.1' } },
+        sign_in: { value: 'entra_token' },
+        settings: [
+          { name: 'INVOICING_DB_HOST', purpose: 'host' },
+          { name: 'INVOICING_DB_NAME', purpose: 'database' },
+        ],
+        pooling: { value: { max: 10, min: 0, idleTimeoutMillis: 30000 } },
+      },
+      auth: {
+        scheme: { value: 'jwt_bearer' },
+        roles_claim: { value: 'roles' },
+      },
+      tenancy: { unresolved: expect.stringContaining('no tenant column') },
+    });
+    const changes = readJson('snapshots/1.2/contracts/changes.json');
+    expect(changes.data.changes).toContainEqual(
+      expect.objectContaining({
+        id: 'table-added',
+        level: 'info',
+        object: 'dbo.CreditNotes',
+      }),
+    );
+    expect(changes.data.changes).toContainEqual(
+      expect.objectContaining({ id: 'trigger-added', level: 'warning' }),
+    );
+    expect(changes.runtime.changes).toContainEqual(
+      expect.objectContaining({
+        id: 'setting-added',
+        level: 'warning',
+        text: 'database reads a new setting, INVOICING_DB_HOST (host): a deployment must set it',
+      }),
+    );
+    await ok(runTools('render', '--snapshot', '1.2'));
+    const md = readFileSync(join(caps, 'snapshots/1.2/changelog.md'), 'utf8');
+    expect(md).toContain(
+      '- Warning data `invoicing-backend`: trigger dbo.trg_CreditNotes_Cap added on dbo.CreditNotes: writes to it now run it',
+    );
+    for (const label of ['1.0', '1.1', '1.2'])
+      expect(
+        await ok(runTools('check-contracts', '--snapshot', label)),
+      ).toContain('check-contracts: ok');
+    expect(await ok(runTools('check-evidence', '--snapshot', '1.2'))).toContain(
+      ', and the contract)',
+    );
+    commit('Phase 8: the contracts of 1.2');
+    const ci = await ok(
+      runTools('ci', '--base', 'main', '--author', 'agent-bot'),
+    );
+    expect(ci).toContain('ok    check-contracts 1.2');
+    expect(ci).toContain('ok    check-data 1.2');
+    expect(ci).toContain('ci: all gates passed');
+  });
+
+  it('refuses a data contract edited by hand and a forged citation', async () => {
+    const path = join(contract('1.2'), 'data.json');
+    const original = readFileSync(path, 'utf8');
+    const edited = JSON.parse(original);
+    edited.databases[0].tables[0].columns[2].type = 'money';
+    edited.databases[0].routines[0].evidence[0].hash = `sha256:${'0'.repeat(64)}`;
+    writeFileSync(path, `${JSON.stringify(edited, null, 2)}\n`);
+    const r = await runTools('check-contracts', '--snapshot', '1.2');
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('data.json differs from what contracts writes now');
+    const forged = await runTools('check-evidence', '--snapshot', '1.2');
+    expect(forged.code).toBe(1);
+    expect(forged.err).toContain(
+      'snapshots/1.2/contracts/data.json databases[0].routines[0].evidence[0]: invoicing-backend database/Procedures/IssueCreditNote.sql:1-13 does not hash to',
+    );
+    writeFileSync(path, original);
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'contracts-1.2');
+  });
+
+  it('loads the database objects into the graph: each endpoint shows the objects it uses, with their columns or definition (Phase 3)', async () => {
+    await ok(runGraph(['load']));
+    const client = await mcpClient({
+      retriever: retrieverFor(serveDeps(), null),
+      principal: null,
+      version: 'test',
+    });
+    const cap = await call(client, 'get_capability', {
+      capability: 'invoicing.credit-notes',
+      snapshot: '1.2',
+    });
+    const ep = cap.endpoints[0];
+    expect(ep.id).toBe('EP-0002');
+    expect(ep.database.map((d: { name: string }) => d.name)).toEqual([
+      'dbo.InvoiceSummary',
+      'dbo.IssueCreditNote',
+    ]);
+    expect(ep.database[1]).toMatchObject({
+      contract: 'data.json',
+      type: 'procedure',
+      parameters: ['@InvoiceId uniqueidentifier', '@Amount decimal(12, 2)'],
+    });
+    expect(ep.database[0].columns).toContain('creditedAmount');
+    expect(ep.database[1].definition).toContain('dbo.CreditNotes');
   });
 });

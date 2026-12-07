@@ -1,0 +1,22 @@
+# Recorded output of the taxonomy role in extend mode for the invented example:
+# 1.2 adds no endpoint, so the 1.1 taxonomy stands.
+areas:
+  - slug: invoicing
+    name: Invoicing
+    capabilities:
+      - slug: invoices
+        name: Invoices
+        endpoint_ids: [EP-0001]
+        named_from: ["controller: InvoicesController", "route: api/invoices"]
+      - slug: credit-notes
+        name: Credit notes
+        endpoint_ids: [EP-0002]
+        named_from: ["action: issueCreditNote", "route: credit-notes"]
+      - slug: locking
+        name: Invoice locking
+        endpoint_ids: [EP-0004]
+        named_from: ["action: lockInvoice", "route: lock"]
+unassigned:
+  - endpoint_id: EP-0003
+    why: Health check; no business capability.
+disagreements: []

@@ -1,6 +1,6 @@
 ---
 name: build-extractor
-description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP and gRPC calls, database objects, request and response type shapes) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo, or prompt phase7-types or phase8-contracts asks an extractor to add type shapes.
+description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP and gRPC calls, database objects, request and response type shapes) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo, or prompt phase7-types or phase8-contracts asks an extractor to add type shapes, database objects or runtime facts.
 ---
 
 # Build an extractor
@@ -33,9 +33,10 @@ a guessed target is a bug.
    versions, projects) and exit.
 4. Implement each section the profile lists for this repo's role:
    - backend: `endpoints` (including non-HTTP entry points), `symbols`,
-     and `types` and `params` (see "Types and parameters" below)
+     `types` and `params` (see "Types and parameters" below) and `runtime`
+     (see "Database and runtime" below)
    - frontend: `routes` and `http_calls`
-   - database or SQL in the repo: `db_objects`
+   - database or SQL in the repo: `db_objects` and `database`
      Put detected versions in `detected`. If nothing can be extracted, write an
      empty list and `reason_if_empty`.
 5. Set `entry_class` from `tools/extract-REPO_ID/entry-rules.json`, a file of
@@ -78,6 +79,52 @@ them from the start. An existing one gains them when prompt
    compares the new run with the committed inventory and refuses any other
    difference.
 
+## Database and runtime
+
+Phase 8 (D40) also writes `contracts/data.json` and
+`contracts/runtime.json` from two more sections. Every repo that writes
+`endpoints` needs `runtime` and `database`; every repo that writes
+`db_objects` needs `database`. `database` is what the repo defines: tables
+with their columns and keys, indexes, views, routines and triggers, read by
+the SQL profile's parser from DDL files and migrations, or from ORM
+mappings by the backend profile. `runtime` is how the backend runs: its
+database connection, how callers sign in, and how tenants are kept apart.
+The shared contract is in `references/README.md` ("database and
+runtime"); the SQL profiles say how their parser fills `database`, and each
+backend profile how its stack fills `runtime`. A new extractor writes them
+from the start. An existing one gains them when prompt `phase8-contracts`
+asks:
+
+1. Add both sections, from the source only. A fact the source does not
+   state is `{ "unresolved": "<reason>" }`, never a guess and never the
+   framework's documented default. Every other fact is
+   `{ "value": ..., "evidence": [{ file, lines, hash }] }`, citing the
+   lines the extractor read it from; `hash` as for `symbols`.
+2. Settings are names, never values: the environment variable or
+   configuration key at the call that reads it
+   (`INVOICING_DB_CONNECTION`, `ConnectionStrings:Invoicing`). Never write
+   a connection string, password, key or token, and never cite a line that
+   holds one: when the only evidence would be such a line, the fact is
+   unresolved and the reason says so.
+3. `runtime.database` is `null` when the source opens no database
+   connection. `database.engine` is `null`, with `version: null` and every
+   list empty, when the repo defines no database object.
+4. Names are as in `db_objects`: `schema.name`, brackets and quotes
+   removed, declared case kept, the default schema filled in (`dbo`,
+   `public`). Every view, routine and trigger in `database` also has a
+   `db_objects` entry of that name and type.
+5. Add fixtures: a table with a primary key, a foreign key, a unique and a
+   check constraint, a default, an identity and a computed column; a
+   column added by a later `ALTER TABLE`; a filtered index with included
+   columns; a view; a procedure with an output parameter
+   (`dbo.IssueCreditNote`); a trigger; a connection whose settings are
+   read from the environment; a JWT bearer registration; and a tenant
+   filter. Assert the output, and assert that no fixture secret appears in
+   it.
+6. Change nothing else the extractor writes: `kit-tools extract-data`
+   runs the extractor again, adds only `database` and `runtime` to the
+   committed inventory, and refuses any other difference.
+
 ## Rules
 
 - Never modify the source repo. Package restore there is allowed only when the
@@ -89,7 +136,8 @@ them from the start. An existing one gains them when prompt
 ## Done when
 
 The extractor's tests pass, its trial output validates against the schema
-(including `types` and `params` for a repo with endpoints), and `extractor`
-is set in the config. The pull request description lists detected
-versions, counts by entry class, unresolved counts (calls, URLs and types)
-and anything the extractor cannot handle yet.
+(including `types`, `params`, `database` and `runtime` for a repo with
+endpoints, and `database` for a repo with `db_objects`), and `extractor` is
+set in the config. The pull request description lists detected versions,
+counts by entry class, unresolved counts (calls, URLs, types and runtime
+facts) and anything the extractor cannot handle yet.

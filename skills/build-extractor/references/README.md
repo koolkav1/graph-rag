@@ -198,6 +198,56 @@ exactly as before.
   every `request_type` and `response_type` has an entry, and that path
   params match the route.
 
+**database and runtime** (every repo that writes `endpoints` needs both,
+and every repo that writes `db_objects` needs `database`; Phase 8 writes
+`contracts/data.json` and `contracts/runtime.json` from them). Optional in
+the schema; `kit-tools extract-data` adds them to a committed inventory
+and refuses any other change.
+
+- A fact is `{ "value": ..., "evidence": [{ file, lines, hash }] }` or
+  `{ "unresolved": "<reason>" }`. Evidence cites the lines the value was
+  read from, hashed as for `symbols`. A default the source does not write
+  is unresolved, not the framework's documented default.
+- `database`: what the repo defines, from DDL, migrations or ORM mappings.
+  `engine` (`sqlserver`, `postgres`, `mysql`, ...) and `version` as the
+  repo declares them, with `evidence`; `engine: null`, `version: null`,
+  empty `evidence` and empty lists when the repo defines no database
+  object. `tables` with `columns` in declared order (`type` as written, or unresolved when the source states no database type (an ORM mapping without a store type),
+  `nullable`, `default` and `computed` as the trimmed source text of the
+  expression or `null`, `identity`), `primary_key`, `foreign_keys`
+  (`on_delete`, `on_update`: `CASCADE`, `SET NULL`, `SET DEFAULT`,
+  `RESTRICT`, `NO ACTION`, or `null` when not declared), `unique` and `checks`; `indexes`, `views` (column names, or
+  unresolved for `SELECT *`), `routines` (parameters with `mode` and
+  `default`, `returns`) and `triggers`. Each cites its statement. A column
+  or constraint declared elsewhere (`ALTER TABLE`, a later migration)
+  cites its own lines; one declared in its table's statement does not.
+- Names as in `db_objects` (schema-qualified, quotes and brackets removed,
+  declared case, default schema filled in). Every view, routine and
+  trigger in `database` has a `db_objects` entry of the same name and
+  type, which says what it reads, writes and executes. Routine names are
+  unique within `database`; `kit-tools` refuses duplicates.
+- `runtime.database`: `engine`, `driver` (`name` and `version` from the
+  lockfile, else the manifest, else `null`), `sign_in` (`sql_login`,
+  `integrated`, `entra_token`, `iam_token`, or `url` when the whole
+  connection, credentials included, is one URL setting), `settings` and
+  `pooling` (the pool options written in code, as literals). `null` when
+  the source opens no database connection.
+- `runtime.auth`: `scheme` (`jwt_bearer`, `cookie_session`, `api_key`,
+  `basic`, `mtls`) from the authentication registration; no
+  authentication registered is unresolved, saying what was looked for;
+  `settings` (issuer, audience, JWKS URL, signing key, cookie name) and
+  `roles_claim`, the claim the app reads roles from.
+- `runtime.tenancy`: `column` with the tenant columns when a global query
+  filter or every repository query filters on them, `schema` or `database`
+  when the app switches schema or database per tenant, `roles` when only
+  role checks separate tenants. Otherwise unresolved, saying what was
+  looked for and not found.
+- A setting is `{ name, purpose, file, lines, hash }`: the environment
+  variable or configuration key exactly as the reading call names it,
+  never its value. Never write a connection string, password, key or
+  token, and never cite a line that holds one; make the fact unresolved
+  instead. Sort settings by name, then file and line.
+
 **detected.** Facts, not opinions: language, framework and major version,
 target frameworks, load mode, counts of skipped files and why. **reason_if_empty**
 is a sentence naming what was searched when every array is empty, else `null`.

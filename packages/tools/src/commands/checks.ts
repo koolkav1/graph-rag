@@ -29,6 +29,7 @@ import {
 import { loadChanges } from '../lib/phase2.js';
 import { checkRoadmapPr, type DeciderRules } from '../lib/roadmap.js';
 import { checkScreenDecisionPr } from '../lib/screens.js';
+import { dataFactProblems } from '../lib/data-contract.js';
 import { onlyShapesDiffer, shapeProblems } from '../lib/shapes.js';
 import {
   contractEvidenceProblems,
@@ -84,6 +85,8 @@ export function schemaFor(
     [/^snapshots\/[^/]+\/changelog\.json$/, 'changelog'],
     [/^snapshots\/[^/]+\/contracts\/proto\/index\.json$/, 'proto-index'],
     [/^snapshots\/[^/]+\/contracts\/changes\.json$/, 'contract-changes'],
+    [/^snapshots\/[^/]+\/contracts\/data\.json$/, 'data-contract'],
+    [/^snapshots\/[^/]+\/contracts\/runtime\.json$/, 'runtime-contract'],
     [/^graph\/loaded(\.client)?\.json$/, 'graph-loaded'],
     [/^client-projection\.yaml$/, 'client-projection', true],
     [/^triage\/labels\.json$/, 'triage-labels'],
@@ -140,7 +143,10 @@ export function validateRepo(root: string): string[] {
       const found = validate(rule.schema, data);
       for (const p of found) problems.push(`${file} ${p}`);
       if (rule.schema === 'inventory' && !found.length)
-        for (const p of shapeProblems(data as Inventory))
+        for (const p of [
+          ...shapeProblems(data as Inventory),
+          ...dataFactProblems(data as Inventory),
+        ])
           problems.push(`${file} ${p}`);
     } catch (err) {
       problems.push((err as Error).message);

@@ -1,0 +1,121 @@
+{
+  "endpoint_id": "EP-0002",
+  "snapshot": "1.2",
+  "side": "backend",
+  "ui": "not_applicable",
+  "call_chain": [
+    "InvoicesController.issueCreditNote",
+    "InvoiceService.issueCreditNote",
+    "InvoiceRepository.addCreditNote"
+  ],
+  "evidence": [
+    {
+      "ev": "E1",
+      "kind": "auth",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        18,
+        20
+      ],
+      "symbol": "InvoicesController.issueCreditNote",
+      "snippet": "  @Post(':id/credit-notes')\n  @Roles('Finance.Write')\n  async issueCreditNote(@Param('id') id: string, @Body() body: CreditNoteRequest) {",
+      "note": "role required"
+    },
+    {
+      "ev": "E2",
+      "kind": "validation",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        13,
+        15
+      ],
+      "symbol": "InvoiceService.issueCreditNote",
+      "snippet": "    if (invoice.status !== 'Paid') {\n      throw new BadRequest('Only paid invoices can be credited');\n    }",
+      "note": "status check"
+    },
+    {
+      "ev": "E3",
+      "kind": "validation",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        16,
+        18
+      ],
+      "symbol": "InvoiceService.issueCreditNote",
+      "snippet": "    if (amount > invoice.total) {\n      throw new BadRequest('Credit note exceeds invoice total');\n    }",
+      "note": "amount check"
+    },
+    {
+      "ev": "E4",
+      "kind": "state_change",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        19,
+        19
+      ],
+      "symbol": "InvoiceService.issueCreditNote",
+      "snippet": "    return this.repo.addCreditNote(id, amount);",
+      "note": "stores the credit note"
+    },
+    {
+      "ev": "E7",
+      "kind": "validation",
+      "repo": "invoicing-backend",
+      "file": "database/Procedures/IssueCreditNote.sql",
+      "lines": [
+        9,
+        11
+      ],
+      "symbol": "dbo.IssueCreditNote",
+      "snippet": "  SELECT @Credited = COALESCE(SUM(Amount), 0) FROM dbo.CreditNotes WHERE InvoiceId = @InvoiceId;\n  IF @Credited + @Amount > @Total\n    THROW 50001, 'Credit notes would exceed the invoice total', 1;",
+      "note": "sums the credit notes already issued and refuses one that would pass the total"
+    },
+    {
+      "ev": "E8",
+      "kind": "error",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.repository.ts",
+      "lines": [
+        22,
+        25
+      ],
+      "symbol": "InvoiceRepository.addCreditNote",
+      "snippet": "    } catch (err) {\n      if ((err as { number?: number }).number === 50001) {\n        throw new BadRequest((err as Error).message);\n      }",
+      "note": "turns the procedure's error 50001 into a bad request with its message"
+    },
+    {
+      "ev": "E9",
+      "kind": "validation",
+      "repo": "invoicing-backend",
+      "file": "database/Triggers/CreditNotesCap.sql",
+      "lines": [
+        6,
+        12
+      ],
+      "symbol": "dbo.trg_CreditNotes_Cap",
+      "snippet": "  IF EXISTS (\n    SELECT 1\n    FROM dbo.Invoices i\n    WHERE i.Id IN (SELECT InvoiceId FROM inserted)\n      AND (SELECT SUM(c.Amount) FROM dbo.CreditNotes c WHERE c.InvoiceId = i.Id) > i.Total\n  )\n    THROW 50001, 'Credit notes would exceed the invoice total', 1;",
+      "note": "the same cap on any insert or update of dbo.CreditNotes"
+    },
+    {
+      "ev": "E10",
+      "kind": "state_change",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.repository.ts",
+      "lines": [
+        17,
+        21
+      ],
+      "symbol": "InvoiceRepository.addCreditNote",
+      "snippet": "      await pool\n        .request()\n        .input('InvoiceId', sql.UniqueIdentifier, id)\n        .input('Amount', sql.Decimal(12, 2), amount)\n        .execute('dbo.IssueCreditNote');",
+      "note": "runs dbo.IssueCreditNote"
+    }
+  ],
+  "unresolved": [],
+  "flags": [],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

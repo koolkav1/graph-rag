@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/graph-rag-kit/schemas/inventory.schema.json",
   "title": "snapshots/<label>/inventory/<repo-id>.json",
-  "description": "What one repo contains at one snapshot, written by that repo's extractor (a compiler or parser, never a model). Endpoint ids are added by assign-endpoint-ids. `types` and endpoint `params` are optional: an older extractor leaves them out, and kit-tools extract-types adds them to a committed inventory without changing anything else.",
+  "description": "What one repo contains at one snapshot, written by that repo's extractor (a compiler or parser, never a model). Endpoint ids are added by assign-endpoint-ids. `types` and endpoint `params` are optional, and so are `database` and `runtime`: an older extractor leaves them out, and kit-tools extract-types adds them to a committed inventory without changing anything else, and kit-tools extract-data adds `database` and `runtime` the same way.",
   "type": "object",
   "properties": {
     "repo": {
@@ -476,6 +476,739 @@
         ]
       }
     },
+    "database": {
+      "description": "The database objects this repo defines (DDL files, migrations, ORM mappings), as the parser reads them. Optional: an older extractor leaves it out, and kit-tools extract-data adds it to a committed inventory. Names are as in db_objects (schema.name, brackets removed). A view, routine or trigger is also in db_objects, which says what it reads, writes and executes. A column or constraint declared outside its table's lines (an ALTER TABLE, a migration) cites its own lines.",
+      "type": "object",
+      "properties": {
+        "engine": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "sqlserver, postgres, mysql, mariadb, oracle, sqlite, ...; null when the repo declares no database object."
+        },
+        "version": {
+          "type": ["string", "null"],
+          "description": "The engine version or compatibility level the repo declares (a .sqlproj's DSP, a migration tool's setting); null when it declares none."
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/citation"
+          },
+          "description": "Where the engine and version are declared. Empty when engine is null."
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "unresolved": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": ["unresolved"]
+                        }
+                      ],
+                      "description": "The column's database type as declared; unresolved when the source states none (an ORM mapping without a store type)."
+                    },
+                    "nullable": {
+                      "type": "boolean"
+                    },
+                    "default": {
+                      "type": ["string", "null"]
+                    },
+                    "identity": {
+                      "type": "boolean"
+                    },
+                    "computed": {
+                      "type": ["string", "null"]
+                    },
+                    "file": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "lines": {
+                      "$ref": "#/$defs/lines"
+                    },
+                    "hash": {
+                      "$ref": "#/$defs/hash"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "type",
+                    "nullable",
+                    "default",
+                    "identity",
+                    "computed"
+                  ],
+                  "dependentRequired": {
+                    "file": ["lines", "hash"],
+                    "lines": ["file", "hash"],
+                    "hash": ["file", "lines"]
+                  }
+                }
+              },
+              "primary_key": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": ["string", "null"]
+                      },
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "file": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "lines": {
+                        "$ref": "#/$defs/lines"
+                      },
+                      "hash": {
+                        "$ref": "#/$defs/hash"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["name", "columns"],
+                    "dependentRequired": {
+                      "file": ["lines", "hash"],
+                      "lines": ["file", "hash"],
+                      "hash": ["file", "lines"]
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "foreign_keys": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": ["string", "null"]
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "references": {
+                      "type": "object",
+                      "properties": {
+                        "table": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "columns": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": ["table", "columns"]
+                    },
+                    "on_delete": {
+                      "enum": [
+                        "CASCADE",
+                        "SET NULL",
+                        "SET DEFAULT",
+                        "RESTRICT",
+                        "NO ACTION",
+                        null
+                      ]
+                    },
+                    "on_update": {
+                      "enum": [
+                        "CASCADE",
+                        "SET NULL",
+                        "SET DEFAULT",
+                        "RESTRICT",
+                        "NO ACTION",
+                        null
+                      ]
+                    },
+                    "file": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "lines": {
+                      "$ref": "#/$defs/lines"
+                    },
+                    "hash": {
+                      "$ref": "#/$defs/hash"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "columns",
+                    "references",
+                    "on_delete",
+                    "on_update"
+                  ],
+                  "dependentRequired": {
+                    "file": ["lines", "hash"],
+                    "lines": ["file", "hash"],
+                    "hash": ["file", "lines"]
+                  }
+                }
+              },
+              "unique": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": ["string", "null"]
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "file": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "lines": {
+                      "$ref": "#/$defs/lines"
+                    },
+                    "hash": {
+                      "$ref": "#/$defs/hash"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["name", "columns"],
+                  "dependentRequired": {
+                    "file": ["lines", "hash"],
+                    "lines": ["file", "hash"],
+                    "hash": ["file", "lines"]
+                  }
+                }
+              },
+              "checks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": ["string", "null"]
+                    },
+                    "expression": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "file": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "lines": {
+                      "$ref": "#/$defs/lines"
+                    },
+                    "hash": {
+                      "$ref": "#/$defs/hash"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["name", "expression"],
+                  "dependentRequired": {
+                    "file": ["lines", "hash"],
+                    "lines": ["file", "hash"],
+                    "hash": ["file", "lines"]
+                  }
+                }
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lines": {
+                "$ref": "#/$defs/lines"
+              },
+              "hash": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "columns",
+              "primary_key",
+              "foreign_keys",
+              "unique",
+              "checks",
+              "file",
+              "lines",
+              "hash"
+            ]
+          }
+        },
+        "indexes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "include": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "unique": {
+                "type": "boolean"
+              },
+              "where": {
+                "type": ["string", "null"]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lines": {
+                "$ref": "#/$defs/lines"
+              },
+              "hash": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "table",
+              "columns",
+              "include",
+              "unique",
+              "where",
+              "file",
+              "lines",
+              "hash"
+            ]
+          }
+        },
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "columns": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "unresolved": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["unresolved"]
+                  }
+                ]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lines": {
+                "$ref": "#/$defs/lines"
+              },
+              "hash": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "additionalProperties": false,
+            "required": ["name", "columns", "file", "lines", "hash"]
+          }
+        },
+        "routines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": ["procedure", "function"]
+              },
+              "parameters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "mode": {
+                      "enum": ["in", "out", "inout"]
+                    },
+                    "default": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["name", "type", "mode", "default"]
+                }
+              },
+              "returns": {
+                "type": ["string", "null"]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lines": {
+                "$ref": "#/$defs/lines"
+              },
+              "hash": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "kind",
+              "parameters",
+              "returns",
+              "file",
+              "lines",
+              "hash"
+            ]
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "table": {
+                "type": "string",
+                "minLength": 1
+              },
+              "timing": {
+                "enum": ["after", "before", "instead_of"]
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "enum": ["insert", "update", "delete"]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lines": {
+                "$ref": "#/$defs/lines"
+              },
+              "hash": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "table",
+              "timing",
+              "events",
+              "file",
+              "lines",
+              "hash"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "version",
+        "evidence",
+        "tables",
+        "indexes",
+        "views",
+        "routines",
+        "triggers"
+      ]
+    },
+    "runtime": {
+      "description": "How the backend runs, without secrets: its database connection, how callers sign in, and how tenants are kept apart. Optional: an older extractor leaves it out, and kit-tools extract-data adds it to a committed inventory. Settings are names, never values.",
+      "type": "object",
+      "properties": {
+        "database": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "engine": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/fact"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "driver": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/fact"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "version": {
+                              "type": ["string", "null"]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": ["name", "version"]
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "sign_in": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/fact"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "enum": [
+                            "sql_login",
+                            "integrated",
+                            "entra_token",
+                            "iam_token",
+                            "url"
+                          ]
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                },
+                "settings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/setting"
+                  }
+                },
+                "pooling": {
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/fact"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": ["engine", "driver", "sign_in", "settings", "pooling"]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the backend connects to its database; null when the source opens no database connection."
+        },
+        "auth": {
+          "description": "How a caller of the API signs in.",
+          "type": "object",
+          "properties": {
+            "scheme": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/fact"
+                },
+                {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "jwt_bearer",
+                        "cookie_session",
+                        "api_key",
+                        "basic",
+                        "mtls"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "settings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/setting"
+              }
+            },
+            "roles_claim": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/fact"
+                },
+                {
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["scheme", "settings", "roles_claim"]
+        },
+        "tenancy": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/fact"
+            },
+            {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "enum": ["column", "schema", "database", "roles"]
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["model", "columns"]
+                }
+              },
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["database", "auth", "tenancy"]
+    },
     "reason_if_empty": {
       "type": ["string", "null"]
     }
@@ -599,6 +1332,115 @@
         "boolean",
         "null"
       ]
+    },
+    "lines": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "sha256 of the cited lines, line endings normalised to \\n (as for symbols and types)."
+    },
+    "citation": {
+      "description": "Lines of a file of this repo at the inventory's commit, and their hash.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lines": {
+          "$ref": "#/$defs/lines"
+        },
+        "hash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["file", "lines", "hash"]
+    },
+    "fact": {
+      "description": "A fact the extractor read from the source, with the lines it read it from, or {\"unresolved\": \"<reason>\"} when the source does not say. Never a guess.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "value": {},
+            "evidence": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/citation"
+              },
+              "minItems": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": ["value", "evidence"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "unresolved": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": ["unresolved"]
+        }
+      ]
+    },
+    "setting": {
+      "description": "A setting the backend reads (an environment variable or a configuration key), by name. Never its value.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "purpose": {
+          "enum": [
+            "connection_string",
+            "host",
+            "port",
+            "database",
+            "user",
+            "password",
+            "pool",
+            "issuer",
+            "audience",
+            "jwks_url",
+            "signing_key",
+            "cookie_name",
+            "tenant",
+            "other"
+          ]
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lines": {
+          "$ref": "#/$defs/lines"
+        },
+        "hash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["name", "purpose", "file", "lines", "hash"]
     }
   }
 }

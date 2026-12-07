@@ -110,6 +110,38 @@ Express, Fastify, Hono (router calls):
   gives `config:a.b`; feature-flag SDK calls with literal keys give
   `feature:<key>`.
 
+Database and runtime (README, "database and runtime"):
+
+- `database` from the ORM: SQL migrations (`prisma/migrations/*/migration.sql`,
+  TypeORM or Knex migrations written as raw SQL) parse with the SQL profile,
+  applied in order; prefer them over the model. Without them, read
+  `schema.prisma` models (`@@map`, `@map`, `@id`, `@default(...)` as written,
+  `@db.Decimal(12, 2)` as the type, `?` for nullable, `@relation` for foreign
+  keys) or TypeORM `@Entity`/`@Column({ type, nullable, default })`. A column
+  whose store type the source does not state (a Prisma `String` without
+  `@db.*`) has `type: { "unresolved": "<reason>" }`.
+- `driver`: the database package the code imports (`pg`, `mssql`, `mysql2`,
+  `@prisma/client`), version from `package-lock.json`, `pnpm-lock.yaml` or
+  `yarn.lock`, else as written in `package.json`.
+- `settings`: `process.env.INVOICING_DB_CONNECTION`, `configService.get('db.url')`
+  and Prisma's `url = env("DATABASE_URL")`, cited at the read.
+- `sign_in`: from the connection options, never the setting's value. `mssql`
+  `authentication.type` `azure-active-directory-default` (or a token from
+  `@azure/identity`) is `entra_token`, `ntlm` is `integrated`, `user` and
+  `password` options are `sql_login`; a `pg` `password` callback calling an
+  RDS signer is `iam_token`; a single `connectionString` setting is `url`.
+- `pooling`: literal pool options (`new Pool({ max: 10 })`, `mssql`
+  `pool: { max, min, idleTimeoutMillis }`); none written: unresolved.
+- `auth.scheme`: `passport-jwt` strategies, `express-jwt`, `jose`
+  `jwtVerify` in a guard or middleware are `jwt_bearer`; `express-session`,
+  `cookie-session` or `@fastify/session` are `cookie_session`. Settings:
+  the names read for `issuer`, `audience`, `secretOrKey`, and the URL given
+  to `createRemoteJWKSet` (`jwks_url`). `roles_claim`: the payload property
+  a guard reads roles from (`payload.roles`).
+- `tenancy`: a Prisma client extension or TypeORM subscriber that adds
+  `where: { tenantId }` to every query is `column` with `["tenant_id"]`
+  (the mapped column name).
+
 ## 6. Frontend
 
 Not applicable.
@@ -128,20 +160,21 @@ Not applicable.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                                   | Expected fragment                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| NestJS `@Controller('invoices')`, `@Get(':id')`, `setGlobalPrefix('api')`                                                 | `GET api/invoices/{id}`, symbol `InvoicesController.getInvoice`                        |
-| `@Post(':id/credit-notes') @Roles('Finance.Write')`                                                                       | `auth: ["Finance.Write"]`, `request_type` from `@Body()`                               |
-| Express `app.use('/api', invoicesRouter)`; router `get('/invoices/:id', requireAuth, getInvoice)`                         | `GET api/invoices/{id}`, `auth: ["requireAuth"]`                                       |
-| Express 5 `get('/files/*splat')`                                                                                          | `GET files/{*splat}`                                                                   |
-| Fastify plugin registered with `{ prefix: '/api' }`                                                                       | prefix applied                                                                         |
-| Hono `app.route('/api/invoices', invoices)`                                                                               | prefix applied                                                                         |
-| NestJS service injected via token with two providers                                                                      | `unresolved_calls` entry                                                               |
-| Prisma `prisma.invoice.update` with `@@map("invoices")`                                                                   | `db_objects: ["invoices"]`                                                             |
-| `@Cron('0 6 * * *') sendReminders()`                                                                                      | `JOB job/ReminderService.sendReminders`, entry_class `job`                             |
-| `@EventPattern('invoice.created')`                                                                                        | `MESSAGE`, entry_class `message`                                                       |
-| `@Get(':id') getInvoice(@Param('id') id: string): Promise<Invoice>` with `interface Invoice { status: 'Open' \| 'Paid' }` | `types` Invoice with `status: { enum: [...] }`, `params: [{ name: "id", in: "path" }]` |
-| `@GrpcMethod('InvoiceService', 'GetInvoice')`, microservice `package: 'invoicing.v1'`                                     | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`                            |
+| Fixture                                                                                                                          | Expected fragment                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| NestJS `@Controller('invoices')`, `@Get(':id')`, `setGlobalPrefix('api')`                                                        | `GET api/invoices/{id}`, symbol `InvoicesController.getInvoice`                                 |
+| `@Post(':id/credit-notes') @Roles('Finance.Write')`                                                                              | `auth: ["Finance.Write"]`, `request_type` from `@Body()`                                        |
+| Express `app.use('/api', invoicesRouter)`; router `get('/invoices/:id', requireAuth, getInvoice)`                                | `GET api/invoices/{id}`, `auth: ["requireAuth"]`                                                |
+| Express 5 `get('/files/*splat')`                                                                                                 | `GET files/{*splat}`                                                                            |
+| Fastify plugin registered with `{ prefix: '/api' }`                                                                              | prefix applied                                                                                  |
+| Hono `app.route('/api/invoices', invoices)`                                                                                      | prefix applied                                                                                  |
+| NestJS service injected via token with two providers                                                                             | `unresolved_calls` entry                                                                        |
+| Prisma `prisma.invoice.update` with `@@map("invoices")`                                                                          | `db_objects: ["invoices"]`                                                                      |
+| `@Cron('0 6 * * *') sendReminders()`                                                                                             | `JOB job/ReminderService.sendReminders`, entry_class `job`                                      |
+| `@EventPattern('invoice.created')`                                                                                               | `MESSAGE`, entry_class `message`                                                                |
+| `@Get(':id') getInvoice(@Param('id') id: string): Promise<Invoice>` with `interface Invoice { status: 'Open' \| 'Paid' }`        | `types` Invoice with `status: { enum: [...] }`, `params: [{ name: "id", in: "path" }]`          |
+| `@GrpcMethod('InvoiceService', 'GetInvoice')`, microservice `package: 'invoicing.v1'`                                            | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`                                     |
+| `new Pool({ connectionString: process.env.INVOICING_DB_CONNECTION, max: 10 })`; `PassportStrategy(Strategy)` from `passport-jwt` | `sign_in: url`, setting `INVOICING_DB_CONNECTION`, `pooling: { max: 10 }`, `scheme: jwt_bearer` |
 
 ## 9. Done when
 
