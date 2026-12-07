@@ -61,10 +61,9 @@ Below, `kit` means `npx --no kit-tools`.
    neither an endpoint nor in `detected.grpc_unimplemented`, a contract
    OpenAPI 3.1 refuses, a database object missing from `db_objects`, a
    citation whose hash is not the source's, anything that looks like a
-   secret), stop
-   and open a draft pull request that quotes the message: the extractor or
-   the inventory may be wrong, or the product may need what the contract
-   cannot say yet.
+   secret), stop and open a draft pull request that quotes the message:
+   the extractor or the inventory may be wrong, or the product may need
+   what the contract cannot say yet.
 7. **Changelog.** For each snapshot after the baseline:
    `kit render --snapshot <label>`, which adds the contract changes to its
    `changelog.md` and to `CHANGELOG.md`.

@@ -212,20 +212,32 @@ and refuses any other change.
   `engine` (`sqlserver`, `postgres`, `mysql`, ...) and `version` as the
   repo declares them, with `evidence`; `engine: null`, `version: null`,
   empty `evidence` and empty lists when the repo defines no database
-  object. `tables` with `columns` in declared order (`type` as written, or unresolved when the source states no database type (an ORM mapping without a store type),
-  `nullable`, `default` and `computed` as the trimmed source text of the
-  expression or `null`, `identity`), `primary_key`, `foreign_keys`
-  (`on_delete`, `on_update`: `CASCADE`, `SET NULL`, `SET DEFAULT`,
-  `RESTRICT`, `NO ACTION`, or `null` when not declared), `unique` and `checks`; `indexes`, `views` (column names, or
-  unresolved for `SELECT *`), `routines` (parameters with `mode` and
+  object. `tables` with `columns` in declared order, `primary_key`,
+  `foreign_keys`, `unique` and `checks`; `indexes`, `views` (column names,
+  or unresolved for `SELECT *`), `routines` (parameters with `mode` and
   `default`, `returns`) and `triggers`. Each cites its statement. A column
   or constraint declared elsewhere (`ALTER TABLE`, a later migration)
   cites its own lines; one declared in its table's statement does not.
+- A column has `type` as written, or unresolved when the source states no
+  database type, as in an ORM mapping without a store type; `nullable`;
+  `default` and `computed` as the trimmed source text of the expression,
+  or `null`; and `identity`. A foreign key's `on_delete` and `on_update`
+  are `CASCADE`, `SET NULL`, `SET DEFAULT`, `RESTRICT`, `NO ACTION`, or
+  `null` when not declared. An index may be on a table or a view.
 - Names as in `db_objects` (schema-qualified, quotes and brackets removed,
   declared case, default schema filled in). Every view, routine and
   trigger in `database` has a `db_objects` entry of the same name and
-  type, which says what it reads, writes and executes. Routine names are
-  unique within `database`; `kit-tools` refuses duplicates.
+  type, which says what it reads, writes and executes. Names are unique
+  across `database`'s tables, views, routines and triggers together;
+  `kit-tools` refuses a duplicate. A DDL or `TRUNCATE`-only trigger stays
+  in `db_objects` but out of `triggers` when it is listed in
+  `detected.ddl_triggers` or `detected.truncate_triggers`.
+- Every name a fact declares (table, column, key, check, index and its
+  table, view, routine and each parameter, trigger and its table, setting,
+  driver name, roles claim, tenancy column, pooling key) must appear in
+  the lines it cites, or in its table's lines. The match ignores case,
+  quotes and brackets and uses the last dotted part. `kit-tools` refuses a
+  fact whose citation does not contain its name.
 - `runtime.database`: `engine`, `driver` (`name` and `version` from the
   lockfile, else the manifest, else `null`), `sign_in` (`sql_login`,
   `integrated`, `entra_token`, `iam_token`, or `url` when the whole
@@ -246,7 +258,14 @@ and refuses any other change.
   variable or configuration key exactly as the reading call names it,
   never its value. Never write a connection string, password, key or
   token, and never cite a line that holds one; make the fact unresolved
-  instead. Sort settings by name, then file and line.
+  instead. `purpose` is one of `connection_string`, `host`, `port`,
+  `database`, `user`, `password`, `pool`, `issuer`, `audience`,
+  `jwks_url`, `signing_key`, `cookie_name`, `tenant` or `other`. Sort
+  settings by name; a name appears once in a list, and `kit-tools`
+  refuses it listed twice.
+- A view, routine or trigger definition that holds what looks like a
+  secret is written as `null` in `data.json`; anything else that looks
+  like a secret stops `kit-tools contracts`.
 
 **detected.** Facts, not opinions: language, framework and major version,
 target frameworks, load mode, counts of skipped files and why. **reason_if_empty**

@@ -111,7 +111,7 @@ function graphBytes(root: string, f: string): Buffer | string {
   }
 }
 
-/** sha256 over each file's path and bytes, in order (inventories without their type shapes). */
+/** sha256 over each file's path and bytes, in order (inventories without their type shapes, database and runtime). */
 export function hashFiles(root: string, files: string[]): string {
   const hash = createHash('sha256');
   for (const f of files) {

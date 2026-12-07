@@ -122,9 +122,17 @@ Every release's migration replaces the kit-owned files with its own, and
 Once Phase 8 has run, also run `npx --no kit-tools contracts --snapshot
 <label>` for each snapshot in order (a release that changes what it writes
 fails `check-contracts` until then; one that moves the oasdiff pin needs it
-installed again). Once the sample app exists, also run `npx --no kit-tools api-client`
-(once it has its API client) and `npx --no kit-tools chat-preview`, and
-commit what they change: ci compares both with what the installed kit
+installed again). After upgrading to the version that adds the data and
+runtime contracts, every inventory lacks the `database` and `runtime`
+sections, so `status` returns to Phase 8 and `contracts` and
+`check-contracts` refuse until the extractors are extended and
+`kit-tools extract-data` is run (prompt `phase8-contracts`); a
+`changes.json` written before that version is rewritten by running
+`contracts` again.
+
+Once the sample app exists, also run `npx --no kit-tools api-client` (once
+it has its API client) and `npx --no kit-tools chat-preview`, and commit
+what they change: ci compares both with what the installed kit
 writes. An app made before the chat designs preview also needs
 `import { previewRoutes } from '../redesign-env';` in its route table and
 `...previewRoutes` as the last route; `check-chat-preview` names the file.
@@ -152,7 +160,7 @@ writes. An app made before the chat designs preview also needs
 | `phase7-design`       | The approved screens' designs, mapped onto your theme tokens                |
 | `phase7-types`        | The request and response shapes of the screens' endpoints                   |
 | `phase7-convert`      | One screen in the sample app, with an acceptance test per scenario          |
-| `phase8-contracts`    | The contracts of every snapshot, and what changed in them between them      |
+| `phase8-contracts`    | The contracts of every snapshot, and what changed between them              |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
@@ -300,15 +308,17 @@ the contract states none: every response is `default` and every body
 JSON. From the second snapshot on, `changes.json` records what changed,
 from [oasdiff](https://github.com/oasdiff/oasdiff) for the OpenAPI
 (breaking changes flagged) and `buf breaking` for the `.proto` files, and
-the changelog shows it. `kit-tools check-contracts` holds each contract to
-the OpenAPI schema, to the inventory both ways, and to what the tools
-write now.
+the changelog shows it. `kit-tools check-contracts` holds `openapi.yaml`
+to the OpenAPI schema and `data.json` and `runtime.json` to their own
+schemas, and every contract to the inventory both ways and to what the
+tools write now.
 
 Beside it, `data.json` holds the database objects your repos define (tables
 with columns, keys, checks and indexes; views; procedures and functions;
-triggers), each with its definition and what uses it, and `runtime.json`
-how each backend connects to its database (engine, driver, sign-in method,
-the settings it reads, by name, never their values), how callers sign in,
+triggers): views, routines and triggers with their definitions; tables,
+views and routines with what uses them. `runtime.json` holds how each
+backend connects to its database (engine, driver, sign-in method, the
+settings it reads, by name, never their values), how callers sign in,
 and how tenants are kept apart. Both come from two optional inventory
 sections the extractor fills from source (`kit-tools extract-data` adds
 them to a committed inventory); a fact the source does not say is
@@ -363,9 +373,9 @@ says so, and the generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order (next: the backend's data and
-  runtime contracts, from its source and an optional read-only look at a
-  database)
+- Phase prompts and tools, in phase order (the backend's data and runtime
+  contracts are done; next: `kit-tools introspect-db`, read-only catalog
+  reads of a database merged into `data.json`)
 - Endpoints the approved screens' designs assume but the backend lacks,
   such as a list of a month's invoices for closing the month, or a read of
   a refused credit note for explaining it: Phase 7 converts a screen with

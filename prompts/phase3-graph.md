@@ -34,9 +34,10 @@ Below, `kit` means `npx --no kit-tools` and `graph` means
 ## When the graph is behind the files
 
 After a later snapshot is walked, data is re-rendered or Phase 8 writes
-the API contracts, `status` names this prompt again with the units that
-changed. Run the same steps; only those
-units are reloaded.
+the contracts (`openapi.yaml` for what endpoints take and return,
+`data.json` for the database objects each endpoint uses), `status` names
+this prompt again with the units that changed. Run the same steps; only
+those units are reloaded.
 
 ## Rules
 

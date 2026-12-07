@@ -30,7 +30,6 @@ import {
   type DataContract,
   type RuntimeContract,
   secretProblems,
-  uncitedProblems,
 } from '../lib/data-contract.js';
 import { git, showFile } from '../lib/git.js';
 import {
@@ -349,8 +348,6 @@ function contractProblems(
       problems.push(`${file} does not parse: ${(err as Error).message}`);
     }
   }
-  if (parsed.data && parsed.runtime)
-    problems.push(...uncitedProblems(parsed.data, parsed.runtime));
   if (parsed.runtime)
     problems.push(...secretProblems(parsed.runtime, 'runtime.json'));
   if (parsed.data) problems.push(...secretProblems(parsed.data, 'data.json'));

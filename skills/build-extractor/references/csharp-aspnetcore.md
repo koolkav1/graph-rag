@@ -174,9 +174,13 @@ Database and runtime (README, "database and runtime"):
   `Authentication=Active Directory Default` (or `Managed Identity`)
   keyword is `entra_token`; `Integrated Security=true` or
   `Trusted_Connection=true` is `integrated`; `User ID` with `Password`
-  is `sql_login`. Read keywords from code or a committed `appsettings*.json`
-  only when no password is on that line; when the files disagree or the
-  connection string is only in a setting: unresolved.
+  is `sql_login`. Read keywords from code or a committed
+  `appsettings*.json` only when no password is on that line; when the
+  files disagree: unresolved.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
 - `pooling`: literal `Max Pool Size`, `Min Pool Size`, `Pooling`, and
   `AddDbContextPool(..., poolSize: 128)`; none written: unresolved.
 - `auth.scheme`: `AddJwtBearer` or `AddMicrosoftIdentityWebApi` is
@@ -228,7 +232,7 @@ calls services in process, not over HTTP.
 | Non-SDK `.csproj` (net48 Web API 2) with `[RoutePrefix]`                                                                                                 | endpoints found, `load_mode: "syntax-only"`                                                                                                                                                         |
 | `MapGrpcService<InvoiceGrpcService>()`, `.proto` with `package invoicing.v1;` and `option csharp_namespace = "Invoicing.Grpc";`, `GetInvoice` overridden | `GRPC invoicing.v1.InvoiceService/GetInvoice`, symbol `InvoiceGrpcService.GetInvoice`, `request_type` `invoicing.v1.GetInvoiceRequest`, `params: []`, `types` from the `.proto` (`int64` as string) |
 | `ActionResult<InvoiceDto> Get(int id)` with `public decimal Total { get; init; }`                                                                        | `types` InvoiceDto `{ total: { type: number, format: decimal } }`, camelCase, `params: [{ name: "id", in: "path", schema: { type: integer } }]`                                                     |
-| `UseSqlServer(GetConnectionString("Invoicing"))`; `AddJwtBearer(o => o.Authority = cfg["Auth:Authority"])`; `HasQueryFilter(i => i.TenantId == ...)`     | setting `ConnectionStrings:Invoicing`, `sign_in` unresolved, `scheme: jwt_bearer`, issuer setting `Auth:Authority`, tenancy `column`                                                                |
+| `UseSqlServer(GetConnectionString("Invoicing"))`; `AddJwtBearer(o => o.Authority = cfg["Auth:Authority"])`; `HasQueryFilter(i => i.TenantId == ...)`     | setting `ConnectionStrings:Invoicing`, `sign_in: url`, `scheme: jwt_bearer`, issuer setting `Auth:Authority`, tenancy `column`                                                                      |
 
 ## 9. Done when
 

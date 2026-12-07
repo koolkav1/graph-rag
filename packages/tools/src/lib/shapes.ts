@@ -2,7 +2,9 @@
 // type an endpoint names) and per-endpoint `params` to its inventory. The
 // mock API of the redesign app is generated from them. A committed inventory
 // is frozen once its snapshot has work recorded, so shapes are added later by
-// `extract-types`, which proves that nothing else in the inventory changed.
+// `extract-types`, which proves that nothing else in the inventory changed;
+// `extract-data` adds the database and runtime sections the same way, and
+// the helpers below that compare inventories leave all four out.
 
 import { createHash } from 'node:crypto';
 import { loadConfig } from './config.js';
@@ -188,12 +190,26 @@ export function withoutShapes(inv: Inventory): unknown {
   delete copy.types;
   delete copy.database;
   delete copy.runtime;
+  stripDataDetected(copy);
   copy.extractor = { ...copy.extractor, version: '' };
   copy.endpoints = copy.endpoints?.map((e) => {
     const { id: _id, params: _params, ...rest } = e;
     return rest as Endpoint;
   });
   return copy;
+}
+
+/** The keys of `detected` that extract-data brings with the database section: triggers and overloads kept out of it. */
+export const DATA_DETECTED = [
+  'ddl_triggers',
+  'truncate_triggers',
+  'overloaded_routines',
+] as const;
+
+function stripDataDetected(inv: Inventory): void {
+  if (!inv.detected) return;
+  for (const k of DATA_DETECTED) delete inv.detected[k];
+  if (!Object.keys(inv.detected).length) delete inv.detected;
 }
 
 /** True when two inventories differ only in what extract-types and extract-data add (types, params, database, runtime). */
@@ -203,6 +219,7 @@ export function onlyShapesDiffer(before: Inventory, after: Inventory): boolean {
     delete copy.types;
     delete copy.database;
     delete copy.runtime;
+    stripDataDetected(copy);
     for (const e of copy.endpoints ?? []) delete e.params;
     return copy;
   };
@@ -413,6 +430,36 @@ export function screenShapeGaps(paths: Paths): {
   const ids = [...new Set(brief.screens.flatMap((s) => s.endpoints))].sort();
   const inventories = loadInventories(paths, loadConfig(paths), brief.snapshot);
   return { snapshot: brief.snapshot, gaps: shapeGaps(inventories, ids) };
+}
+
+/** Code-unit order, the same on every machine (localeCompare follows the locale). */
+export const byCodeUnit = (a: string, b: string) =>
+  a < b ? -1 : a > b ? 1 : 0;
+
+/** The text of lines of a file, line endings normalised to \n. */
+export function citedText(text: string, lines: [number, number]): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .slice(lines[0] - 1, lines[1])
+    .join('\n');
+}
+
+/** Where a citation's lines are in a file, and their hash; the reason when they are not in it. */
+export function citeLines(
+  text: string,
+  lines: unknown,
+): { hash: string } | { problem: string } {
+  const count = text.replace(/\r\n?/g, '\n').split('\n').length;
+  if (
+    !Array.isArray(lines) ||
+    lines.length !== 2 ||
+    !lines.every((n) => Number.isInteger(n) && n >= 1) ||
+    lines[0] > lines[1] ||
+    lines[1] > count
+  )
+    return { problem: `lines ${String(lines)} are not in it (${count} lines)` };
+  return { hash: linesHash(text, lines as [number, number]) };
 }
 
 /** sha256 of a declaration's lines, as for symbols: line endings normalised to \n. */

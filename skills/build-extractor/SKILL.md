@@ -81,7 +81,7 @@ them from the start. An existing one gains them when prompt
 
 ## Database and runtime
 
-Phase 8 (D40) also writes `contracts/data.json` and
+Phase 8 (D42, D43) also writes `contracts/data.json` and
 `contracts/runtime.json` from two more sections. Every repo that writes
 `endpoints` needs `runtime` and `database`; every repo that writes
 `db_objects` needs `database`. `database` is what the repo defines: tables
@@ -112,16 +112,21 @@ asks:
 4. Names are as in `db_objects`: `schema.name`, brackets and quotes
    removed, declared case kept, the default schema filled in (`dbo`,
    `public`). Every view, routine and trigger in `database` also has a
-   `db_objects` entry of that name and type.
-5. Add fixtures: a table with a primary key, a foreign key, a unique and a
+   `db_objects` entry of that name and type. Names are unique across
+   tables, views, routines and triggers together.
+5. Every fact's evidence must contain the name it declares (a column's
+   name in its cited lines or its table's, a setting's name on the line
+   that reads it, and so on); `kit-tools` refuses a fact whose citation
+   does not.
+6. Add fixtures: a table with a primary key, a foreign key, a unique and a
    check constraint, a default, an identity and a computed column; a
    column added by a later `ALTER TABLE`; a filtered index with included
-   columns; a view; a procedure with an output parameter
-   (`dbo.IssueCreditNote`); a trigger; a connection whose settings are
-   read from the environment; a JWT bearer registration; and a tenant
-   filter. Assert the output, and assert that no fixture secret appears in
+   columns; a view; a routine with a parameter (a procedure with an
+   output parameter where the engine has them); a trigger; a connection
+   whose settings are read from the environment; a JWT bearer
+   registration; and a tenant filter. Assert the output, and assert that no fixture secret appears in
    it.
-6. Change nothing else the extractor writes: `kit-tools extract-data`
+7. Change nothing else the extractor writes: `kit-tools extract-data`
    runs the extractor again, adds only `database` and `runtime` to the
    committed inventory, and refuses any other difference.
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/graph-rag-kit/schemas/contract-changes.schema.json",
   "title": "snapshots/<label>/contracts/changes.json",
-  "description": "What changed in the contracts since the previous snapshot, written by kit-tools contracts: oasdiff's changelog of openapi.yaml (level breaking, warning or info), buf breaking's findings for the copied .proto files, and the kit's own diff of data.json and runtime.json. ci runs them again and compares.",
+  "description": "What changed in the contracts since the previous snapshot, written by kit-tools contracts: oasdiff's changelog of openapi.yaml (level breaking, warning or info), buf breaking's findings for the copied .proto files, and the kit's own diff of data.json and runtime.json. ci runs them again and compares. data and runtime are absent from a file an older kit wrote; check-contracts asks for contracts to be run again.",
   "type": "object",
   "properties": {
     "snapshot": {
@@ -180,5 +180,5 @@
     }
   },
   "additionalProperties": false,
-  "required": ["snapshot", "from", "openapi", "proto", "data", "runtime"]
+  "required": ["snapshot", "from", "openapi", "proto"]
 }

@@ -443,12 +443,61 @@
                   },
                   "additionalProperties": false,
                   "required": ["endpoints", "objects"]
+                },
+                "indexes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "include": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "unique": {
+                        "type": "boolean"
+                      },
+                      "where": {
+                        "type": ["string", "null"]
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "columns",
+                      "include",
+                      "unique",
+                      "where",
+                      "evidence"
+                    ]
+                  }
                 }
               },
               "additionalProperties": false,
               "required": [
                 "name",
                 "columns",
+                "indexes",
                 "definition",
                 "reads",
                 "executes",

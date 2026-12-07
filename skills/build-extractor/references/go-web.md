@@ -118,13 +118,17 @@ Database and runtime (README, "database and runtime"):
 - `driver`: the module the code imports for `sql.Open` or a pool
   (`github.com/jackc/pgx/v5`, `github.com/microsoft/go-mssqldb`,
   `github.com/lib/pq`), version from its `require` line in `go.mod`.
-- `settings`: `os.Getenv("INVOICING_DB_CONNECTION")`, `viper.GetString("db.dsn")`,
-  and `envconfig:"..."` or `env:"..."` struct tags, cited at the read or the
-  tag.
+- `settings`: `os.Getenv("INVOICING_DB_CONNECTION")`,
+  `viper.GetString("db.dsn")`, and `envconfig:"..."` or `env:"..."` struct
+  tags, cited at the read or the tag.
 - `sign_in`: `sql.Open("azuresql", ...)` with go-mssqldb's `azuread`
   package is `entra_token`; a pgx `BeforeConnect` that sets the password
   from an RDS auth token is `iam_token`; `user` and `password` fields set
   from settings are `sql_login`; a DSN from one setting is `url`.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
 - `pooling`: literal `SetMaxOpenConns`, `SetMaxIdleConns`,
   `SetConnMaxLifetime` (a duration as its folded value, `"5m0s"`), and
   `pgxpool.Config` fields; none written: unresolved.

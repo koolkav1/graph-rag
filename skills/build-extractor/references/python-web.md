@@ -137,8 +137,9 @@ Database and runtime (README, "database and runtime"):
   `ForeignKey("billing.invoices.id", ondelete="CASCADE")`, `Index`,
   `UniqueConstraint`, `CheckConstraint`) or Django models (field class and
   options). A column whose database type the source does not state has
-  `type: { "unresolved": "<reason>" }`. Write `server_default` and `Computed(...)` text as written; a
-  Python-side `default=` is not a database default (`null`).
+  `type: { "unresolved": "<reason>" }`. Write `server_default` and
+  `Computed(...)` text as written; a Python-side `default=` is not a
+  database default (`null`).
 - `driver`: the DB-API package the URL or code names (`psycopg`,
   `asyncpg`, `pyodbc`), version from `poetry.lock` or `uv.lock`, else an
   `==` pin in the requirements, else `null`.
@@ -149,6 +150,10 @@ Database and runtime (README, "database and runtime"):
   or an access token passed in `attrs_before`, is `entra_token`;
   `Trusted_Connection=yes` is `integrated`); `user` and `password`
   arguments are `sql_login`; `create_engine` on one URL setting is `url`.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
 - `pooling`: literal `pool_size`, `max_overflow` and `pool_recycle`
   arguments of `create_engine`, and Django `CONN_MAX_AGE`; none written:
   unresolved.
@@ -189,7 +194,7 @@ Not applicable. Django templates and Jinja are not parsed.
 | Flask blueprint `url_prefix="/api"`, `@bp.route("/invoices", methods=["GET","POST"])`                                                     | two endpoints                                                                 |
 | Celery `@shared_task def send_reminders()` and a `beat_schedule` entry                                                                    | one `MESSAGE` and one `JOB` endpoint                                          |
 | View calls `send_reminders.delay()`                                                                                                       | `calls` contains the task                                                     |
-| SQLAlchemy `session.add(Invoice(...))` with `__tablename__ = "invoices"`                                                                  | `db_objects: ["invoices"]`                                                    |
+| SQLAlchemy `session.add(Invoice(...))` with `__tablename__ = "invoices"` on Postgres                                                      | `db_objects: ["public.invoices"]`                                             |
 | `cursor.execute(f"select * from {table}")`                                                                                                | dynamic SQL entry in `unresolved_calls`                                       |
 | `@router.get("/invoices/{id}", response_model=Invoice) def get(id: int)` with `class Invoice(BaseModel): status: Literal["Open", "Paid"]` | `types` Invoice with `status` as `enum`, `params` id as `integer`             |
 | `create_engine(os.environ["INVOICING_DB_CONNECTION"], pool_size=5)`; `HTTPBearer` dependency calling `jwt.decode`                         | `sign_in: url`, `pooling: { pool_size: 5 }`, `scheme: jwt_bearer`             |

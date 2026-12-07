@@ -3070,14 +3070,14 @@ describe('Phase 8: the contracts per snapshot', () => {
       readYaml<Record<string, any>>(path).paths['/api/invoices/{id}/lock'].post[
         'x-evidence'
       ];
-    leaked.services[0].tenancy = {
-      value: { model: 'column', columns: ['password=hunter2'] },
+    leaked.services[0].auth.roles_claim = {
+      value: 'password=hunter2',
       evidence: cited,
     };
     writeFileSync(runtimePath, `${JSON.stringify(leaked, null, 2)}\n`);
     err = await check();
     expect(err).toContain(
-      'runtime.json.services[0].tenancy.value.columns[0] looks like a credential assignment',
+      'runtime.json.services[0].auth.roles_claim.value looks like a credential assignment',
     );
     expect(err).toContain(
       'runtime.json differs from what contracts writes now',
@@ -3327,6 +3327,28 @@ describe('A later release (1.2): its database and runtime in the contracts', () 
       'snapshots/1.2/contracts/data.json databases[0].routines[0].evidence[0]: invoicing-backend database/Procedures/IssueCreditNote.sql:1-13 does not hash to',
     );
     writeFileSync(path, original);
+
+    // A pull request that removes a manifest hides nothing: ci says so, and
+    // still checks the snapshot's contracts (review of build step 6a,
+    // second pull request).
+    git('checkout', '-q', '-b', 'contracts-no-manifest');
+    rmSync(join(caps, 'snapshots/1.2/manifest.json'));
+    const runtimePath = join(contract('1.2'), 'runtime.json');
+    const forgedRuntime = JSON.parse(readFileSync(runtimePath, 'utf8'));
+    forgedRuntime.services[0].tenancy = {
+      value: { model: 'roles', columns: [] },
+      evidence: forgedRuntime.services[0].auth.roles_claim.evidence,
+    };
+    writeFileSync(runtimePath, `${JSON.stringify(forgedRuntime, null, 2)}\n`);
+    commit('Drop the 1.2 manifest and say tenants are kept apart by roles');
+    const ci = await runTools('ci', '--base', 'contracts-1.2');
+    expect(ci.code).toBe(1);
+    expect(ci.err).toContain(
+      'check-pr manifests: snapshots/1.2/manifest.json was removed',
+    );
+    expect(ci.out).toContain('FAIL  check-contracts 1.2');
+    git('checkout', '-q', 'contracts-1.2');
+    git('branch', '-q', '-D', 'contracts-no-manifest');
     git('checkout', '-q', 'main');
     git('merge', '-q', '--ff-only', 'contracts-1.2');
   });

@@ -71,6 +71,8 @@ leave them out of `triggers` and list them in `detected.ddl_triggers`.
   `ScriptTokenStream[LastTokenIndex]`, plus the line breaks inside that
   token. For a table, the whole `CREATE TABLE`; for a column or constraint
   added by `ALTER TABLE`, that statement.
+- An index on an indexed view (a `CREATE UNIQUE CLUSTERED INDEX` on
+  `dbo.OpenInvoices`) is recorded with the view as its `table`.
 - Expressions (`default`, `computed`, `checks[].expression`, `where`,
   parameter `default`): the source text from the expression's
   `FirstTokenIndex` to its `LastTokenIndex`, trimmed
@@ -81,7 +83,7 @@ leave them out of `triggers` and list them in `detected.ddl_triggers`.
   and `on_update`: `CASCADE`, `SET NULL`, `SET DEFAULT`, `NO ACTION` when
   written, else `null` (not declared; SQL Server has no `RESTRICT`).
 - `engine: "sqlserver"`. `version` from the `.sqlproj`'s `DSP` element
-  (`Sql160DatabaseSchemaProvider` gives `Sql160`), else an
+  (`Sql160DatabaseSchemaProvider` gives `160`), else an
   `ALTER DATABASE ... SET COMPATIBILITY_LEVEL = 160` script (`160`), else
   `null`; `evidence` cites that line. A repo of `.sql` files with neither
   still has `engine: "sqlserver"`, cited to its first `CREATE`.
@@ -160,7 +162,7 @@ Not applicable.
 | `ALTER TABLE dbo.Invoices ADD DueDate date NULL` in another file                                                   | column cites the `ALTER`'s file and lines                                                                 |
 | `CREATE INDEX IX_Invoices_Open ON dbo.Invoices (CustomerId) INCLUDE (Total) WHERE Status = 'Open'`                 | `include: ["Total"]`, `where: "Status = 'Open'"`                                                          |
 | `dbo.IssueCreditNote @InvoiceId int, @CreditNoteId int OUTPUT`                                                     | parameters `in` and `inout`; also in `db_objects`                                                         |
-| `.sqlproj` with `Sql160DatabaseSchemaProvider`                                                                     | `engine: "sqlserver"`, `version: "Sql160"`                                                                |
+| `.sqlproj` with `Sql160DatabaseSchemaProvider`                                                                     | `engine: "sqlserver"`, `version: "160"`                                                                   |
 
 ## 9. Done when
 

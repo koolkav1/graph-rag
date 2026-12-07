@@ -128,9 +128,10 @@ Database and runtime (README, "database and runtime"):
   changesets parse with the SQL profile for the datasource, applied in
   order; prefer them over the entities. Without them, read JPA entities:
   `@Table`, `@Column` (`name`, `nullable`, `columnDefinition`, `length`,
-  `precision`, `scale`), `@Id` with `@GeneratedValue(strategy = IDENTITY)`, `@JoinColumn`
-  for foreign keys, `@Table(indexes, uniqueConstraints)`. A column whose
-  store type the source does not state has `type: { "unresolved": "<reason>" }`.
+  `precision`, `scale`), `@Id` with
+  `@GeneratedValue(strategy = IDENTITY)`, `@JoinColumn` for foreign keys,
+  `@Table(indexes, uniqueConstraints)`. A column whose store type the
+  source does not state has `type: { "unresolved": "<reason>" }`.
 - `driver`: the JDBC artifact (`com.microsoft.sqlserver:mssql-jdbc`,
   `org.postgresql:postgresql`), version from `gradle.lockfile`, else the
   build file; a version managed by the Spring Boot BOM is `null`.
@@ -143,6 +144,10 @@ Database and runtime (README, "database and runtime"):
   `ActiveDirectoryManagedIdentity`) is `entra_token`,
   `integratedSecurity=true` is `integrated`; a `username` and `password`
   pair is `sql_login`; the whole URL from one placeholder is `url`.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
 - `pooling`: literal `spring.datasource.hikari.maximum-pool-size`,
   `minimum-idle`, `connection-timeout`; none written: unresolved.
 - `auth.scheme`: `oauth2ResourceServer(o -> o.jwt(...))` is `jwt_bearer`,
@@ -180,7 +185,7 @@ view names as endpoints; do not parse templates.
 | `@PostMapping({"/a", "/b"})`                                                                                                  | two endpoints, `~2` suffix                                                                                                 |
 | `@PreAuthorize("hasRole('FINANCE')")`                                                                                         | `auth: ["hasRole('FINANCE')"]`                                                                                             |
 | `SecurityFilterChain` with `requestMatchers("/api/public/**").permitAll()`                                                    | matching endpoints get `anonymous`                                                                                         |
-| Controller -> `InvoiceService` interface with one `@Service` impl -> `InvoiceRepository extends JpaRepository<Invoice, Long>` | `calls` in order, `db_objects: ["invoice"]`                                                                                |
+| Controller -> `InvoiceService` interface with one `@Service` impl -> `InvoiceRepository extends JpaRepository<Invoice, Long>` | `calls` in order, `db_objects: ["public.invoice"]` (Postgres datasource)                                                   |
 | Interface with two impls, no `@Primary`                                                                                       | `unresolved_calls` entry                                                                                                   |
 | `@Query(value = "select * from billing.invoices where ...", nativeQuery = true)`                                              | `db_objects: ["billing.invoices"]`                                                                                         |
 | `@Scheduled(cron = "0 0 6 * * *")` in `ReminderJob.run`                                                                       | `JOB job/ReminderJob.run`                                                                                                  |

@@ -24,6 +24,7 @@ import {
   capabilityOf,
 } from '../lib/snapshot.js';
 import type { ContractChanges } from '../lib/contract-changes.js';
+import { KIT_TOOL } from '../lib/data-changes.js';
 import type { Ledger, Scenario } from '../lib/types.js';
 import { scenarioIdOf } from './ledger.js';
 
@@ -523,7 +524,7 @@ function contractSection(c: ContractChanges): string[] {
   const lines = [
     '## Contract changes',
     '',
-    `From the contracts of ${c.from} to ${c.snapshot} (${c.openapi.tool}, ${c.proto.tool} breaking with rules ${c.proto.rules}, ${c.data?.tool ?? 'kit-tools'} for data and runtime): ` +
+    `From the contracts of ${c.from} to ${c.snapshot} (${c.openapi.tool}, ${c.proto.tool} breaking with rules ${c.proto.rules}, ${c.data?.tool ?? KIT_TOOL} for data and runtime): ` +
       `${count(c.openapi.changes.length, 'OpenAPI change')}, ${breaking(c.openapi.changes)} breaking; ${count(c.proto.breaking.length, 'breaking .proto change')}; ` +
       `${count(data.length, 'data change')}, ${breaking(data)} breaking; ${count(runtime.length, 'runtime change')}, ${breaking(runtime)} breaking.`,
     '',

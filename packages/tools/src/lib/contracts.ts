@@ -21,12 +21,15 @@ import {
   dataContractCitations,
   dataFactProblems,
   dataGap,
+  definesDatabase,
+  factTextProblems,
+  secretProblems,
 } from './data-contract.js';
 import { exists, readJson, readYaml, toJson, UserError } from './io.js';
 import type { Paths } from './paths.js';
 import { selectProtoFiles } from './proto.js';
 import { validate } from './schemas.js';
-import { linesHash, reachableTypes } from './shapes.js';
+import { citeLines, reachableTypes } from './shapes.js';
 import { sha256 } from './tokens.js';
 import {
   capabilityOf,
@@ -101,23 +104,6 @@ export const serviceOf = (route: string) => grpcMethod(route)?.service ?? route;
 /** Line endings as git stores text: every comparison and hash of a .proto copy uses this form. */
 export const lf = (text: string) => text.replace(/\r\n?/g, '\n');
 
-/** Where a citation's lines are in a file, and their hash; null with the reason when they are not in it. */
-function citeLines(
-  text: string,
-  lines: unknown,
-): { hash: string } | { problem: string } {
-  const count = lf(text).split('\n').length;
-  if (
-    !Array.isArray(lines) ||
-    lines.length !== 2 ||
-    !lines.every((n) => Number.isInteger(n) && n >= 1) ||
-    lines[0] > lines[1] ||
-    lines[1] > count
-  )
-    return { problem: `lines ${String(lines)} are not in it (${count} lines)` };
-  return { hash: linesHash(text, lines as [number, number]) };
-}
-
 /** A component name OpenAPI accepts (`^[A-Za-z0-9._-]+$`): the inventory's name when it fits, else its TypeScript name. */
 export const componentName = (name: string) =>
   /^[A-Za-z0-9._-]+$/.test(name) ? name : typeName(name);
@@ -134,7 +120,9 @@ export function contractSnapshots(paths: Paths, config: Config): string[] {
 function contractInventories(paths: Paths, label: string): Inventory[] {
   return loadInventories(paths, loadConfig(paths), label).filter(
     (inv) =>
-      (inv.endpoints ?? []).length > 0 || (inv.db_objects ?? []).length > 0,
+      (inv.endpoints ?? []).length > 0 ||
+      (inv.db_objects ?? []).length > 0 ||
+      definesDatabase(inv),
   );
 }
 
@@ -481,13 +469,21 @@ export function buildContracts(
   }
   // The data and runtime contracts (D42, D43).
   for (const inv of all)
-    problems.push(...dataFactProblems(inv).map((p) => `${inv.repo}: ${p}`));
+    problems.push(
+      ...dataFactProblems(inv).map((p) => `${inv.repo}: ${p}`),
+      ...factTextProblems(inv, (path) => read(inv.repo, path)),
+    );
   const dataContracts = buildDataContracts(
     label,
     all,
     commitOf,
     { cite, text: (repo, file) => read(repo, file) },
     problems,
+  );
+  // Nothing that looks like a secret is ever written (D43).
+  problems.push(
+    ...secretProblems(dataContracts.data, 'data.json'),
+    ...secretProblems(dataContracts.runtime, 'runtime.json'),
   );
   if (problems.length)
     throw new UserError(

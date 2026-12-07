@@ -6,7 +6,14 @@
 // element cites its source lines, which check-evidence re-reads.
 
 import type { Citation } from './contracts.js';
-import { jsonDifferences, linesHash, withoutShapes } from './shapes.js';
+import {
+  byCodeUnit,
+  citeLines,
+  citedText,
+  DATA_DETECTED,
+  jsonDifferences,
+  withoutShapes,
+} from './shapes.js';
 import type {
   DatabaseFacts,
   Fact,
@@ -19,22 +26,21 @@ import type {
 type Json = Record<string, unknown>;
 
 const byName = <T extends { name: string }>(a: T, b: T) =>
-  a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-
-/** db_objects types and the database lists that define them. */
-const KINDS: Record<string, 'tables' | 'views' | 'routines' | 'triggers'> = {
-  table: 'tables',
-  view: 'views',
-  procedure: 'routines',
-  function: 'routines',
-  trigger: 'triggers',
-};
+  byCodeUnit(a.name, b.name);
+const byRepo = (a: Inventory, b: Inventory) => byCodeUnit(a.repo, b.repo);
 
 /** The kind db_objects gives a database object. */
 function objectType(list: string, item: Json): string {
   if (list === 'routines') return String(item.kind);
   return list.slice(0, -1);
 }
+
+/** Triggers a profile keeps out of `database.triggers` (DDL and TRUNCATE-only triggers) but lists in db_objects. */
+const OUTSIDE_TRIGGERS = ['ddl_triggers', 'truncate_triggers'] as const;
+
+/** The inventory's repo defines database objects: its database section names an engine. */
+export const definesDatabase = (inv: Inventory) =>
+  !!inv.database && inv.database.engine !== null;
 
 /** What a snapshot's inventory still lacks for the data and runtime contracts. */
 export function dataGap(inv: Inventory): string | null {
@@ -49,33 +55,73 @@ export function dataGap(inv: Inventory): string | null {
     : null;
 }
 
+/**
+ * Patterns of a secret in a value. A credential keyword counts only when a
+ * literal follows it (a quoted string, or a bare `key=value;` segment), so
+ * SQL such as `SET Password = HASHBYTES(...)` or `WHERE Token = @Token`
+ * passes; names are never scanned (see NAME_KEYS).
+ */
 const SECRET_PATTERNS: [RegExp, string][] = [
   [
-    /\b(password|pwd|secret|token|accountkey|sharedaccesskey|apikey)\s*=/i,
+    /(password|passwd|pwd|secret|token|api_?key|access_?key|account_?key|sharedaccesskey)\w*["']?\s*[:=]\s*(?:'[^'\n]{2,}'|"[^"\n]{2,}"|[^\s;'"@(),]{3,}(?=\s*(?:;|$)))/im,
     'a credential assignment',
   ],
+  [/\b(?:password|identified\s+by)\s+'[^'\n]{2,}'/i, 'a password in SQL'],
   [/-----BEGIN [A-Z ]+-----/, 'a key or certificate'],
-  [/[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i, 'a URL with a password'],
-  [/^[A-Za-z0-9+/_-]{40,}={0,2}$/, 'a long encoded value'],
+  [
+    /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^/\s:@]+:[^/\s@]+@/i,
+    'a URL with a password',
+  ],
+  [
+    /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
+    'a signed token',
+  ],
+  [
+    /\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk_live_[A-Za-z0-9]{10,}|xox[abprs]-[A-Za-z0-9-]{10,})/,
+    'an access key',
+  ],
 ];
 
-/** Every string in a value that looks like a secret, with where it is. A contract holds setting names, never their values (D43). */
+/** Keys whose values are names (identifiers the source declares), never scanned: a long or odd name is not a secret. */
+const NAME_KEYS = new Set([
+  'name',
+  'table',
+  'columns',
+  'include',
+  'events',
+  'repo',
+  'file',
+  'hash',
+  'purpose',
+  'commits',
+  'used_by',
+  'reads',
+  'writes',
+  'executes',
+  'triggers',
+]);
+/** Keys that name a credential: a value under one is a secret whatever it looks like. */
+const SECRET_KEY =
+  /^(password|passwd|pwd|secret|token|api_?key|access_?key|account_?key|connection_?string)$/i;
+
+/** Every value that looks like a secret, with where it is. A contract holds setting names, never their values (D43). */
 export function secretProblems(value: unknown, at: string): string[] {
   const out: string[] = [];
+  const flag = (path: string, what: string) =>
+    out.push(
+      `${path} looks like ${what}; record the setting's name, never its value`,
+    );
   const walk = (v: unknown, path: string) => {
     if (typeof v === 'string') {
-      // A commit id or a hash is hex: never a secret the source held.
-      if (/^(sha256:)?[0-9a-f]+$/.test(v)) return;
-      for (const [re, what] of SECRET_PATTERNS)
-        if (re.test(v)) {
-          out.push(
-            `${path} looks like ${what}; record the setting's name, never its value`,
-          );
-          break;
-        }
+      const hit = SECRET_PATTERNS.find(([re]) => re.test(v));
+      if (hit) flag(path, hit[1]);
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
     else if (v && typeof v === 'object')
-      for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+      for (const [k, x] of Object.entries(v)) {
+        if (SECRET_KEY.test(k) && x !== null && typeof x !== 'object')
+          flag(`${path}.${k}`, 'a credential');
+        else if (!NAME_KEYS.has(k)) walk(x, `${path}.${k}`);
+      }
   };
   walk(value, at);
   return out;
@@ -115,6 +161,14 @@ export function dataFactProblems(inv: Inventory): string[] {
     const columns = new Map(
       db.tables.map((t) => [t.name, new Set(t.columns.map((c) => c.name))]),
     );
+    // A view's columns, when the parser knows them (an indexed or
+    // materialized view may carry indexes).
+    const viewColumns = new Map(
+      db.views.map((v) => [
+        v.name,
+        Array.isArray(v.columns) ? new Set(v.columns) : null,
+      ]),
+    );
     for (const t of db.tables) {
       const cols = columns.get(t.name)!;
       if (cols.size !== t.columns.length)
@@ -142,12 +196,12 @@ export function dataFactProblems(inv: Inventory): string[] {
           `database: index ${i.name} on ${i.table} is defined twice`,
         );
       seenIndex.add(key);
-      const cols = columns.get(i.table);
-      if (!cols)
+      const cols = columns.get(i.table) ?? viewColumns.get(i.table);
+      if (cols === undefined)
         problems.push(
-          `database: index ${i.name} is on ${i.table}, which is not a table of this repo`,
+          `database: index ${i.name} is on ${i.table}, which is not a table or view of this repo`,
         );
-      else
+      else if (cols)
         for (const c of [...i.columns, ...i.include])
           if (!cols.has(c))
             problems.push(
@@ -169,8 +223,21 @@ export function dataFactProblems(inv: Inventory): string[] {
         problems.push(
           `database: ${type} ${name} is not a ${type} in db_objects, which says what it reads, writes and executes`,
         );
+    // DDL and TRUNCATE-only triggers are in db_objects but not in
+    // database.triggers: the profile lists them in detected.
+    const outside = new Set(
+      OUTSIDE_TRIGGERS.flatMap((k) => {
+        const list = inv.detected?.[k];
+        return Array.isArray(list)
+          ? list.filter((x): x is string => typeof x === 'string')
+          : [];
+      }),
+    );
     for (const [name, type] of objects)
-      if (KINDS[type] && defined.get(name) !== type)
+      if (
+        defined.get(name) !== type &&
+        !(type === 'trigger' && outside.has(name))
+      )
         problems.push(`db_objects: ${type} ${name} is not defined in database`);
   } else if ((inv.db_objects ?? []).length && inv.runtime)
     problems.push(
@@ -178,6 +245,11 @@ export function dataFactProblems(inv: Inventory): string[] {
     );
   if (inv.runtime) {
     problems.push(...secretProblems(inv.runtime, 'runtime'));
+    const uses = (inv.endpoints ?? []).filter((e) => e.db_objects.length);
+    if (inv.runtime.database === null && uses.length)
+      problems.push(
+        `runtime.database is null, but ${uses[0]!.id ?? uses[0]!.action_symbol} uses database objects; record the connection, or why the source does not say it, as unresolved facts`,
+      );
     const dup = (list: RuntimeSetting[], at: string) => {
       const seen = new Set<string>();
       for (const s of list) {
@@ -241,23 +313,6 @@ export function dataFactCitations(
   return out;
 }
 
-/** The lines of a text a citation names, or why they are not in it. */
-function citedLines(
-  text: string,
-  lines: unknown,
-): { hash: string } | { problem: string } {
-  const count = text.replace(/\r\n?/g, '\n').split('\n').length;
-  if (
-    !Array.isArray(lines) ||
-    lines.length !== 2 ||
-    !lines.every((n) => Number.isInteger(n) && n >= 1) ||
-    lines[0] > lines[1] ||
-    lines[1] > count
-  )
-    return { problem: `lines ${String(lines)} are not in it (${count} lines)` };
-  return { hash: linesHash(text, lines as [number, number]) };
-}
-
 /**
  * Each citation of the database and runtime sections, re-read from the
  * source at the inventory's commit. These sections may be added after the
@@ -276,13 +331,117 @@ export function dataFactSourceProblems(
       );
       continue;
     }
-    const where = citedLines(text, c.lines);
+    const where = citeLines(text, c.lines);
     if ('problem' in where)
       problems.push(`${inv.repo} ${at}: ${c.file}: ${where.problem}`);
     else if (where.hash !== c.hash)
       problems.push(
         `${inv.repo} ${at}: ${c.file}:${c.lines.join('-')} does not hash to ${c.hash}; the fact is not from this source`,
       );
+  }
+  if (!problems.length) problems.push(...factTextProblems(inv, read));
+  return problems;
+}
+
+/** A name as the source may write it: the last part, without brackets or quotes, in lower case (`[dbo].[Invoices]` -> `invoices`). */
+const bareName = (name: string) =>
+  name
+    .replace(/[[\]"`]/g, '')
+    .split('.')
+    .at(-1)!
+    .toLowerCase();
+
+/**
+ * Every name a fact declares that is not in the lines it cites (D42, D43):
+ * a table, column, key, check, index, view, routine and parameter,
+ * trigger and its table, setting, driver, roles claim and tenant column
+ * must be written in its own lines, or its table's. A citation proves
+ * where a fact comes from only when the fact is in it.
+ */
+export function factTextProblems(
+  inv: Inventory,
+  read: (path: string) => string | null,
+): string[] {
+  const problems: string[] = [];
+  const textOf = (c: Partial<SourceLines> | null | undefined) => {
+    if (!c?.file || !Array.isArray(c.lines)) return null;
+    const text = read(c.file);
+    return text === null || 'problem' in citeLines(text, c.lines)
+      ? null
+      : citedText(text, c.lines as [number, number])
+          .replace(/[[\]"`]/g, '')
+          .toLowerCase();
+  };
+  const need = (
+    name: string,
+    own: Partial<SourceLines> | null | undefined,
+    parent: Partial<SourceLines> | null | undefined,
+    at: string,
+  ) => {
+    const texts = [textOf(own), textOf(parent)].filter(
+      (x): x is string => x !== null,
+    );
+    if (texts.length && !texts.some((x) => x.includes(bareName(name))))
+      problems.push(
+        `${inv.repo} ${at}: ${name} is not in the lines it cites; a fact must be read from its citation`,
+      );
+  };
+  const db = inv.database;
+  if (db) {
+    for (const t of db.tables) {
+      need(t.name, t, null, `database ${t.name}`);
+      for (const c of t.columns)
+        need(c.name, c, t, `database ${t.name}.${c.name}`);
+      const named = [
+        t.primary_key,
+        ...t.foreign_keys,
+        ...t.unique,
+        ...t.checks,
+      ].filter((k) => k?.name);
+      for (const k of named)
+        need(k!.name!, k, t, `database ${t.name} ${k!.name}`);
+    }
+    for (const i of db.indexes) {
+      need(i.name, i, null, `database index ${i.name}`);
+      need(i.table, i, null, `database index ${i.name}`);
+    }
+    for (const v of db.views) need(v.name, v, null, `database ${v.name}`);
+    for (const r of db.routines) {
+      need(r.name, r, null, `database ${r.name}`);
+      for (const p of r.parameters)
+        need(p.name, r, null, `database ${r.name} ${p.name}`);
+    }
+    for (const g of db.triggers) {
+      need(g.name, g, null, `database ${g.name}`);
+      need(g.table, g, null, `database ${g.name}`);
+    }
+  }
+  const rt = inv.runtime;
+  if (rt) {
+    const settings = [...(rt.database?.settings ?? []), ...rt.auth.settings];
+    for (const s of settings)
+      need(s.name, s, null, `runtime setting ${s.name}`);
+    const inFact = (f: Fact<unknown>, names: string[], at: string) => {
+      if (!('value' in f)) return;
+      for (const name of names)
+        if (!f.evidence.some((c) => textOf(c)?.includes(bareName(name))))
+          problems.push(
+            `${inv.repo} ${at}: ${name} is not in the lines it cites; a fact must be read from its citation`,
+          );
+    };
+    if (rt.database) {
+      const d = rt.database.driver;
+      if ('value' in d) inFact(d, [d.value.name], 'runtime.database.driver');
+      const p = rt.database.pooling;
+      if ('value' in p)
+        inFact(p, Object.keys(p.value), 'runtime.database.pooling');
+    }
+    const roles = rt.auth.roles_claim;
+    if ('value' in roles)
+      inFact(roles, [roles.value], 'runtime.auth.roles_claim');
+    const tenancy = rt.tenancy;
+    if ('value' in tenancy)
+      inFact(tenancy, tenancy.value.columns, 'runtime.tenancy');
   }
   return problems;
 }
@@ -293,7 +452,7 @@ function sortDatabase(db: DatabaseFacts): DatabaseFacts {
     ...db,
     tables: [...db.tables].sort(byName),
     indexes: [...db.indexes].sort(
-      (a, b) => byName({ name: a.table }, { name: b.table }) || byName(a, b),
+      (a, b) => byCodeUnit(a.table, b.table) || byName(a, b),
     ),
     views: [...db.views].sort(byName),
     routines: [...db.routines].sort(byName),
@@ -335,6 +494,11 @@ export function mergeDataFacts(
   // The extractor record stays the committed one, as with extract-types.
   const inventory = structuredClone(committed);
   inventory.database = sortDatabase(fresh.database!);
+  for (const k of DATA_DETECTED) {
+    if (fresh.detected?.[k] === undefined) {
+      if (inventory.detected) delete inventory.detected[k];
+    } else (inventory.detected ??= {})[k] = fresh.detected[k];
+  }
   if (fresh.runtime) inventory.runtime = fresh.runtime;
   else delete inventory.runtime;
   return { inventory };
@@ -371,15 +535,8 @@ export interface Citer {
   text(repo: string, file: string): string | null;
 }
 
-const lfLines = (text: string, lines: [number, number]) =>
-  text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .slice(lines[0] - 1, lines[1])
-    .join('\n');
-
 export const DATA_DESCRIPTION =
-  'The database objects the repos define, written by kit-tools contracts from the inventories (database, db_objects, endpoints). Each object cites its source; a view, routine or trigger carries its definition, the cited lines as they are. used_by names the endpoints and objects that use it. An object something uses but no repo defines is in unresolved: it lives only in a database.';
+  'The database objects the repos define, written by kit-tools contracts from the inventories (database, db_objects, endpoints). Each object cites its source; a view, routine or trigger carries its definition, the cited lines as they are. used_by names the endpoints and objects that use it. An object something uses but no repo defines is in unresolved: it may exist only in a database. A definition that holds what looks like a secret is withheld (null).';
 export const RUNTIME_DESCRIPTION =
   'How each backend runs, written by kit-tools contracts from the inventories (runtime): its database connection, how callers sign in, and how tenants are kept apart. Settings are names, never values. A fact the source does not say is unresolved, with the reason.';
 
@@ -459,16 +616,25 @@ export function buildDataContracts(
       executes: [...(r?.executes ?? [])].sort(),
     };
   };
-  const definition = (repo: string, x: SourceLines) => {
+  // A definition is the cited lines as they are; one that holds what looks
+  // like a secret is withheld (still cited), never written (D43).
+  const definition = (repo: string, x: SourceLines & { name: string }) => {
     const text = citer.text(repo, x.file);
-    return text === null ? null : lfLines(text, x.lines);
+    if (text === null) return null;
+    const lines = citedText(text, x.lines);
+    const secret = secretProblems(lines, 'definition');
+    if (secret.length) {
+      unresolved.push(
+        `data ${repo} ${x.name} definition: withheld, since it holds what looks like a secret (${x.file}:${x.lines.join('-')})`,
+      );
+      return null;
+    }
+    return lines;
   };
 
   const defined = new Set<string>();
   const databases: Json[] = [];
-  for (const inv of [...inventories].sort((a, b) =>
-    byName({ name: a.repo }, { name: b.repo }),
-  )) {
+  for (const inv of [...inventories].sort((a, b) => byRepo(a, b))) {
     const db = inv.database;
     if (!db || db.engine === null) continue;
     const repo = inv.repo;
@@ -524,6 +690,7 @@ export function buildDataContracts(
       return {
         name: v.name,
         columns: v.columns,
+        indexes: indexesOf(v.name),
         definition: definition(repo, v),
         ...rel,
         evidence: evidence(repo, v, v.name),
@@ -569,7 +736,7 @@ export function buildDataContracts(
       name,
       used_by: usedOf(name),
       reason:
-        'no repo of the snapshot defines it; it is only in a database (kit-tools introspect-db, build step 6a, reads it from one)',
+        'no repo of the snapshot defines it (it may exist only in a database)',
     }));
   for (const m of missing) unresolved.push(`data ${m.name}: ${m.reason}`);
 
@@ -593,9 +760,7 @@ export function buildDataContracts(
       evidence: evidence(repo, s, `${at} ${s.name}`),
     }));
   const services: Json[] = [];
-  for (const inv of [...inventories].sort((a, b) =>
-    byName({ name: a.repo }, { name: b.repo }),
-  )) {
+  for (const inv of [...inventories].sort((a, b) => byRepo(a, b))) {
     const rt: RuntimeFacts | undefined = inv.runtime;
     if (!rt || !(inv.endpoints ?? []).length) continue;
     const repo = inv.repo;
@@ -674,40 +839,4 @@ export function dataContractCitations(
   walk('data.json', data, '');
   walk('runtime.json', runtime, '');
   return out;
-}
-
-/** The elements of a contract that cite nothing: every object, column with its own lines, setting and resolved fact must cite (D42, D43). */
-export function uncitedProblems(
-  data: DataContract,
-  runtime: RuntimeContract,
-): string[] {
-  const problems: string[] = [];
-  const need = (x: Json | null | undefined, at: string) => {
-    if (x && (!Array.isArray(x.evidence) || !x.evidence.length))
-      problems.push(`${at} cites no source`);
-  };
-  for (const db of data.databases ?? []) {
-    need(db, `data.json ${String(db.repo)} database`);
-    for (const list of ['tables', 'views', 'routines', 'triggers'])
-      for (const x of (db[list] as Json[] | undefined) ?? [])
-        need(x, `data.json ${String(x.name)}`);
-  }
-  for (const s of runtime.services ?? []) {
-    const repo = String(s.repo);
-    const facts = (group: Json | null, at: string) => {
-      if (!group) return;
-      for (const [k, v] of Object.entries(group)) {
-        if (k === 'settings')
-          for (const st of v as Json[])
-            need(st, `runtime.json ${repo} ${at}.settings ${String(st.name)}`);
-        else if (v && typeof v === 'object' && !('unresolved' in (v as Json)))
-          need(v as Json, `runtime.json ${repo} ${at}.${k}`);
-      }
-    };
-    facts(s.database as Json | null, 'database');
-    facts(s.auth as Json, 'auth');
-    if (s.tenancy && !('unresolved' in (s.tenancy as Json)))
-      need(s.tenancy as Json, `runtime.json ${repo} tenancy`);
-  }
-  return problems;
 }

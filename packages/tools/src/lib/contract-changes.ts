@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { previousSnapshot } from './config.js';
 import { UserError, writeText } from './io.js';
+import { byCodeUnit } from './shapes.js';
 import type { Config } from './types.js';
 import type { ContractFiles, ProtoIndex } from './contracts.js';
 import {
@@ -130,9 +131,6 @@ const LEVELS: Record<
   2: 'warning',
   1: 'info',
 };
-
-/** Code-unit order, the same on every machine (localeCompare follows the locale). */
-const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The environment the tools run in: oasdiff's own settings file is not read, so its texts are the same everywhere. */
 function toolEnv(env: NodeJS.ProcessEnv, extra: Record<string, string> = {}) {

@@ -5,6 +5,7 @@
 // behave differently) or info. No tool outside the kit reads these files.
 
 import type { DataContract, RuntimeContract } from './data-contract.js';
+import { byCodeUnit } from './shapes.js';
 
 export type Level = 'breaking' | 'warning' | 'info';
 
@@ -21,9 +22,18 @@ export const KIT_TOOL = 'kit-tools';
 
 type Json = Record<string, unknown>;
 
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
-const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** JSON with object keys sorted, so the order an extractor writes keys in never reads as a change. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.entries(x as Json).sort(([a], [b]) => byCodeUnit(a, b)),
+        )
+      : x,
+  );
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+const typeText = (type: unknown) =>
+  typeof type === 'string' ? type : 'an unresolved type';
 const LEVEL_ORDER: Level[] = ['breaking', 'warning', 'info'];
 
 /** A list keyed for comparison: by name, or by what it says when it has none. */
@@ -62,8 +72,9 @@ function compare(
   for (const [k, b] of after) if (!before.has(k)) on.added(k, b);
 }
 
-function columnText(c: Json): string {
-  return `${typeof c.type === 'string' ? c.type : 'unresolved type'}${c.nullable ? ' null' : ' not null'}${c.default !== null && c.default !== undefined ? ` default ${String(c.default)}` : ''}${c.identity ? ' identity' : ''}${c.computed ? ` as ${String(c.computed)}` : ''}`;
+/** A column as one line: type, nullability, default, identity, computed expression. Shared with the graph. */
+export function columnText(c: Record<string, unknown>): string {
+  return `${typeText(c.type)}${c.nullable ? ' null' : ' not null'}${c.default !== null && c.default !== undefined ? ` default ${String(c.default)}` : ''}${c.identity ? ' identity' : ''}${c.computed ? ` as ${String(c.computed)}` : ''}`;
 }
 
 /** The changes from one data.json to the next. */
@@ -192,14 +203,17 @@ function tableChanges(
               `column ${table}.${col} removed`,
             ),
           both: (col, x, y) => {
-            if (!same(x.type, y.type))
+            if (!same(x.type, y.type)) {
+              // Newly read from the source is no change to the column.
+              const resolved = typeof x.type !== 'string';
               add(
-                'column-type-changed',
-                'breaking',
+                resolved ? 'column-type-resolved' : 'column-type-changed',
+                resolved ? 'info' : 'breaking',
                 repo,
                 table,
-                `column ${table}.${col} changed type from ${String(x.type)} to ${String(y.type)}`,
+                `column ${table}.${col} changed type from ${typeText(x.type)} to ${typeText(y.type)}`,
               );
+            }
             if (x.nullable && !y.nullable)
               add(
                 'column-became-not-null',
@@ -277,7 +291,11 @@ function tableChanges(
               if (!same(x, y))
                 add(
                   `${what}-changed`,
-                  list === 'indexes' ? 'info' : 'warning',
+                  list === 'indexes'
+                    ? 'info'
+                    : list === 'checks'
+                      ? 'warning'
+                      : 'breaking',
                   repo,
                   table,
                   `${what.replace('-', ' ')} ${String(x.name)} on ${table} changed`,
@@ -339,7 +357,7 @@ function objectChanges(
             'breaking',
             repo,
             name,
-            `${label(b)} ${name} now returns ${String(b.returns)}, not ${String(a.returns)}`,
+            `${label(b)} ${name} returned ${String(a.returns)} and now returns ${String(b.returns)}`,
           );
         if (a.kind !== b.kind)
           add(

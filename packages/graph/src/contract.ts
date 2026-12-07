@@ -1,9 +1,12 @@
-// Phase 3 loads the API contract (Phase 8, D40): each endpoint's edge into a
-// snapshot gains what the contract says it takes and returns, so the graph
-// can answer "what does this endpoint take and return". The contract is
-// written from the inventory by a tool, so the graph reads it as a record.
+// Phase 3 loads the contracts (Phase 8, D40, D42): each endpoint's edge into
+// a snapshot gains what openapi.yaml says it takes and returns, and each
+// database object's edge its columns or definition from data.json, so the
+// graph can answer "what does this endpoint take and return, and what does
+// it touch". The contracts are written from the inventories by a tool, so
+// the graph reads them as records.
 
 import {
+  columnText,
   exists,
   type Paths,
   type ProtoIndex,
@@ -108,9 +111,6 @@ export interface DataObjectFacts {
   props: Props;
 }
 
-const columnLine = (c: Json) =>
-  `${String(c.name)} ${typeof c.type === 'string' ? c.type : 'unresolved type'}${c.nullable ? ' null' : ' not null'}${c.default !== null && c.default !== undefined ? ` default ${String(c.default)}` : ''}${c.identity ? ' identity' : ''}${c.computed ? ` as ${String(c.computed)}` : ''}`;
-
 /** The database objects of a snapshot's data contract, by `<repo>:<name>`. Empty before Phase 8. */
 export function dataFacts(
   paths: Paths,
@@ -135,7 +135,9 @@ export function dataFacts(
       });
     for (const t of (db.tables as Json[]) ?? [])
       add(String(t.name), 'table', {
-        columns: ((t.columns as Json[]) ?? []).map(columnLine),
+        columns: ((t.columns as Json[]) ?? []).map(
+          (c) => `${String(c.name)} ${columnText(c)}`,
+        ),
         primary_key:
           ((t.primary_key as Json | null)?.columns as string[]) ?? [],
         foreign_keys: ((t.foreign_keys as Json[]) ?? []).map(

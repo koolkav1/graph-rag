@@ -123,13 +123,18 @@ Database and runtime (README, "database and runtime"):
 - `driver`: the database package the code imports (`pg`, `mssql`, `mysql2`,
   `@prisma/client`), version from `package-lock.json`, `pnpm-lock.yaml` or
   `yarn.lock`, else as written in `package.json`.
-- `settings`: `process.env.INVOICING_DB_CONNECTION`, `configService.get('db.url')`
-  and Prisma's `url = env("DATABASE_URL")`, cited at the read.
+- `settings`: `process.env.INVOICING_DB_CONNECTION`,
+  `configService.get('db.url')` and Prisma's `url = env("DATABASE_URL")`,
+  cited at the read.
 - `sign_in`: from the connection options, never the setting's value. `mssql`
   `authentication.type` `azure-active-directory-default` (or a token from
   `@azure/identity`) is `entra_token`, `ntlm` is `integrated`, `user` and
   `password` options are `sql_login`; a `pg` `password` callback calling an
   RDS signer is `iam_token`; a single `connectionString` setting is `url`.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
 - `pooling`: literal pool options (`new Pool({ max: 10 })`, `mssql`
   `pool: { max, min, idleTimeoutMillis }`); none written: unresolved.
 - `auth.scheme`: `passport-jwt` strategies, `express-jwt`, `jose`
@@ -169,7 +174,7 @@ Not applicable.
 | Fastify plugin registered with `{ prefix: '/api' }`                                                                              | prefix applied                                                                                  |
 | Hono `app.route('/api/invoices', invoices)`                                                                                      | prefix applied                                                                                  |
 | NestJS service injected via token with two providers                                                                             | `unresolved_calls` entry                                                                        |
-| Prisma `prisma.invoice.update` with `@@map("invoices")`                                                                          | `db_objects: ["invoices"]`                                                                      |
+| Prisma `prisma.invoice.update` with `@@map("invoices")`, `provider = "postgresql"`                                               | `db_objects: ["public.invoices"]`                                                               |
 | `@Cron('0 6 * * *') sendReminders()`                                                                                             | `JOB job/ReminderService.sendReminders`, entry_class `job`                                      |
 | `@EventPattern('invoice.created')`                                                                                               | `MESSAGE`, entry_class `message`                                                                |
 | `@Get(':id') getInvoice(@Param('id') id: string): Promise<Invoice>` with `interface Invoice { status: 'Open' \| 'Paid' }`        | `types` Invoice with `status: { enum: [...] }`, `params: [{ name: "id", in: "path" }]`          |

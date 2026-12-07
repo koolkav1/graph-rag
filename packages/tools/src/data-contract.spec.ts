@@ -9,9 +9,9 @@ import {
   type Citer,
   dataFactProblems,
   dataFactSourceProblems,
+  factTextProblems,
   mergeDataFacts,
   secretProblems,
-  uncitedProblems,
 } from './lib/data-contract.js';
 import { linesHash } from './lib/shapes.js';
 import { validate } from './lib/schemas.js';
@@ -298,7 +298,7 @@ describe('dataFactProblems', () => {
     expect(dataFactProblems(inv)).toEqual([
       'database: dbo.OpenInvoices is defined twice',
       'database: dbo.Invoices primary key names Number, which is not a column of it',
-      'database: index IX_Invoices_Tenant is on dbo.Missing, which is not a table of this repo',
+      'database: index IX_Invoices_Tenant is on dbo.Missing, which is not a table or view of this repo',
       'database: procedure dbo.LockInvoice is not a procedure in db_objects, which says what it reads, writes and executes',
       'db_objects: function dbo.Gone is not defined in database',
       "runtime.database.pooling.value.note looks like a credential assignment; record the setting's name, never its value",
@@ -339,7 +339,6 @@ describe('buildDataContracts', () => {
     expect(problems).toEqual([]);
     expect(validate('data-contract', data)).toEqual([]);
     expect(validate('runtime-contract', runtime)).toEqual([]);
-    expect(uncitedProblems(data, runtime)).toEqual([]);
     const db = data.databases[0] as Record<string, any>;
     expect(db).toMatchObject({
       repo: 'invoicing-backend',
@@ -479,5 +478,166 @@ describe('dataChanges and runtimeChanges', () => {
       ),
     ).toEqual(['warning setting-added', 'warning fact-unresolved']);
     expect(dataChanges(before.data, before.data)).toEqual([]);
+  });
+});
+
+describe('the secret scan (review of build step 6a, second pull request)', () => {
+  it('passes long names and SQL that only names a credential column or parameter', () => {
+    expect(
+      secretProblems(
+        {
+          name: 'FK_CreditNoteAllocations_InvoiceLines_InvoiceLineId',
+          setting: 'ConnectionStrings__InvoicingReportingReplica',
+          definition:
+            "UPDATE dbo.Users SET Password = HASHBYTES('SHA2_256', @p) WHERE Token = @Token;\nSET @token = NEWID();",
+        },
+        'x',
+      ),
+    ).toEqual([]);
+  });
+
+  it('catches literal credentials, tokens and keys, under any key', () => {
+    const found = (v: unknown) => secretProblems(v, 'x').length;
+    expect(found('DB_PASSWORD=hunter2')).toBe(1);
+    expect(found('{"Password": "hunter2"}')).toBe(1);
+    expect(found("CREATE LOGIN app WITH PASSWORD 'hunter2!'")).toBe(1);
+    expect(found('Server=db;User Id=app;Pwd=s3cret;')).toBe(1);
+    expect(
+      found(
+        // A signed token's shape, built here so no whole token sits in the
+        // source (the repository's own secret scan would flag it).
+        [
+          'eyJ' + 'hbGciOiJub25lIn0',
+          'eyJ' + 'zdWIiOiJ4In0',
+          'c2lnbmF0dXJl',
+        ].join('.'),
+      ),
+    ).toBe(1);
+    expect(found({ max: 10, password: 'hunter2' })).toBe(1);
+  });
+});
+
+describe('factTextProblems', () => {
+  const read = (p: string) => FILES[p] ?? null;
+  it('passes facts that are in the lines they cite', () => {
+    expect(factTextProblems(inventory(), read)).toEqual([]);
+  });
+
+  it('refuses a fact that is not in its citation: an invented column, a borrowed setting line', () => {
+    const inv = inventory();
+    inv.database!.tables[0]!.columns.push({
+      name: 'IsAdmin',
+      type: 'bit',
+      nullable: false,
+      default: null,
+      identity: false,
+      computed: null,
+    });
+    inv.runtime!.auth.settings[0] = {
+      ...inv.runtime!.auth.settings[0]!,
+      name: 'AUTH_AUDIENCE',
+    };
+    expect(factTextProblems(inv, read)).toEqual([
+      'invoicing-backend database dbo.Invoices.IsAdmin: IsAdmin is not in the lines it cites; a fact must be read from its citation',
+      'invoicing-backend runtime setting AUTH_AUDIENCE: AUTH_AUDIENCE is not in the lines it cites; a fact must be read from its citation',
+    ]);
+  });
+});
+
+describe('what a profile may leave out of database', () => {
+  it('accepts an index on a view, and a DDL trigger listed in detected', () => {
+    const inv = inventory();
+    inv.database!.indexes.push({
+      ...inv.database!.indexes[0]!,
+      name: 'IX_OpenInvoices',
+      table: 'dbo.OpenInvoices',
+      columns: ['Id'],
+    });
+    inv.db_objects!.push({
+      name: 'dbo.trg_ddl_audit',
+      type: 'trigger',
+      file: 'db/schema.sql',
+      reads: [],
+      writes: [],
+      executes: [],
+      called_by: [],
+    });
+    expect(dataFactProblems(inv)).toEqual([
+      'db_objects: trigger dbo.trg_ddl_audit is not defined in database',
+    ]);
+    inv.detected = { ddl_triggers: ['dbo.trg_ddl_audit'] };
+    expect(dataFactProblems(inv)).toEqual([]);
+  });
+
+  it('refuses no connection when an endpoint uses database objects', () => {
+    const inv = inventory();
+    inv.runtime!.database = null;
+    expect(dataFactProblems(inv)).toEqual([
+      'runtime.database is null, but EP-0004 uses database objects; record the connection, or why the source does not say it, as unresolved facts',
+    ]);
+  });
+
+  it('withholds a definition that holds a secret, and keeps its citation', () => {
+    FILES['db/schema.sql'] = SQL.replace(
+      "  UPDATE dbo.Invoices SET Status = 'Locked' WHERE Id = @Id;",
+      "  EXEC ('x') AT [Server=db;Pwd=s3cret;];",
+    );
+    try {
+      const inv = inventory();
+      inv.database!.routines[0]!.hash = linesHash(
+        FILES['db/schema.sql']!,
+        [9, 10],
+      );
+      const { data, unresolved, problems } = build(inv);
+      expect(problems).toEqual([]);
+      const routine = (data.databases[0] as Record<string, any>).routines[0];
+      expect(routine.definition).toBeNull();
+      expect(routine.evidence).toHaveLength(1);
+      expect(unresolved).toContain(
+        'data invoicing-backend dbo.LockInvoice definition: withheld, since it holds what looks like a secret (db/schema.sql:9-10)',
+      );
+    } finally {
+      FILES['db/schema.sql'] = SQL;
+    }
+  });
+});
+
+describe('the kit diff, in detail', () => {
+  it('ignores key order, calls a newly read type info, and a changed foreign key breaking', () => {
+    const before = build(inventory(), '1.1').data;
+    const after = structuredClone(before) as Record<string, any>;
+    const table = after.databases[0].tables[0];
+    table.primary_key = { columns: ['Id'], name: null };
+    expect(dataChanges(before, after as typeof before)).toEqual([]);
+    (before.databases[0] as Record<string, any>).tables[0].columns[0].type = {
+      unresolved: 'no store type',
+    };
+    table.foreign_keys = [];
+    (before.databases[0] as Record<string, any>).tables[0].foreign_keys = [
+      {
+        name: 'FK_X',
+        columns: ['TenantId'],
+        references: { table: 'dbo.T', columns: ['Id'] },
+        on_delete: null,
+        on_update: null,
+      },
+    ];
+    table.foreign_keys = [
+      {
+        name: 'FK_X',
+        columns: ['TenantId'],
+        references: { table: 'dbo.U', columns: ['Id'] },
+        on_delete: null,
+        on_update: null,
+      },
+    ];
+    expect(
+      dataChanges(before, after as typeof before).map(
+        (c) => `${c.level} ${c.id}: ${c.text}`,
+      ),
+    ).toEqual([
+      'breaking foreign-key-changed: foreign key FK_X on dbo.Invoices changed',
+      'info column-type-resolved: column dbo.Invoices.Id changed type from an unresolved type to uniqueidentifier',
+    ]);
   });
 });

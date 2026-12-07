@@ -746,7 +746,7 @@ licences, and so does the OpenAPI 3.1 schema the kit vendors
 a NOTICE of the changes, and both shipped in the plugin beside the
 bundles that carry it).
 
-## API contracts (Phase 8)
+## Contracts (Phase 8)
 
 **D40. The API contract of every snapshot.**
 Phase 8 always follows Phase 7; whether the rewrite stays frontend-only or
@@ -859,34 +859,51 @@ dependencies (D13); the plugin package now has one that ships a binary.
 database objects, its engine and declared version, its tables (columns
 with type, nullability, default, identity and computed expression;
 primary, foreign and unique keys; checks; indexes; the triggers on it),
-views (columns), routines (parameters, return type) and triggers (table,
-timing, events). A view, routine or trigger carries its definition: the
-cited lines as they are in the source. Each object says what uses it
-(`used_by`: endpoints through their `db_objects`, objects through what
-`db_objects` says they read, write and execute), and a view, routine or
-trigger what it reads, writes and executes. An object something uses that
-no repo defines is in `unresolved`: it lives only in a database, which
-`kit-tools introspect-db` (build step 6a's third pull request) reads.
+views (columns, indexes), routines (parameters, return type) and triggers
+(table, timing, events). A view, routine or trigger carries its
+definition: the cited lines as they are in the source, or `null` when
+they hold what looks like a secret (D43), still cited. A table, view or
+routine says what uses it (`used_by`: endpoints through their
+`db_objects`, objects through what `db_objects` says they read, write and
+execute); a view says what it reads and executes, and a routine or
+trigger what it reads, writes and executes. An object something uses
+that no repo defines is in `unresolved`: it may exist only in a
+database, which a later `kit-tools introspect-db` is to read.
 
 The facts come from the inventory's `database` section, which the
 extractor fills from DDL files, migrations or ORM mappings (D14; the SQL
 and backend profiles say how), never a model. Names are as in
-`db_objects` (`schema.name`), and every view, routine and trigger is in
-`db_objects` too, both ways; names are unique, and the columns a key or
-index names are the table's. A column type the source does not state (an
-ORM mapping without a store type) is `{"unresolved": "<reason>"}`. Every
+`db_objects` (`schema.name`) and unique across tables, views, routines
+and triggers, and every view, routine and trigger is in `db_objects`
+too, both ways (a DDL or TRUNCATE-only trigger, which
+`database.triggers` cannot hold, is listed in `detected.ddl_triggers` or
+`detected.truncate_triggers` instead). The columns a key or index names
+are its table's or view's, and an index or trigger is on a table or view
+of the same repo. A column type the source does not state (an ORM
+mapping without a store type) is `{"unresolved": "<reason>"}`. Every
 object cites its lines, and a column or constraint declared outside its
-table's lines (an `ALTER TABLE`, a migration) cites its own; `contracts`
-re-hashes each from the source and refuses an inventory whose hash is not
-the source's. A repo that defines nothing has engine `null` and empty
-lists, and is not in the file.
+table's lines (an `ALTER TABLE`, a migration) cites its own. `contracts`
+and ci (`check-data`) re-hash each citation from the source, and refuse
+a fact whose name is not in the lines it cites (a table, column, key,
+check, index, view, routine and parameter, trigger and its table): a
+citation proves where a fact comes from only when the fact is in it. A
+repo that defines nothing has engine `null` and empty lists, and is not
+in the file; a repo with no endpoints whose section names an engine is
+read like any other.
 
-The kit's diff, by object name: a table, column, view or routine removed,
-a column's type changed or made `NOT NULL`, a new `NOT NULL` column
-without a default, a key, parameters or return type changed are
-`breaking`; a trigger added or removed, a constraint added, a definition,
-default or declared version changed are `warning`; the rest is `info`.
-Each object of a new database is listed as added.
+The kit's diff compares each repo's database with the same repo's, by
+object name. `breaking`: a database, table, column, view or routine
+removed; the engine changed; a column's type changed or made `NOT NULL`;
+a new `NOT NULL` column with no default, identity or computed value; a
+primary, foreign or unique key changed; a view's columns, or a routine's
+parameters, return type or kind, changed. `warning`: a trigger added,
+removed or moved to other events; a foreign key, unique key or check
+added; a check changed; a column made nullable, or its default, identity
+or computed expression changed; a definition or the declared version
+changed. `info`: anything added that is not above (each object of a new
+database is listed), a key, check or index removed, an index changed, and
+a column type newly read from the source. Comparisons ignore the order
+of keys in the extractor's output.
 
 **D43. The runtime contract.**
 `contracts` also writes `contracts/runtime.json`: per backend (a repo
@@ -896,34 +913,49 @@ sign-in method: `sql_login`, `integrated`, `entra_token`, `iam_token` or
 in (scheme: `jwt_bearer`, `cookie_session`, `api_key`, `basic` or `mtls`;
 its settings; the roles claim) and how tenants are kept apart (`column`
 with the columns, `schema`, `database` or `roles`). `database` is `null`
-when the source opens no connection.
+when the source opens no connection, which an endpoint that uses
+database objects rules out.
 
 Each fact is a value with its citations or `{"unresolved": "<reason>"}`;
 absence is never a value ("no auth middleware" is unresolved, saying what
 was looked for), since the source cannot be cited for what it lacks. The
-facts come from the inventory's `runtime` section (D14). A setting is a
+facts come from the inventory's `runtime` section (D14), and the names a
+fact declares (a setting, the driver, the roles claim, a tenant column, a
+pooling option) must be in the lines it cites, as in D42. A setting is a
 name (an environment variable or a configuration key) with its purpose,
-never its value: `check-contracts`, `validate` and `run-extractors` refuse
-anything in the runtime section, the data section or the two contracts
-that looks like a credential, a key, a URL with a password or a long
-encoded value. 6b connects as this file says, and stops on what is
-unresolved.
+never its value. A scan refuses anything that looks like a secret: a
+credential keyword followed by a literal (`Pwd=...;`, `"Password":
+"..."`, `PASSWORD '...'`), a key or certificate, a URL with a password, a
+signed token or a well-known access key format, and any value under a
+key that names a credential; names (of objects, columns, settings) are
+never scanned, so a long name is not a secret, and SQL that only names a
+credential column or parameter (`SET Password = @Hash`) passes.
+`run-extractors`, `extract-data` and `validate` scan the inventory's
+sections; `contracts` scans what it would write and writes nothing on a
+hit (a definition is withheld instead, D42); `validate` and
+`check-contracts` scan the committed `data.json` and `runtime.json`. 6b
+connects as this file says, and stops on what is unresolved.
 
-The kit's diff: a fact changed from one value to another is `breaking` for
-the engine, driver, sign-in method, scheme, roles claim and tenancy (a
-driver version alone is `warning`), `warning` otherwise; a fact no longer
-read from the source is `warning`, a fact newly read `info`; a setting
-added is `warning` (a deployment must set it), removed `info`.
+The kit's diff compares each backend with the same repo's. `breaking`: a
+backend or its database connection removed; the engine, driver, sign-in
+method, scheme, roles claim or tenancy changed from one value to another.
+`warning`: a driver's version or the pooling changed; a fact no longer
+read from the source; a setting added (a deployment must set it) or its
+purpose changed. `info`: a backend or connection added, a fact newly read
+from the source, a setting removed.
 
-Both sections may be added to a frozen inventory (`extract-data`, which
-runs the extractor again and refuses any other change, as
-`extract-types` does); ci re-reads their citations (`check-data`), and
-the graph's hash of an inventory leaves them out, since the graph reads
-the contracts. Phase 3 loads `data.json` (D25): each database object's
-edge into its snapshot gains its columns, keys and indexes or its
-parameters and definition, an object one repo uses and exactly one repo
-defines is that repo's node, and `get_capability` shows each endpoint's
-objects to internal callers.
+Both sections may be added to or changed in a frozen inventory
+(`extract-data`, which runs the extractor again and refuses any other
+change, as `extract-types` does; `check-pr` allows the same), at the
+trust D14 gives types: ci re-reads every citation and the names in it
+(`check-data`), but a value chosen from a fixed list (a sign-in method, a
+scheme, a tenancy model) under a correct citation is the extractor's
+word. The graph's hash of an inventory leaves both sections out, since
+the graph reads the contracts. Phase 3 loads `data.json` (D25): each
+database object's edge into its snapshot gains its columns, keys and
+indexes or its parameters and definition, an object one repo uses and
+exactly one repo defines is that repo's node, and `get_capability` shows
+each endpoint's objects to internal callers.
 
 ## Change log
 
@@ -2631,7 +2663,7 @@ objects to internal callers.
     objects in this pull request, so the third only adds `introspect-db`.
   - **The example's release 1.2**: storage moves to SQL Server
     (`database/` with an SSDT project, three tables, an index, a view, two
-    procedures and a trigger; `src/invoice.repository.ts` runs them;
+    procedures and a trigger; `src/invoices/invoice.repository.ts` runs them;
     `src/config.ts`, `src/database.ts` and `src/auth.ts` give the runtime
     contract a connection, a JWT scheme and settings), and INV-17 caps the
     credit notes on an invoice at its total, checked by the procedure and
@@ -2664,3 +2696,57 @@ objects to internal callers.
     writes and checks its contracts and changelog, refuses a hand-edited
     `data.json` and a forged citation, and loads the objects into the
     graph.
+- 2026-12-07, review of build step 6a, second pull request (three Opus 5.5
+  reviewers: correctness, enforcement and security, docs and hygiene):
+  - **A manifest removed hid every gate.** ci ran a snapshot's gates only
+    while its manifest existed, so a pull request that deleted
+    `snapshots/<label>/manifest.json` could rewrite `runtime.json` and
+    pass. A removed manifest now fails ci (`check-pr manifests`), and the
+    contracts are checked by what the diff touches, for every snapshot
+    with contracts on disk or on the base branch, even one the config no
+    longer names.
+  - **Facts are held to their citations.** A citation was only re-hashed,
+    so a frozen inventory could gain an invented column, or a setting or
+    procedure pointed at any real lines. `contracts` and `check-data` now
+    refuse a fact whose name is not in the lines it cites (D42, D43);
+    `runtime.database` may not be `null` when an endpoint uses database
+    objects. A value picked from a fixed list under a correct citation
+    stays the extractor's word, as D14 accepts for types.
+  - **The secret scan.** It refused ordinary repos (a long key, index or
+    setting name read as "a long encoded value"; SQL such as
+    `SET Password = HASHBYTES(...)` as a credential) and missed
+    `DB_PASSWORD=...`, JSON and Postgres passwords, signed tokens and a
+    credential under a pooling key; its URL pattern was quadratic on a
+    long token. It now skips names, needs a literal after a credential
+    keyword, knows signed tokens and common access key formats, bounds
+    the URL scheme, and flags any value under a credential key.
+    `contracts` scans what it would write before writing; a definition
+    that holds a secret is withheld (`null`, still cited) rather than
+    stopping the pipeline; `validate` scans the committed contracts.
+  - **What profiles document now passes.** An index on an indexed or
+    materialized view is accepted and written under the view; DDL and
+    TRUNCATE-only triggers listed in `detected` are exempt from the
+    both-ways rule, and those `detected` keys travel with `extract-data`;
+    a repo with no endpoints whose `database` names an engine is read.
+  - **The diff.** It ignores key order, calls a column type newly read
+    from the source `info` (and no longer prints `[object Object]`), and
+    makes a changed foreign or unique key `breaking`; D42 and D43 now list
+    every level the code gives. A `changes.json` from the first pull
+    request still validates (`data` and `runtime` are optional in its
+    schema), and `check-contracts` asks for `contracts` to be run again.
+  - **Docs.** The upgrade note says existing inventories need
+    `extract-data`; the T-SQL profile's version is `160`; the profiles
+    agree on when `sign_in` is `url`, qualify the names in their fixtures,
+    and say a citation must contain its name; "API contract" became
+    "contracts" where data and runtime are meant (README, prompts, the
+    graph-load skill, the MCP tool, the CLI group).
+  - **Hygiene.** One `citeLines`, `citedText` and `byCodeUnit` in
+    `shapes.ts`, one column formatter shared with the graph; a dead check
+    (`uncitedProblems`, which the schemas already enforce) and an unused
+    table removed; `unresolved` no longer names a build step.
+  - **Accepted limits.** A trigger or index in one repo on a table
+    another repo defines is refused; when two repos define the same name,
+    `used_by` credits both; a database that moves to another repo reads
+    as removed and added; the scan is a pattern check and cannot see every
+    secret format; inventories under `snapshots/*/inventory/` are, like
+    `tools/`, best guarded by CODEOWNERS.

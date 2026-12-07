@@ -71,7 +71,7 @@ Read every line. Each is `ok`, `warn` or `FAIL`.
 | `shape <endpoint>`               | A warning only: the type is unresolved; the mock API cannot serve that endpoint. Never write a shape yourself                           |
 | `snapshots`                      | No snapshot has a ledger yet: Phases 0 to 2 come first                                                                                  |
 | `shapes <repo>@<label>`          | A warning: run `extract-types` for that snapshot, as `prompts/phase8-contracts.md` says. A FAIL when the repo has no extractor          |
-| `data <repo>@<label>`            | A warning: run `extract-data` for that snapshot, as `prompts/phase8-contracts.md` says. A FAIL when the repo has no extractor           |
+| `data <repo>@<label>`            | A warning: run `extract-data`, which adds the missing sections (`prompts/phase8-contracts.md`). A FAIL when the repo has no extractor   |
 | `oasdiff`, `buf`                 | A person installs `oasdiff` at the pinned version on PATH; `buf` comes with the kit (`npm ci`). Never install either yourself           |
 | `gh`                             | Install the GitHub CLI and sign in with a token that may push one branch to the frontend repo                                           |
 | `write access`                   | A warning only: `chat-pr` pushes one branch to the frontend repo, the kit's only write to a source                                      |

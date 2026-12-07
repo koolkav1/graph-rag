@@ -91,7 +91,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
     'get_capability',
     {
       description: internal
-        ? 'One capability: its scenarios, and its endpoints with screens, handler and file, and once the API contract exists (Phase 8) what each takes and returns.'
+        ? 'One capability: its scenarios, and its endpoints with screens, handler and file, and once the contracts exist (Phase 8) what each takes and returns and the database objects it uses.'
         : 'One capability and its behaviour scenarios.',
       inputSchema: {
         capability: z
