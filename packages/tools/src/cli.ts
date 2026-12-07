@@ -82,6 +82,10 @@ import {
   redesignEnvCommand,
 } from './commands/app.js';
 import {
+  checkContractsCommand,
+  contractsCommand,
+} from './commands/contracts.js';
+import {
   batchReportCommand,
   checkRenderCommand,
   renderCommand,
@@ -179,6 +183,10 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     ],
   },
   {
+    group: 'Phase 8 (the API contract per snapshot)',
+    commands: [contractsCommand],
+  },
+  {
     group: 'Checks',
     commands: [
       validateCommand,
@@ -196,6 +204,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       checkChatPreviewCommand,
       checkConversionCommand,
       checkAcceptanceCommand,
+      checkContractsCommand,
       checkChatCommand,
       checkJobsCommand,
       checkScreensCommand,

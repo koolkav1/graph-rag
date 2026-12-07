@@ -1,6 +1,6 @@
 ---
 name: build-extractor
-description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP and gRPC calls, database objects, request and response type shapes) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo, or prompt phase7-types asks an extractor to add type shapes.
+description: Builds a deterministic extractor program for one source repo that writes its inventory (entry points, routes, HTTP and gRPC calls, database objects, request and response type shapes) in the kit's inventory schema using a compiler or parser, with tests. Use when prompt 0.2 asks for an extractor for a repo, or prompt phase7-types or phase8-contracts asks an extractor to add type shapes.
 ---
 
 # Build an extractor
@@ -59,11 +59,12 @@ For a repo that writes `endpoints` (a backend, or a full-stack repo such as
 Next.js, Nuxt or SvelteKit), the extractor also writes `types` (the shape of every
 type an endpoint's `request_type` or `response_type` names, and of every
 type those reference) and `params` on each endpoint (path, query and header
-parameters). The redesign app's mock API is generated from them (D36). The
+parameters). The redesign app's mock API (D36) and the API contract (D40)
+are generated from them. The
 shared contract is in `references/README.md` ("types and params"); each
 profile that writes endpoints says how its compiler gives them. A new extractor writes
 them from the start. An existing one gains them when prompt
-`phase7-types` asks:
+`phase7-types` or `phase8-contracts` asks:
 
 1. Add the types and params to the extractor, from the compiler's type
    information, never from names or guesses. A type it cannot resolve is

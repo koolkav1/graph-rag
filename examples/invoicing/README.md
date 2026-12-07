@@ -83,6 +83,14 @@ and that no other fact of the frozen 1.1 inventory may change. Then
 `api-client` writes the app's API client for the brief's three endpoints
 (EP-0001, EP-0002 and EP-0004), and ci fails a hand edit to it.
 
+For Phase 8, `recorded/1.0/types/invoicing-backend.json` holds the 1.0
+shapes (the same declarations as 1.1, without the lock endpoint, which 1.1
+adds). The graph end-to-end test adds them with `extract-types`, writes the
+API contract of 1.0 and 1.1 (`kit-tools contracts`), checks both, renders
+oasdiff's "endpoint added" for the lock endpoint into the 1.1 changelog,
+and loads the contracts into the graph. The example has no gRPC service;
+`packages/tools/src/contracts.spec.ts` covers the `.proto` copies.
+
 `recorded/redesign/app/` is the converted app: the five approved screens as
 the `screen-builder` role writes them, in each of the four frameworks.
 `app/<framework>/<screen>/` holds one screen's pull request, as files under

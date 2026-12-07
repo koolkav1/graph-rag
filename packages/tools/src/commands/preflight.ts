@@ -1,3 +1,9 @@
+import {
+  BUF_VERSION,
+  OASDIFF_VERSION,
+  toolProblem,
+} from '../lib/contract-changes.js';
+import { contractShapeGaps, contractSnapshots } from '../lib/contracts.js';
 import { API_DIR, apiClientDrift } from '../lib/api-client.js';
 import { conversionState } from '../lib/conversion.js';
 import {
@@ -89,6 +95,7 @@ const PHASES = [
   'redesign',
   'types',
   'convert',
+  'contracts',
 ] as const;
 type Phase = (typeof PHASES)[number];
 
@@ -264,6 +271,12 @@ export async function preflight(
 
   if (phase === 'convert') {
     convertPreflight(ctx, findings);
+    checkModels(ctx.env, findings);
+    return findings;
+  }
+
+  if (phase === 'contracts') {
+    contractsPreflight(ctx, config, findings);
     checkModels(ctx.env, findings);
     return findings;
   }
@@ -1166,4 +1179,57 @@ function typesPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
       check: `shape ${g.endpoint}`,
       detail: `${g.reason}; the mock API cannot serve it`,
     });
+}
+
+/**
+ * Phase 8 (D40, D41): every snapshot from the baseline on that has a
+ * ledger, its sources cloned, an extractor for each repo whose inventory
+ * lacks shapes, and the pinned oasdiff and buf.
+ */
+function contractsPreflight(ctx: Ctx, config: Config, findings: Finding[]) {
+  const labels = contractSnapshots(ctx.paths, config);
+  findings.push(
+    labels.length
+      ? { level: 'ok', check: 'snapshots', detail: labels.join(', ') }
+      : {
+          level: 'fail',
+          check: 'snapshots',
+          detail: 'no snapshot has a ledger yet; Phases 0 to 2 come first',
+        },
+  );
+  for (const repo of config.repos) {
+    const dir = checkoutPath(ctx.paths, repo);
+    findings.push(
+      exists(join(dir, '.git'))
+        ? { level: 'ok', check: `repo ${repo.id}`, detail: dir }
+        : {
+            level: 'fail',
+            check: `repo ${repo.id}`,
+            detail: `no clone at ${dir}; run npx --no kit-tools clone-sources`,
+          },
+    );
+  }
+  for (const label of labels)
+    for (const gap of contractShapeGaps(ctx.paths, label)) {
+      const repo = config.repos.find((r) => r.id === gap.repo);
+      findings.push({
+        level: repo?.extractor ? 'warn' : 'fail',
+        check: `shapes ${gap.repo}@${label}`,
+        detail: repo?.extractor
+          ? `${gap.reason}; npx --no kit-tools extract-types --snapshot ${label} --repo ${gap.repo} adds them (extractor: ${repo.extractor})`
+          : `${gap.reason}, and the repo has no extractor configured`,
+      });
+    }
+  for (const tool of ['oasdiff', 'buf'] as const) {
+    const problem = toolProblem(tool, ctx.env);
+    findings.push(
+      problem
+        ? { level: 'fail', check: tool, detail: problem }
+        : {
+            level: 'ok',
+            check: tool,
+            detail: tool === 'oasdiff' ? OASDIFF_VERSION : BUF_VERSION,
+          },
+    );
+  }
 }

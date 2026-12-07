@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/proto-index.schema.json",
+  "title": "snapshots/<label>/contracts/proto/index.json",
+  "description": "The .proto files copied as a snapshot's gRPC contract, written by kit-tools contracts: per repo, the commit, the folder imports are written from, and each file with its sha256 and the services it declares. check-evidence re-reads every file from git at the manifest commit.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "root": {
+            "type": "string",
+            "pattern": "^(|(?!.*(^|/)\\.\\.?/)[^/\\\\]([^\\\\]*/)?)$"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "pattern": "^(?!.*(^|/)\\.\\.?/)[^/\\\\][^\\\\]*\\.proto$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "services": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": ["path", "sha256", "services"]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["repo", "commit", "root", "files"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "repos"]
+}

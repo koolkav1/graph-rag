@@ -36,8 +36,18 @@ jobs:
         run: npx prettier --check .
       - run: npx nx run kit:test:scripts
       - run: npx nx run kit:check:vendor
+      # Phase 8 (D41): oasdiff, which the tools and graph tests run, pinned
+      # and checked against its release checksum. buf is a dependency.
+      - name: Install oasdiff 1.42.0
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/oasdiff.tar.gz" https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_amd64.tar.gz
+          echo "38e86350eac8a1cb6e0dfe2e87b0fee04ebb44f552e2db693ce7284cbaed9462  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/oasdiff"
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP/oasdiff" oasdiff
+          echo "$RUNNER_TEMP/oasdiff" >> "$GITHUB_PATH"
+
       # kit-tools and kit-graph: unit tests and the end-to-end run over
-      # examples/invoicing (Phases 0 to 6, on the in-memory graph store); the
+      # examples/invoicing (Phases 0 to 8, on the in-memory graph store); the
       # Nx plugin (@graph-rag-kit/nx) and its init generator
       - run: npx nx run-many -t build typecheck test -p tools graph nx
 

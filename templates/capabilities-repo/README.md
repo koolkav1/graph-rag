@@ -98,6 +98,10 @@ a starting point for how the app could look, not a specification.
   to the logins of the people who approve the screens of the redesign
   (`ROADMAP_DECIDERS` is used when it is not set), and add
   `redesign/screens/decision.json` to `CODEOWNERS` with them.
+- Before Phase 8: install [oasdiff](https://github.com/oasdiff/oasdiff)
+  1.42.0 where agents run, on the `PATH` or named in `OASDIFF_BIN`. buf
+  comes with the kit (`@bufbuild/buf`). Both shipped workflows install
+  oasdiff themselves.
 - Phase 7's sample app: set `REDESIGN_FRAMEWORK` (`angular`, `react`,
   `next` or `vue`) in `.env`, and `REDESIGN_STATE` to change the state
   management. When `status` asks, run

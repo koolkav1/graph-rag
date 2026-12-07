@@ -99,6 +99,26 @@ export class Paths {
     return join(this.snapshotDir(label), 'changelog.json');
   }
 
+  // Phase 8
+  contractsDir(label: string) {
+    return join(this.snapshotDir(label), 'contracts');
+  }
+  /** The HTTP endpoints' contract, OpenAPI 3.1 (written by contracts). */
+  openapi(label: string) {
+    return join(this.contractsDir(label), 'openapi.yaml');
+  }
+  /** Copies of the gRPC services' .proto files, by repo, and index.json. */
+  protoDir(label: string) {
+    return join(this.contractsDir(label), 'proto');
+  }
+  protoIndex(label: string) {
+    return join(this.protoDir(label), 'index.json');
+  }
+  /** What changed in the contracts since the previous snapshot (oasdiff, buf breaking). */
+  contractChanges(label: string) {
+    return join(this.contractsDir(label), 'changes.json');
+  }
+
   // Phase 5
   get roadmapDir() {
     return join(this.root, 'roadmap');

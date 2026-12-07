@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/contract-changes.schema.json",
+  "title": "snapshots/<label>/contracts/changes.json",
+  "description": "What changed in the API contract since the previous snapshot, written by kit-tools contracts: oasdiff's changelog of openapi.yaml (level breaking, warning or info) and buf breaking's findings for the copied .proto files. ci runs both tools again and compares.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "from": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "openapi": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "level": {
+                "enum": ["breaking", "warning", "info"]
+              },
+              "text": {
+                "type": "string"
+              },
+              "operation": {
+                "type": ["string", "null"]
+              },
+              "path": {
+                "type": ["string", "null"]
+              },
+              "operation_id": {
+                "type": ["string", "null"]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "level",
+              "text",
+              "operation",
+              "path",
+              "operation_id"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["tool", "changes"]
+    },
+    "proto": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rules": {
+          "type": "string",
+          "minLength": 1
+        },
+        "breaking": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "line": {
+                "type": ["integer", "null"]
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": ["path", "line", "type", "message"]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["tool", "rules", "breaking"]
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "from", "openapi", "proto"]
+}

@@ -1,6 +1,6 @@
 ---
 name: graph-load
-description: Loads the capabilities repo into the graph store (Neo4j) with kit-graph, embeds new text, and reads the result; explains the settings, a local Neo4j, incremental reloads and what each failure means. Use in the Phase 3 prompt, and whenever status says the graph is behind the files.
+description: Loads the capabilities repo (including each snapshot's API contract, Phase 8) into the graph store (Neo4j) with kit-graph, embeds new text, and reads the result; explains the settings, a local Neo4j, incremental reloads and what each failure means. Use in the Phase 3 prompt, and whenever status says the graph is behind the files.
 ---
 
 # Load the graph

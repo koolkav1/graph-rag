@@ -46,6 +46,8 @@ export {
 } from './lib/graph-inputs.js';
 export { scenarioIdOf } from './commands/ledger.js';
 export type { Changelog } from './commands/changelog.js';
+export { contractsStatus } from './commands/flow.js';
+export { type ProtoIndex } from './lib/contracts.js';
 export { GRPC_ROUTE, grpcMethod, isGrpc } from './lib/grpc.js';
 export {
   attributeTraffic,

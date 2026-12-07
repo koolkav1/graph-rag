@@ -64,6 +64,8 @@ copy(
 );
 copy(join(tools, 'schemas'), join(kit, 'bin', 'schemas'));
 copy(join(tools, 'chat'), join(kit, 'bin', 'chat'));
+// Third-party files the bundles carry, with their licences (D39).
+copy(join(tools, 'vendor'), join(kit, 'bin', 'vendor'));
 copy(
   need(join(graph, 'kit-graph.mjs'), 'run nx run graph:build'),
   join(kit, 'bin', 'kit-graph.mjs'),

@@ -31,6 +31,11 @@ import { checkRoadmapPr, type DeciderRules } from '../lib/roadmap.js';
 import { checkScreenDecisionPr } from '../lib/screens.js';
 import { onlyShapesDiffer, shapeProblems } from '../lib/shapes.js';
 import {
+  contractEvidenceProblems,
+  openapiSchemaProblems,
+} from '../lib/contracts.js';
+import { gitSources } from './contracts.js';
+import {
   deltaContext,
   deltaProblems,
   loadDeltaInputs,
@@ -77,6 +82,8 @@ export function schemaFor(
     [/^snapshots\/[^/]+\/data\/scenarios\/[^/]+\.json$/, 'scenarios'],
     [/^snapshots\/[^/]+\/data\/verify\/[^/]+\.json$/, 'verify'],
     [/^snapshots\/[^/]+\/changelog\.json$/, 'changelog'],
+    [/^snapshots\/[^/]+\/contracts\/proto\/index\.json$/, 'proto-index'],
+    [/^snapshots\/[^/]+\/contracts\/changes\.json$/, 'contract-changes'],
     [/^graph\/loaded(\.client)?\.json$/, 'graph-loaded'],
     [/^client-projection\.yaml$/, 'client-projection', true],
     [/^triage\/labels\.json$/, 'triage-labels'],
@@ -113,6 +120,17 @@ export function validateRepo(root: string): string[] {
     ];
   for (const file of listFiles(root)) {
     if (file.startsWith('node_modules/') || file.startsWith('.git/')) continue;
+    // Phase 8: the API contract is OpenAPI 3.1, checked against its own
+    // schema (D40).
+    if (/^snapshots\/[^/]+\/contracts\/openapi\.yaml$/.test(file)) {
+      try {
+        for (const p of openapiSchemaProblems(readYaml(`${root}/${file}`)))
+          problems.push(`${file} ${p}`);
+      } catch (err) {
+        problems.push((err as Error).message);
+      }
+      continue;
+    }
     const rule = schemaFor(file);
     if (!rule) continue;
     try {
@@ -247,11 +265,19 @@ export const checkEvidenceCommand: Command = {
     const files = idsFor(ctx, snapshot, 'evidence').flatMap((id) =>
       loadEvidence(ctx.paths, snapshot, id),
     );
+    // Phase 8: the contract's citations and .proto copies are evidence too.
+    const contract =
+      exists(ctx.paths.openapi(snapshot)) && !list(ctx, 'ids').length;
     return report(
       ctx,
       'check-evidence',
-      checkEvidenceFiles(files, manifest, gitReader(ctx)),
-      `ok (${files.length} files)`,
+      [
+        ...checkEvidenceFiles(files, manifest, gitReader(ctx)),
+        ...(contract
+          ? contractEvidenceProblems(ctx.paths, snapshot, gitSources(ctx.paths))
+          : []),
+      ],
+      `ok (${files.length} files${contract ? ', and the contract' : ''})`,
     );
   },
 };
@@ -591,7 +617,7 @@ export function checkPr(
   // 2. Rendered files change only together with the data they are rendered from.
   const anyData = changed.some(
     (f) =>
-      /^snapshots\/[^/]+\/(data\/|diff\/|ledger\.json$|capabilities\.yaml$)/.test(
+      /^snapshots\/[^/]+\/(data\/|diff\/|ledger\.json$|capabilities\.yaml$|contracts\/changes\.json$)/.test(
         f,
       ) || f.startsWith('ids/'),
   );
@@ -617,7 +643,9 @@ export function checkPr(
         f.startsWith('data/') ||
         f.startsWith('diff/') ||
         f === 'ledger.json' ||
-        f === 'capabilities.yaml',
+        f === 'capabilities.yaml' ||
+        // Phase 8: the changelog renders the contract changes (D41).
+        f === 'contracts/changes.json',
     );
     if (
       rendered.length &&

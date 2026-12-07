@@ -23,7 +23,10 @@ its stack declares services or hides calls.
 
 ## Endpoints
 
-- One endpoint per rpc the server implements, `params: []`.
+- One endpoint per rpc the server implements, `params: []`. An rpc of a
+  served service that the server leaves unimplemented goes, by its full
+  name, in `detected.grpc_unimplemented`: Phase 8 copies the service's
+  `.proto` as its contract and fails an rpc that is neither (D40).
 - `request_type` and `response_type` are the input and output message full
   names (`invoicing.v1.GetInvoiceRequest`). A streaming method names its
   messages and is listed in `detected.grpc_streaming`.

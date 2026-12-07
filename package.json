@@ -15,6 +15,7 @@
     "install-skills": "bash scripts/install-skills.sh"
   },
   "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
     "@nx/esbuild": "24.1.0",
     "@nx/js": "24.1.0",
     "@nx/plugin": "24.1.0",

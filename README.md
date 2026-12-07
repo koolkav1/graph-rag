@@ -9,12 +9,13 @@ against your own repositories; it writes everything to a private
 **capabilities repo** through pull requests that you review. Nothing about your
 product ever comes back to this repo.
 
-> **Status:** Phases 0 to 5 are ready: bootstrap, extractors, git and Jira
+> **Status:** Phases 0 to 8 are ready: bootstrap, extractors, git and Jira
 > history, the capability taxonomy, evidence-backed scenarios, the walk from
 > release to release with a changelog per release, the knowledge graph, the
-> MCP server and triage service with an evaluation against Jira history, and
-> the gap analysis with a roadmap a person signs off. Later phases land in
-> order. See [docs/DECISIONS.md](docs/DECISIONS.md) for
+> MCP server and triage service with an evaluation against Jira history,
+> the gap analysis with a roadmap a person signs off, the chat panel's
+> designs and draft pull request, the first screens of a redesigned app,
+> and the API contract of every release. Later phases land in order. See [docs/DECISIONS.md](docs/DECISIONS.md) for
 > the design.
 
 ## How it works
@@ -35,6 +36,7 @@ CI checks act as gates, and every batch of work is one pull request.
 | 5.5   | Designs for a chat and query panel inside your existing app                                                           |
 | 6     | That chat panel built into your existing frontend, as a draft pull request                                            |
 | 7     | Five redesigned screens as a working sample app, in your choice of framework                                          |
+| 8     | The API contract of every release: OpenAPI 3.1 for HTTP, the `.proto` files for gRPC, and what changed between them   |
 
 Releases are configured as **snapshots**: a label plus the branch, tag or
 commit in each repo. Phase 1 builds the baseline from the first one; Phase 2
@@ -56,6 +58,9 @@ walks forward by diff.
 - For Phases 5.5 to 7: a Google Stitch API key (or a person exporting screens
   from Claude Design), and for Phase 6 the GitHub CLI with a token that may
   push one branch to the frontend repo
+- For Phase 8: [oasdiff](https://github.com/oasdiff/oasdiff) 1.42.0 on the
+  `PATH` where agents run (or named in `OASDIFF_BIN`); buf comes with the
+  kit
 
 ## Quick start
 
@@ -114,7 +119,10 @@ npx nx migrate --run-migrations
 
 Every release's migration replaces the kit-owned files with its own, and
 `kit-tools ci` fails if they differ from the installed version afterwards.
-Once the sample app exists, also run `npx --no kit-tools api-client`
+Once Phase 8 has run, also run `npx --no kit-tools contracts --snapshot
+<label>` for each snapshot in order (a release that changes what it writes
+fails `check-contracts` until then; one that moves the oasdiff pin needs it
+installed again). Once the sample app exists, also run `npx --no kit-tools api-client`
 (once it has its API client) and `npx --no kit-tools chat-preview`, and
 commit what they change: ci compares both with what the installed kit
 writes. An app made before the chat designs preview also needs
@@ -144,6 +152,7 @@ writes. An app made before the chat designs preview also needs
 | `phase7-design`       | The approved screens' designs, mapped onto your theme tokens                |
 | `phase7-types`        | The request and response shapes of the screens' endpoints                   |
 | `phase7-convert`      | One screen in the sample app, with an acceptance test per scenario          |
+| `phase8-contracts`    | The API contract of every snapshot, and what changed in it between them     |
 | `continue-flow`       | Whichever of the above comes next                                           |
 
 Every prompt ends in a pull request. A person merges taxonomy and batch pull
@@ -274,6 +283,30 @@ and checks their results (`kit-tools check-acceptance`). Built with
 at `/preview/chat`, drawn with its theme, for review
 (`kit-tools chat-preview` writes those pages from them).
 
+## The API contract of every release (Phase 8)
+
+After Phase 7, `kit-tools contracts` writes each snapshot's API contract
+into `snapshots/<label>/contracts/`, from the inventories, the taxonomy and
+the source at that snapshot's commit; no model fills a field: an
+`openapi.yaml` (OpenAPI 3.1) with every HTTP endpoint's path, method,
+parameters, request and response shapes, required roles and capability,
+plus the other entry points (jobs, messages) in `x-entry-points`; and, for
+a gRPC service, its `.proto` files copied as they were at that commit.
+Every element cites the source lines it came from, which ci re-reads (a
+library type, with no source in your repos, is marked `x-library`
+instead). The
+inventory records no status codes, media types or validation rules, so
+the contract states none: every response is `default` and every body
+JSON. From the second snapshot on, `changes.json` records what changed,
+from [oasdiff](https://github.com/oasdiff/oasdiff) for the OpenAPI
+(breaking changes flagged) and `buf breaking` for the `.proto` files, and
+the changelog shows it. `kit-tools check-contracts` holds each contract to
+the OpenAPI schema, to the inventory both ways, and to what the tools
+write now. The graph then loads it, so the MCP tool `get_capability`
+tells internal callers what each endpoint takes and returns. `buf` comes with the kit; `oasdiff` 1.42.0 is
+a person's install (the shipped `capabilities-checks` workflow installs
+it).
+
 ## Harness support
 
 | Harness                     | Skills folder it reads                                    | How runs start                      |
@@ -318,8 +351,9 @@ says so, and the generated app shows a banner saying so.
 
 ## Roadmap
 
-- Phase prompts and tools, in phase order (next: the backend's API and data
-  contracts)
+- Phase prompts and tools, in phase order (next: the backend's data and
+  runtime contracts, from its source and an optional read-only look at a
+  database)
 - Endpoints the approved screens' designs assume but the backend lacks,
   such as a list of a month's invoices for closing the month, or a read of
   a refused credit note for explaining it: Phase 7 converts a screen with
@@ -341,7 +375,7 @@ This is an [Nx](https://nx.dev) workspace. Run tasks through Nx:
 
 ```sh
 npm ci
-npx nx run-many -t build typecheck test -p tools graph nx  # kit-tools, kit-graph (incl. the end-to-end example) and the plugin
+npx nx run-many -t build typecheck test -p tools graph nx  # kit-tools, kit-graph (incl. the end-to-end example; needs oasdiff 1.42.0 on PATH) and the plugin
 npx nx run nx-e2e:e2e           # the plugin from a local registry, set up as in the Quick start (npm, and pnpm if installed), then the sample app and the recorded converted app; KIT_E2E_FRAMEWORKS=angular,react,vue,next picks the frameworks, KEEP_E2E=1 keeps the workspaces
 npx nx run kit:test:scripts     # installer, kit-file, vendoring and deny-list tests
 npx nx run kit:check:vendor     # vendored skills match their pinned upstream
@@ -381,4 +415,7 @@ and product names, Jira keys, internal hosts), one per line, in
 ## Licence
 
 MIT. Third-party skills under `skills/vendor/` keep their own licences; see
-[skills/vendor/NOTICE.md](skills/vendor/NOTICE.md).
+[skills/vendor/NOTICE.md](skills/vendor/NOTICE.md). The OpenAPI 3.1 schema
+the tools check contracts against is the OpenAPI Initiative's, under
+Apache-2.0; see
+[packages/tools/src/vendor/openapi-3.1/NOTICE.md](packages/tools/src/vendor/openapi-3.1/NOTICE.md).

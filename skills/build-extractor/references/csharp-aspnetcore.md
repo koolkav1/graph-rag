@@ -109,7 +109,8 @@ Grpc.Tools package (`tools/linux_x64/protoc`, includes in
 (`csharp_namespace`, else the package in PascalCase) is the base's
 namespace; when that leaves two, the endpoint is unresolved. One endpoint
 per rpc `T` overrides (symbol `T.<Method>`, the rpc name as written); the
-rest answer Unimplemented and go in `detected.grpc_unimplemented`. `auth`
+rest answer Unimplemented and go in `detected.grpc_unimplemented`, by
+full name (`<package.Service>/<Method>`). `auth`
 as for controllers, plus `RequireAuthorization` on `MapGrpcService`. JSON
 transcoding (`AddJsonTranscoding()`, `google.api.http` options) adds one
 HTTP endpoint per rule, symbol `T.<Method>~2`, `~3`...

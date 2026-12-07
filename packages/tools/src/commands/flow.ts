@@ -8,7 +8,7 @@ import { chatPreviewDrift } from '../lib/chat-preview.js';
 import { conversionProblems, conversionState } from '../lib/conversion.js';
 import { checkoutPath, loadConfig, repoById } from '../lib/config.js';
 import { type Command, type Ctx, flag, report } from '../lib/command.js';
-import { git } from '../lib/git.js';
+import { git, showFile } from '../lib/git.js';
 import type { Paths } from '../lib/paths.js';
 import { graphState } from '../lib/graph-inputs.js';
 import { exists, listFiles, UserError } from '../lib/io.js';
@@ -73,6 +73,13 @@ import {
   validateRepo,
 } from './checks.js';
 import { checkSkills } from './preflight.js';
+import { checkContracts, gitSources } from './contracts.js';
+import {
+  contractEvidenceProblems,
+  contractShapeGaps,
+  contractSnapshots,
+} from '../lib/contracts.js';
+import { contractBase, toolProblem } from '../lib/contract-changes.js';
 import { renderDiff, rootChangelogDiff } from './render.js';
 
 export interface Status {
@@ -615,11 +622,93 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
       who: 'agent',
       pending: [...pending, ...unresolved],
     };
+  // Phase 8 always follows Phase 7 (D40).
+  return contractsStatus(
+    ctx,
+    'Phase 7 complete: every approved screen is converted',
+    [
+      ...pending,
+      ...unresolved,
+      'Review the screens in the app, and the chat designs at /preview/chat in a build with REDESIGN_PREVIEW_CHAT=true',
+    ],
+  );
+}
+
+/**
+ * Phase 8 (D40, D41): the API contract of every snapshot from the baseline
+ * on, in config order, written and passing check-contracts. All snapshots
+ * go in one pull request, so the graph reloads once after it.
+ */
+export function contractsStatus(
+  ctx: Ctx,
+  done: string,
+  pending: string[],
+): Status {
+  const p = ctx.paths;
+  const config = loadConfig(p);
+  const next = 'Follow prompts/phase8-contracts.md';
+  const labels = contractSnapshots(p, config);
+  // What the checks need is set up first: it is not the contract's fault.
+  const missingTools = labels.some((l) => contractBase(config, l))
+    ? (['oasdiff', 'buf'] as const)
+        .map((t) => toolProblem(t, ctx.env))
+        .filter((x): x is string => !!x)
+    : [];
+  if (missingTools.length)
+    return {
+      stage: `${done}; Phase 8 needs the pinned contract tools`,
+      next: `A person installs them where agents run: ${missingTools.join('; ')}`,
+      who: 'person',
+      pending,
+    };
+  const unclones = config.repos.filter((r) => !exists(checkoutPath(p, r)));
+  if (unclones.length)
+    return {
+      stage: `${done}; Phase 8 reads the sources, which are not cloned (${unclones.map((r) => r.id).join(', ')})`,
+      next: 'Run npx --no kit-tools clone-sources, then npx --no kit-tools status',
+      who: 'agent',
+      pending,
+    };
+  for (const label of labels) {
+    let gaps: ReturnType<typeof contractShapeGaps>;
+    try {
+      gaps = contractShapeGaps(p, label);
+    } catch (err) {
+      gaps = [{ repo: '?', reason: (err as Error).message }];
+    }
+    if (gaps.length)
+      return {
+        stage: `${done}; Phase 8: the inventories of ${label} lack shapes for the API contract (${gaps.map((g) => `${g.repo}: ${g.reason}`).join('; ')})`,
+        next,
+        who: 'agent',
+        pending,
+      };
+    if (!exists(p.openapi(label)))
+      return {
+        stage: `${done}; Phase 8: the API contract of ${label} is not written yet`,
+        next,
+        who: 'agent',
+        pending,
+      };
+    let problems: string[];
+    try {
+      problems = checkContracts(p, label, gitSources(p), ctx.env);
+    } catch (err) {
+      problems = [(err as Error).message];
+    }
+    if (problems.length)
+      return {
+        stage: `${done}; Phase 8: the API contract of ${label} does not pass check-contracts (${problems[0]})`,
+        next: `${next}, to write the contracts again from ${label} on`,
+        who: 'agent',
+        pending,
+      };
+  }
   return {
-    stage: `${generated}, and every approved screen is converted`,
-    next: 'Nothing more for now: review the screens in the app, and the chat designs at /preview/chat in a build with REDESIGN_PREVIEW_CHAT=true',
+    stage: 'Phase 8 complete: the API contract of every snapshot is written',
+    next: 'Nothing more for now: the contracts are in snapshots/<label>/contracts/, and the contract changes in CHANGELOG.md',
     who: 'person',
-    pending: [...pending, ...unresolved],
+    pending,
   };
 }
 
@@ -719,9 +808,11 @@ function touchedSnapshots(
     .map((s) => s.label)
     .filter((l) => exists(ctx.paths.manifest(l)));
   if (!base) return all;
+  // --no-renames: a file renamed out of a snapshot still touches it.
   const changed = git(ctx.paths.root, [
     'diff',
     '--name-only',
+    '--no-renames',
     `${base}...HEAD`,
   ]).split('\n');
   if (
@@ -822,7 +913,8 @@ export const ciCommand: Command = {
     if (!exists(ctx.paths.config)) return report(ctx, 'ci', problems);
 
     const config = loadConfig(ctx.paths);
-    for (const label of touchedSnapshots(ctx, base, config)) {
+    const touched = touchedSnapshots(ctx, base, config);
+    for (const label of touched) {
       const manifest = loadOptional<Manifest>(
         ctx.paths.manifest(label),
         'manifest',
@@ -884,6 +976,43 @@ export const ciCommand: Command = {
         step(`check-ledger ${label}`, checkLedger(ctx, label));
       if (exists(ctx.paths.taxonomy(label)) && exists(ctx.paths.ledger(label)))
         step(`check-render ${label}`, renderDiff(ctx.paths, label));
+    }
+    // Phase 8 (D40, D41): a contract is checked when its snapshot changes,
+    // and when the snapshot it is compared with does, since its changelog
+    // reads both.
+    // A contract the base branch had and this pull request removed is a
+    // failure too: contracts are written by contracts and never removed.
+    const hadContract = (label: string) =>
+      !!base &&
+      showFile(
+        ctx.paths.root,
+        base,
+        `snapshots/${label}/contracts/openapi.yaml`,
+      ) !== null;
+    for (const label of config.snapshots.map((s) => s.label)) {
+      if (!exists(ctx.paths.contractsDir(label))) {
+        if (hadContract(label))
+          step(`check-contracts ${label}`, [
+            `snapshots/${label}/contracts/ was removed; run npx --no kit-tools contracts --snapshot ${label}`,
+          ]);
+        continue;
+      }
+      const from = contractBase(config, label);
+      if (!touched.includes(label) && !(from && touched.includes(from)))
+        continue;
+      for (const l of [label, ...(from ? [from] : [])])
+        if (exists(ctx.paths.manifest(l)))
+          ensureSources(
+            ctx,
+            config,
+            loadOptional<Manifest>(ctx.paths.manifest(l), 'manifest')!,
+          );
+      step(`check-contracts ${label}`, () =>
+        checkContracts(ctx.paths, label, gitSources(ctx.paths), ctx.env),
+      );
+      step(`check-evidence ${label} contract`, () =>
+        contractEvidenceProblems(ctx.paths, label, gitSources(ctx.paths)),
+      );
     }
     step('check-render CHANGELOG.md', rootChangelogDiff(ctx.paths));
     if (exists(ctx.paths.roadmapProposals))
