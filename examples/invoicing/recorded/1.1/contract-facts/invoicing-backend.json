@@ -1,0 +1,28 @@
+{
+  "$comment": "What the invented backend's extractor adds once it writes the database and runtime sections (recorded-extractor.mjs --data merges it into the recorded inventory). kit-tools extract-data then adds it to the committed 1.1 inventory.",
+  "database": {
+    "engine": null,
+    "version": null,
+    "evidence": [],
+    "tables": [],
+    "indexes": [],
+    "views": [],
+    "routines": [],
+    "triggers": []
+  },
+  "runtime": {
+    "database": null,
+    "auth": {
+      "scheme": {
+        "unresolved": "the roles come from the Roles decorator of ../framework, which is not in the repo; no sign-in setup is in the source"
+      },
+      "settings": [],
+      "roles_claim": {
+        "unresolved": "the roles come from the Roles decorator of ../framework, which is not in the repo; no sign-in setup is in the source"
+      }
+    },
+    "tenancy": {
+      "unresolved": "no tenant column or filter in the source: invoices are kept in memory with no tenant"
+    }
+  }
+}

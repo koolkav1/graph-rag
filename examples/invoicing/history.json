@@ -29,6 +29,15 @@
         "message": "Lock invoices after month end (#9)",
         "pr_branch": "feature/INV-7-lock-invoices"
       }
+    ],
+    "1.2": [
+      {
+        "message": "Add the invoicing database project"
+      },
+      {
+        "message": "Cap credit notes at the invoice total (#12)",
+        "pr_branch": "feature/INV-17-credit-note-cap"
+      }
     ]
   },
   "frontend": {
@@ -44,6 +53,7 @@
       {
         "message": "Bump dependencies"
       }
-    ]
+    ],
+    "1.2": []
   }
 }

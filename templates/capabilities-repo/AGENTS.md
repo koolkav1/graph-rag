@@ -92,61 +92,63 @@ kit is upgraded; put local notes in `AGENTS.local.md`.
 
 ## Layout
 
-| Path                                                | Holds                                                             |
-| --------------------------------------------------- | ----------------------------------------------------------------- |
-| `capabilities.config.yaml`                          | Source repos, snapshots, Jira settings                            |
-| `snapshots/<label>/manifest.json`                   | The exact commits a snapshot was taken from                       |
-| `snapshots/<label>/inventory/`                      | Extractor output per repo, and `join.json`                        |
-| `snapshots/<label>/capabilities.yaml`               | The approved capability taxonomy                                  |
-| `snapshots/<label>/ledger.json`, `run-config.json`  | Phase 1 or 2 progress and controls                                |
-| `snapshots/<label>/data/`                           | Evidence, scenarios and verifier verdicts per endpoint            |
-| `snapshots/<label>/diff/`                           | Phase 2: what changed since the previous snapshot                 |
-| `snapshots/<label>/data/deltas/`, `delta-verify/`   | Phase 2: scenario deltas and their audits                         |
-| `snapshots/<label>/capabilities/`, `index.md`       | Rendered Markdown (never edit)                                    |
-| `snapshots/<label>/changelog.md`, `.json`           | Rendered changelog of a later snapshot (never edit)               |
-| `CHANGELOG.md`                                      | Every changelog, newest first (rendered, never edit)              |
-| `graph/loaded.json`                                 | Phase 3: what the graph store holds (written by load)             |
-| `triage/labels.json`                                | Phase 4: hand-labelled triage outcomes (a person's)               |
-| `triage/eval/`                                      | Phase 4: triage evaluation against Jira history                   |
-| `client-projection.yaml`                            | What clients may see in client mode (a person's)                  |
-| `roadmap/signals.json`                              | Phase 5: gap signals from the graph (written by gaps)             |
-| `roadmap/proposals.json`                            | Phase 5: items the `gap-analyst` role proposes                    |
-| `roadmap/roadmap.json`                              | Phase 5: roadmap records; decisions are a person's                |
-| `inputs/traffic.json`                               | Optional requests per endpoint (a person's export)                |
-| `inputs/design/tokens.json`                         | Optional company theme, DTCG JSON (a person's)                    |
-| `redesign/theme.css`, `redesign/DESIGN.md`          | Phase 5.5: the theme from the tokens (written by tool)            |
-| `redesign/chat/brief.json`                          | Phase 5.5: what the design tool is asked to draw                  |
-| `redesign/chat/designs/<screen>/`                   | Phase 5.5: each design and its normalized HTML                    |
-| `redesign/inputs/claude-design/<screen>/index.html` | A screen a person exported from Claude Design (brief `key`)       |
-| `redesign/chat/stitch.json`                         | Phase 5.5: the Stitch project and each screen (written by tool)   |
-| `redesign/tokens.provisional.json`                  | Phase 5.5: a theme taken from the designs (written by tool)       |
-| `redesign/conventions/<repo>.json`                  | Phase 6: the frontend's conventions (written by tool)             |
-| `redesign/chat/pull-request.json`                   | Phase 6: the chat panel's draft pull request                      |
-| `redesign/jobs/`                                    | Phase 6: job inputs (tool) and user jobs (a role)                 |
-| `redesign/screens/inputs.json`                      | Phase 7: each job's ranking facts (written by tool)               |
-| `redesign/screens/ranking.json`                     | Phase 7: the jobs ranked by the `screen-ranker` role              |
-| `redesign/screens/decision.json`                    | Phase 7: the screens a person approved (a person's)               |
-| `redesign/screens/brief.json`, `designs/<screen>/`  | Phase 7: what to draw per screen, and each design                 |
-| `redesign/screens/stitch.json`                      | Phase 7: the Stitch project and each screen (written by tool)     |
-| `apps/redesign-web`, `apps/redesign-web-e2e`        | Phase 7: the sample app and its smoke test (a person installs)    |
-| `apps/redesign-web/src/app/api/`                    | Phase 7: the app's API client (written by `api-client`)           |
-| `apps/redesign-web/src/app/<screen>/`               | Phase 7: a converted screen (the `screen-builder` role)           |
-| `apps/redesign-web-e2e/src/<screen>.spec.ts`        | Phase 7: its acceptance tests, one per scenario of its job        |
-| `apps/redesign-web-e2e/src/<screen>.verify.json`    | Phase 7: the `acceptance-verifier`'s reading of those tests       |
-| `apps/redesign-web/src/app/mock-api/`               | Phase 7, Next.js: the route for the mock's answers (`api-client`) |
-| `apps/redesign-web-e2e/src/support/mock-api.ts`     | Phase 7: answers for the mock (written by `api-client`)           |
-| `apps/redesign-web/src/app/preview/`                | Phase 7: the chat designs preview (written by `chat-preview`)     |
-| `snapshots/<label>/contracts/openapi.yaml`          | Phase 8: the HTTP API contract, OpenAPI 3.1 (`contracts`)         |
-| `snapshots/<label>/contracts/proto/`                | Phase 8: the gRPC services' `.proto` files, copied (`contracts`)  |
-| `snapshots/<label>/contracts/changes.json`          | Phase 8: what changed since the snapshot before (oasdiff, buf)    |
-| `history/`, `jira/`                                 | Git history, Jira issues and ticket links                         |
-| `ids/`                                              | Permanent endpoint and scenario ids (append-only)                 |
-| `tools/extract-<repo>/`                             | The extractor built for each source repo                          |
-| `kit-install.json`                                  | The kit version and the choices it was installed with             |
-| `npx --no kit-tools`                                | The kit's deterministic commands (from `@graph-rag-kit/nx`)       |
-| `npx --no kit-graph`                                | Graph load, MCP server, triage, its evaluation, gaps, Stitch      |
-| `schemas/`                                          | JSON Schema for every data file                                   |
-| `prompts/`                                          | What to do, phase by phase                                        |
+| Path                                                | Holds                                                               |
+| --------------------------------------------------- | ------------------------------------------------------------------- |
+| `capabilities.config.yaml`                          | Source repos, snapshots, Jira settings                              |
+| `snapshots/<label>/manifest.json`                   | The exact commits a snapshot was taken from                         |
+| `snapshots/<label>/inventory/`                      | Extractor output per repo, and `join.json`                          |
+| `snapshots/<label>/capabilities.yaml`               | The approved capability taxonomy                                    |
+| `snapshots/<label>/ledger.json`, `run-config.json`  | Phase 1 or 2 progress and controls                                  |
+| `snapshots/<label>/data/`                           | Evidence, scenarios and verifier verdicts per endpoint              |
+| `snapshots/<label>/diff/`                           | Phase 2: what changed since the previous snapshot                   |
+| `snapshots/<label>/data/deltas/`, `delta-verify/`   | Phase 2: scenario deltas and their audits                           |
+| `snapshots/<label>/capabilities/`, `index.md`       | Rendered Markdown (never edit)                                      |
+| `snapshots/<label>/changelog.md`, `.json`           | Rendered changelog of a later snapshot (never edit)                 |
+| `CHANGELOG.md`                                      | Every changelog, newest first (rendered, never edit)                |
+| `graph/loaded.json`                                 | Phase 3: what the graph store holds (written by load)               |
+| `triage/labels.json`                                | Phase 4: hand-labelled triage outcomes (a person's)                 |
+| `triage/eval/`                                      | Phase 4: triage evaluation against Jira history                     |
+| `client-projection.yaml`                            | What clients may see in client mode (a person's)                    |
+| `roadmap/signals.json`                              | Phase 5: gap signals from the graph (written by gaps)               |
+| `roadmap/proposals.json`                            | Phase 5: items the `gap-analyst` role proposes                      |
+| `roadmap/roadmap.json`                              | Phase 5: roadmap records; decisions are a person's                  |
+| `inputs/traffic.json`                               | Optional requests per endpoint (a person's export)                  |
+| `inputs/design/tokens.json`                         | Optional company theme, DTCG JSON (a person's)                      |
+| `redesign/theme.css`, `redesign/DESIGN.md`          | Phase 5.5: the theme from the tokens (written by tool)              |
+| `redesign/chat/brief.json`                          | Phase 5.5: what the design tool is asked to draw                    |
+| `redesign/chat/designs/<screen>/`                   | Phase 5.5: each design and its normalized HTML                      |
+| `redesign/inputs/claude-design/<screen>/index.html` | A screen a person exported from Claude Design (brief `key`)         |
+| `redesign/chat/stitch.json`                         | Phase 5.5: the Stitch project and each screen (written by tool)     |
+| `redesign/tokens.provisional.json`                  | Phase 5.5: a theme taken from the designs (written by tool)         |
+| `redesign/conventions/<repo>.json`                  | Phase 6: the frontend's conventions (written by tool)               |
+| `redesign/chat/pull-request.json`                   | Phase 6: the chat panel's draft pull request                        |
+| `redesign/jobs/`                                    | Phase 6: job inputs (tool) and user jobs (a role)                   |
+| `redesign/screens/inputs.json`                      | Phase 7: each job's ranking facts (written by tool)                 |
+| `redesign/screens/ranking.json`                     | Phase 7: the jobs ranked by the `screen-ranker` role                |
+| `redesign/screens/decision.json`                    | Phase 7: the screens a person approved (a person's)                 |
+| `redesign/screens/brief.json`, `designs/<screen>/`  | Phase 7: what to draw per screen, and each design                   |
+| `redesign/screens/stitch.json`                      | Phase 7: the Stitch project and each screen (written by tool)       |
+| `apps/redesign-web`, `apps/redesign-web-e2e`        | Phase 7: the sample app and its smoke test (a person installs)      |
+| `apps/redesign-web/src/app/api/`                    | Phase 7: the app's API client (written by `api-client`)             |
+| `apps/redesign-web/src/app/<screen>/`               | Phase 7: a converted screen (the `screen-builder` role)             |
+| `apps/redesign-web-e2e/src/<screen>.spec.ts`        | Phase 7: its acceptance tests, one per scenario of its job          |
+| `apps/redesign-web-e2e/src/<screen>.verify.json`    | Phase 7: the `acceptance-verifier`'s reading of those tests         |
+| `apps/redesign-web/src/app/mock-api/`               | Phase 7, Next.js: the route for the mock's answers (`api-client`)   |
+| `apps/redesign-web-e2e/src/support/mock-api.ts`     | Phase 7: answers for the mock (written by `api-client`)             |
+| `apps/redesign-web/src/app/preview/`                | Phase 7: the chat designs preview (written by `chat-preview`)       |
+| `snapshots/<label>/contracts/openapi.yaml`          | Phase 8: the HTTP API contract, OpenAPI 3.1 (`contracts`)           |
+| `snapshots/<label>/contracts/proto/`                | Phase 8: the gRPC services' `.proto` files, copied (`contracts`)    |
+| `snapshots/<label>/contracts/data.json`             | Phase 8: the database objects the repos define (`contracts`)        |
+| `snapshots/<label>/contracts/runtime.json`          | Phase 8: how each backend runs, without secrets (`contracts`)       |
+| `snapshots/<label>/contracts/changes.json`          | Phase 8: what changed since the snapshot before (oasdiff, buf, kit) |
+| `history/`, `jira/`                                 | Git history, Jira issues and ticket links                           |
+| `ids/`                                              | Permanent endpoint and scenario ids (append-only)                   |
+| `tools/extract-<repo>/`                             | The extractor built for each source repo                            |
+| `kit-install.json`                                  | The kit version and the choices it was installed with               |
+| `npx --no kit-tools`                                | The kit's deterministic commands (from `@graph-rag-kit/nx`)         |
+| `npx --no kit-graph`                                | Graph load, MCP server, triage, its evaluation, gaps, Stitch        |
+| `schemas/`                                          | JSON Schema for every data file                                     |
+| `prompts/`                                          | What to do, phase by phase                                          |
 
 ## Commands
 
@@ -162,7 +164,8 @@ Phase 2 `diff`, `check-matches`, `plan-deltas`, `mark-changes` and
 `check-screens-brief`, `extract-types`, `check-redesign-web`,
 `redesign-env` (which the app's `redesign-env` target runs), `api-client`,
 `check-api-client`, `check-conversion`, `check-acceptance` and
-`hash-file`, and for Phase 8 `contracts` and `check-contracts`.
+`hash-file`, and for Phase 8 `extract-data`, `contracts` and
+`check-contracts`.
 
 `npx --no kit-graph help` lists the Phase 3 to 7 commands: `ping`,
 `load`, `serve`, `propose-projection`, `eval-plan`, `eval-context`,

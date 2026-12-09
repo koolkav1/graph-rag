@@ -1,0 +1,169 @@
+{
+  "endpoint_id": "EP-0002",
+  "snapshot": "1.2",
+  "capability": "invoicing.credit-notes",
+  "scenarios": [
+    {
+      "local_key": "s1",
+      "title": "Issue a credit note against a paid invoice",
+      "kind": "success",
+      "steps": [
+        {
+          "kw": "Given",
+          "text": "an invoice with status \"Paid\"",
+          "ev": [
+            "E2"
+          ]
+        },
+        {
+          "kw": "And",
+          "text": "a user with the \"Finance.Write\" role",
+          "ev": [
+            "E1"
+          ]
+        },
+        {
+          "kw": "When",
+          "text": "the user submits a credit note amount",
+          "ev": [
+            "E6"
+          ]
+        },
+        {
+          "kw": "Then",
+          "text": "the credit note is added to the invoice",
+          "ev": [
+            "E4"
+          ]
+        }
+      ],
+      "ui_routes": [
+        "/invoices/:id/credit"
+      ],
+      "source": "code",
+      "status": "observed",
+      "confidence": "high",
+      "confidence_reason": "all branches cited"
+    },
+    {
+      "local_key": "s2",
+      "title": "Reject a credit note for an unpaid invoice",
+      "kind": "validation",
+      "steps": [
+        {
+          "kw": "Given",
+          "text": "an invoice whose status is not \"Paid\"",
+          "ev": [
+            "E2"
+          ]
+        },
+        {
+          "kw": "When",
+          "text": "the user submits a credit note amount",
+          "ev": [
+            "E6"
+          ]
+        },
+        {
+          "kw": "Then",
+          "text": "the request is rejected with \"Only paid invoices can be credited\"",
+          "ev": [
+            "E2"
+          ]
+        }
+      ],
+      "ui_routes": [
+        "/invoices/:id/credit"
+      ],
+      "source": "code",
+      "status": "observed",
+      "confidence": "high",
+      "confidence_reason": "explicit check"
+    },
+    {
+      "local_key": "s3",
+      "title": "Reject a credit note larger than the invoice total",
+      "kind": "validation",
+      "steps": [
+        {
+          "kw": "Given",
+          "text": "an invoice with status \"Paid\"",
+          "ev": [
+            "E2"
+          ]
+        },
+        {
+          "kw": "When",
+          "text": "the user submits an amount above the invoice total",
+          "ev": [
+            "E6",
+            "E3"
+          ]
+        },
+        {
+          "kw": "Then",
+          "text": "the request is rejected with \"Credit note exceeds invoice total\"",
+          "ev": [
+            "E3"
+          ]
+        }
+      ],
+      "ui_routes": [
+        "/invoices/:id/credit"
+      ],
+      "source": "code",
+      "status": "observed",
+      "confidence": "high",
+      "confidence_reason": "explicit check"
+    },
+    {
+      "local_key": "s4",
+      "title": "Reject a credit note that would take the credit notes past the invoice total",
+      "kind": "validation",
+      "steps": [
+        {
+          "kw": "Given",
+          "text": "a paid invoice that already has credit notes",
+          "ev": [
+            "E2",
+            "E7"
+          ]
+        },
+        {
+          "kw": "When",
+          "text": "the user submits an amount that, with those credit notes, is above the invoice total",
+          "ev": [
+            "E6",
+            "E7"
+          ]
+        },
+        {
+          "kw": "Then",
+          "text": "the request is rejected with \"Credit notes would exceed the invoice total\"",
+          "ev": [
+            "E7",
+            "E8",
+            "E9"
+          ]
+        }
+      ],
+      "ui_routes": [
+        "/invoices/:id/credit"
+      ],
+      "source": "code",
+      "status": "observed",
+      "confidence": "high",
+      "confidence_reason": "explicit check in the procedure, repeated by the trigger"
+    }
+  ],
+  "uncovered": [],
+  "unknowns": [
+    {
+      "question": "Does the role check run before the status check?",
+      "blocking_ev": [
+        "E1"
+      ]
+    }
+  ],
+  "model": "recorded-fixture"
+}

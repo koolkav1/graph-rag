@@ -1,9 +1,12 @@
-// Phase 3 loads the API contract (Phase 8, D40): each endpoint's edge into a
-// snapshot gains what the contract says it takes and returns, so the graph
-// can answer "what does this endpoint take and return". The contract is
-// written from the inventory by a tool, so the graph reads it as a record.
+// Phase 3 loads the contracts (Phase 8, D40, D42): each endpoint's edge into
+// a snapshot gains what openapi.yaml says it takes and returns, and each
+// database object's edge its columns or definition from data.json, so the
+// graph can answer "what does this endpoint take and return, and what does
+// it touch". The contracts are written from the inventories by a tool, so
+// the graph reads them as records.
 
 import {
+  columnText,
   exists,
   type Paths,
   type ProtoIndex,
@@ -97,5 +100,76 @@ export function protoFiles(paths: Paths, label: string): Map<string, string> {
     for (const f of r.files)
       for (const s of f.services)
         out.set(`${r.repo}\0${s}`, `proto/${r.repo}/${f.path}`);
+  return out;
+}
+
+/** One database object of the data contract, as the properties of its edge into the snapshot (D42). */
+export interface DataObjectFacts {
+  repo: string;
+  name: string;
+  type: string;
+  props: Props;
+}
+
+/** The database objects of a snapshot's data contract, by `<repo>:<name>`. Empty before Phase 8. */
+export function dataFacts(
+  paths: Paths,
+  label: string,
+): Map<string, DataObjectFacts> {
+  const out = new Map<string, DataObjectFacts>();
+  if (!exists(paths.dataContract(label))) return out;
+  const data = readJson<{ databases: Json[] }>(paths.dataContract(label));
+  for (const db of data.databases ?? []) {
+    const repo = String(db.repo);
+    const add = (name: string, type: string, props: Props) =>
+      out.set(`${repo}:${name}`, {
+        repo,
+        name,
+        type,
+        props: {
+          contract: 'data.json',
+          engine: String(db.engine),
+          type,
+          ...props,
+        },
+      });
+    for (const t of (db.tables as Json[]) ?? [])
+      add(String(t.name), 'table', {
+        columns: ((t.columns as Json[]) ?? []).map(
+          (c) => `${String(c.name)} ${columnText(c)}`,
+        ),
+        primary_key:
+          ((t.primary_key as Json | null)?.columns as string[]) ?? [],
+        foreign_keys: ((t.foreign_keys as Json[]) ?? []).map(
+          (k) =>
+            `${(k.columns as string[]).join(', ')} -> ${String((k.references as Json).table)}(${((k.references as Json).columns as string[]).join(', ')})`,
+        ),
+        indexes: ((t.indexes as Json[]) ?? []).map(
+          (i) =>
+            `${String(i.name)}${i.unique ? ' unique' : ''} (${(i.columns as string[]).join(', ')})`,
+        ),
+        triggers: (t.triggers as string[]) ?? [],
+      });
+    for (const v of (db.views as Json[]) ?? [])
+      add(String(v.name), 'view', {
+        columns: Array.isArray(v.columns) ? (v.columns as string[]) : [],
+        definition: (v.definition as string | null) ?? null,
+      });
+    for (const r of (db.routines as Json[]) ?? [])
+      add(String(r.name), String(r.kind), {
+        parameters: ((r.parameters as Json[]) ?? []).map(
+          (p) =>
+            `${String(p.name)} ${String(p.type)}${p.mode === 'in' ? '' : ` ${String(p.mode)}`}`,
+        ),
+        returns: (r.returns as string | null) ?? null,
+        definition: (r.definition as string | null) ?? null,
+      });
+    for (const g of (db.triggers as Json[]) ?? [])
+      add(String(g.name), 'trigger', {
+        table: String(g.table),
+        events: `${String(g.timing)} ${(g.events as string[]).join(', ')}`,
+        definition: (g.definition as string | null) ?? null,
+      });
+  }
   return out;
 }

@@ -151,6 +151,50 @@ HTTP endpoint per rule, symbol `T.<Method>~2`, `~3`...
   give `config:A:B`. Options bound with `Configure<T>(GetSection("A"))` give
   `config:A:<Property>` for each property read.
 
+Database and runtime (README, "database and runtime"):
+
+- `database` from EF Core: prefer the migrations (`Migration.Up`):
+  `CreateTable` columns carry `type`, `nullable`, `defaultValueSql`,
+  `computedColumnSql` and the `SqlServer:Identity` annotation; `AddColumn`,
+  `CreateIndex` (`filter`) and `AddForeignKey` cite their own call. Fold
+  the arguments with `GetConstantValue`. Without migrations, read the
+  model (`HasColumnType`, `IsRequired`, `HasDefaultValueSql`,
+  `HasComputedColumnSql`, `HasKey`, `HasIndex(...).HasFilter`); a column
+  whose store type the model does not state has
+  `type: { "unresolved": "<reason>" }`. A `.sqlproj` in the repo
+  uses [sql-tsql.md](sql-tsql.md) instead.
+- `driver`: `Microsoft.Data.SqlClient` or `Npgsql` when referenced, else the
+  EF Core provider package (`Microsoft.EntityFrameworkCore.SqlServer`),
+  version from `packages.lock.json`, else the `PackageReference` or
+  `Directory.Packages.props`.
+- `settings`: `GetConnectionString("Invoicing")` is
+  `ConnectionStrings:Invoicing`; `configuration["Db:Host"]` is `Db:Host`;
+  `Environment.GetEnvironmentVariable("INVOICING_DB_CONNECTION")` as named.
+- `sign_in`: `SqlConnectionStringBuilder.Authentication` or the
+  `Authentication=Active Directory Default` (or `Managed Identity`)
+  keyword is `entra_token`; `Integrated Security=true` or
+  `Trusted_Connection=true` is `integrated`; `User ID` with `Password`
+  is `sql_login`. Read keywords from code or a committed
+  `appsettings*.json` only when no password is on that line; when the
+  files disagree: unresolved.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
+- `pooling`: literal `Max Pool Size`, `Min Pool Size`, `Pooling`, and
+  `AddDbContextPool(..., poolSize: 128)`; none written: unresolved.
+- `auth.scheme`: `AddJwtBearer` or `AddMicrosoftIdentityWebApi` is
+  `jwt_bearer`, `AddCookie` is `cookie_session`, `AddCertificate` is
+  `mtls`. Settings: the keys read for `Authority` (`issuer`), `Audience`
+  or `ValidAudiences`, `MetadataAddress` (`jwks_url`) and
+  `IssuerSigningKey`; a section passed whole (`GetSection("AzureAd")`)
+  is one setting, `AzureAd`, purpose `other`.
+  `roles_claim`: `TokenValidationParameters.RoleClaimType`; not set:
+  unresolved.
+- `tenancy`: `HasQueryFilter(e => e.TenantId == ...)` on the entities is
+  `column` with the mapped column names; a connection string or schema
+  chosen per tenant in `OnConfiguring` is `database` or `schema`.
+
 ## 6. Frontend
 
 Not applicable, except Blazor and MVC views: record `@page` routes of Blazor
@@ -188,6 +232,7 @@ calls services in process, not over HTTP.
 | Non-SDK `.csproj` (net48 Web API 2) with `[RoutePrefix]`                                                                                                 | endpoints found, `load_mode: "syntax-only"`                                                                                                                                                         |
 | `MapGrpcService<InvoiceGrpcService>()`, `.proto` with `package invoicing.v1;` and `option csharp_namespace = "Invoicing.Grpc";`, `GetInvoice` overridden | `GRPC invoicing.v1.InvoiceService/GetInvoice`, symbol `InvoiceGrpcService.GetInvoice`, `request_type` `invoicing.v1.GetInvoiceRequest`, `params: []`, `types` from the `.proto` (`int64` as string) |
 | `ActionResult<InvoiceDto> Get(int id)` with `public decimal Total { get; init; }`                                                                        | `types` InvoiceDto `{ total: { type: number, format: decimal } }`, camelCase, `params: [{ name: "id", in: "path", schema: { type: integer } }]`                                                     |
+| `UseSqlServer(GetConnectionString("Invoicing"))`; `AddJwtBearer(o => o.Authority = cfg["Auth:Authority"])`; `HasQueryFilter(i => i.TenantId == ...)`     | setting `ConnectionStrings:Invoicing`, `sign_in: url`, `scheme: jwt_bearer`, issuer setting `Auth:Authority`, tenancy `column`                                                                      |
 
 ## 9. Done when
 

@@ -1,0 +1,56 @@
+{
+  "endpoint_id": "EP-0004",
+  "snapshot": "1.2",
+  "side": "backend",
+  "ui": "not_applicable",
+  "call_chain": [
+    "InvoicesController.lockInvoice",
+    "InvoiceService.lock",
+    "InvoiceRepository.setStatus"
+  ],
+  "evidence": [
+    {
+      "ev": "E1",
+      "kind": "auth",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        24,
+        26
+      ],
+      "symbol": "InvoicesController.lockInvoice",
+      "snippet": "  @Post(':id/lock')\n  @Roles('Finance.Admin')\n  async lockInvoice(@Param('id') id: string) {",
+      "note": "role required"
+    },
+    {
+      "ev": "E2",
+      "kind": "state_change",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        23,
+        23
+      ],
+      "symbol": "InvoiceService.lock",
+      "snippet": "    return this.repo.setStatus(id, 'Locked');",
+      "note": "sets the status"
+    },
+    {
+      "ev": "E3",
+      "kind": "state_change",
+      "repo": "invoicing-backend",
+      "file": "src/invoices/invoice.repository.ts",
+      "lines": [
+        31,
+        35
+      ],
+      "symbol": "InvoiceRepository.setStatus",
+      "snippet": "    await pool\n      .request()\n      .input('Id', sql.UniqueIdentifier, id)\n      .input('Status', sql.NVarChar(20), status)\n      .execute('dbo.SetInvoiceStatus');",
+      "note": "runs dbo.SetInvoiceStatus"
+    }
+  ],
+  "unresolved": [],
+  "flags": [],
+  "truncated": false,
+  "model": "recorded-fixture"
+}

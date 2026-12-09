@@ -1,0 +1,22 @@
+{
+  "endpoint_id": "EP-0004",
+  "from": "1.1",
+  "to": "1.2",
+  "change": "changed",
+  "scenarios": [
+    {
+      "local_key": "s1",
+      "relation": "unchanged",
+      "was": "invoicing.locking.c23d"
+    }
+  ],
+  "removed": [],
+  "neutral": [
+    {
+      "ev": "E3",
+      "why": "the status is now stored by dbo.SetInvoiceStatus; the invoice is locked as before"
+    }
+  ],
+  "mismatches": [],
+  "model": "recorded-fixture"
+}

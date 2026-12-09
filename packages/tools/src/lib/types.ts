@@ -117,6 +117,112 @@ export interface TypeShape {
   schema: Shape;
 }
 
+/** Lines of a file of the inventory's repo at its commit, and their hash. */
+export interface SourceLines {
+  file: string;
+  lines: [number, number];
+  hash: string;
+}
+
+/** A column or constraint cites its own lines when they are outside its table's. */
+type MaybeCited = Partial<SourceLines>;
+
+/** A fact read from the source with the lines it came from, or why the source does not say (D43). */
+export type Fact<T> =
+  { value: T; evidence: SourceLines[] } | { unresolved: string };
+
+export interface DbColumn extends MaybeCited {
+  name: string;
+  type: string | { unresolved: string };
+  nullable: boolean;
+  default: string | null;
+  identity: boolean;
+  computed: string | null;
+}
+
+export interface DbTable extends SourceLines {
+  name: string;
+  columns: DbColumn[];
+  primary_key: ({ name: string | null; columns: string[] } & MaybeCited) | null;
+  foreign_keys: ({
+    name: string | null;
+    columns: string[];
+    references: { table: string; columns: string[] };
+    on_delete: string | null;
+    on_update: string | null;
+  } & MaybeCited)[];
+  unique: ({ name: string | null; columns: string[] } & MaybeCited)[];
+  checks: ({ name: string | null; expression: string } & MaybeCited)[];
+}
+
+export interface DbIndex extends SourceLines {
+  name: string;
+  table: string;
+  columns: string[];
+  include: string[];
+  unique: boolean;
+  where: string | null;
+}
+
+export interface DbView extends SourceLines {
+  name: string;
+  columns: string[] | { unresolved: string };
+}
+
+export interface DbRoutine extends SourceLines {
+  name: string;
+  kind: 'procedure' | 'function';
+  parameters: {
+    name: string;
+    type: string;
+    mode: 'in' | 'out' | 'inout';
+    default: string | null;
+  }[];
+  returns: string | null;
+}
+
+export interface DbTrigger extends SourceLines {
+  name: string;
+  table: string;
+  timing: 'after' | 'before' | 'instead_of';
+  events: ('insert' | 'update' | 'delete')[];
+}
+
+/** The database objects a repo defines, as its parser reads them (D42). */
+export interface DatabaseFacts {
+  engine: string | null;
+  version: string | null;
+  evidence: SourceLines[];
+  tables: DbTable[];
+  indexes: DbIndex[];
+  views: DbView[];
+  routines: DbRoutine[];
+  triggers: DbTrigger[];
+}
+
+/** A setting the backend reads, by name; never its value. */
+export interface RuntimeSetting extends SourceLines {
+  name: string;
+  purpose: string;
+}
+
+/** How a backend runs, without secrets (D43). */
+export interface RuntimeFacts {
+  database: {
+    engine: Fact<string>;
+    driver: Fact<{ name: string; version: string | null }>;
+    sign_in: Fact<string>;
+    settings: RuntimeSetting[];
+    pooling: Fact<Record<string, string | number | boolean>>;
+  } | null;
+  auth: {
+    scheme: Fact<string>;
+    settings: RuntimeSetting[];
+    roles_claim: Fact<string>;
+  };
+  tenancy: Fact<{ model: string; columns: string[] }>;
+}
+
 export interface HttpCall {
   id: string;
   verb: string;
@@ -160,6 +266,8 @@ export interface Inventory {
     called_by: string[];
     dynamic_sql?: boolean;
   }[];
+  database?: DatabaseFacts;
+  runtime?: RuntimeFacts;
   reason_if_empty?: string | null;
 }
 

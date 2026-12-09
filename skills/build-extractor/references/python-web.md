@@ -127,6 +127,46 @@ celery/<task name>`); `beat_schedule` entries (`JOB job/<entry name>`).
   give `config:<field>`; feature-flag SDK checks with literal keys give
   `feature:<key>`.
 
+Database and runtime (README, "database and runtime"):
+
+- `database`: SQL migration files parse with the SQL profile. Alembic and
+  Django migrations are Python: read `op.create_table`, `op.add_column`,
+  `op.create_index` and `migrations.CreateModel`/`AddField` from the AST in
+  revision order. Without migrations, read SQLAlchemy models
+  (`mapped_column(Numeric(12, 2), nullable=False, server_default=...)`,
+  `ForeignKey("billing.invoices.id", ondelete="CASCADE")`, `Index`,
+  `UniqueConstraint`, `CheckConstraint`) or Django models (field class and
+  options). A column whose database type the source does not state has
+  `type: { "unresolved": "<reason>" }`. Write `server_default` and
+  `Computed(...)` text as written; a Python-side `default=` is not a
+  database default (`null`).
+- `driver`: the DB-API package the URL or code names (`psycopg`,
+  `asyncpg`, `pyodbc`), version from `poetry.lock` or `uv.lock`, else an
+  `==` pin in the requirements, else `null`.
+- `settings`: `os.environ["INVOICING_DB_CONNECTION"]`, `os.getenv(...)`,
+  a `BaseSettings` field (its environment name: `env_prefix` plus the field,
+  or its `alias`), and the names read into Django's `DATABASES`.
+- `sign_in`: `pyodbc` keywords in code (`Authentication=ActiveDirectoryMsi`,
+  or an access token passed in `attrs_before`, is `entra_token`;
+  `Trusted_Connection=yes` is `integrated`); `user` and `password`
+  arguments are `sql_login`; `create_engine` on one URL setting is `url`.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
+- `pooling`: literal `pool_size`, `max_overflow` and `pool_recycle`
+  arguments of `create_engine`, and Django `CONN_MAX_AGE`; none written:
+  unresolved.
+- `auth.scheme`: an `HTTPBearer` or `OAuth2PasswordBearer` dependency that
+  calls `jwt.decode`, or DRF `JWTAuthentication`, is `jwt_bearer`; DRF
+  `SessionAuthentication` or Flask-Login is `cookie_session`;
+  `BasicAuthentication` is `basic`; `TokenAuthentication` is `api_key`.
+  Settings: the names read for `issuer`, `audience`, `key` and the JWKS
+  URL. `roles_claim`: the payload key read for roles (`payload["roles"]`).
+- `tenancy`: a `do_orm_execute` event adding `with_loader_criteria` on a
+  tenant column, or a Django manager whose `get_queryset` filters on it, is
+  `column`; `django-tenants` is `schema`.
+
 ## 6. Frontend
 
 Not applicable. Django templates and Jinja are not parsed.
@@ -154,9 +194,10 @@ Not applicable. Django templates and Jinja are not parsed.
 | Flask blueprint `url_prefix="/api"`, `@bp.route("/invoices", methods=["GET","POST"])`                                                     | two endpoints                                                                 |
 | Celery `@shared_task def send_reminders()` and a `beat_schedule` entry                                                                    | one `MESSAGE` and one `JOB` endpoint                                          |
 | View calls `send_reminders.delay()`                                                                                                       | `calls` contains the task                                                     |
-| SQLAlchemy `session.add(Invoice(...))` with `__tablename__ = "invoices"`                                                                  | `db_objects: ["invoices"]`                                                    |
+| SQLAlchemy `session.add(Invoice(...))` with `__tablename__ = "invoices"` on Postgres                                                      | `db_objects: ["public.invoices"]`                                             |
 | `cursor.execute(f"select * from {table}")`                                                                                                | dynamic SQL entry in `unresolved_calls`                                       |
 | `@router.get("/invoices/{id}", response_model=Invoice) def get(id: int)` with `class Invoice(BaseModel): status: Literal["Open", "Paid"]` | `types` Invoice with `status` as `enum`, `params` id as `integer`             |
+| `create_engine(os.environ["INVOICING_DB_CONNECTION"], pool_size=5)`; `HTTPBearer` dependency calling `jwt.decode`                         | `sign_in: url`, `pooling: { pool_size: 5 }`, `scheme: jwt_bearer`             |
 
 ## 9. Done when
 

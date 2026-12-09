@@ -1,7 +1,7 @@
 // status: where the pipeline is and which prompt runs next.
 // ci: every gate a pull request must pass, in one command.
 
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { API_DIR, apiClientDrift, apiModel } from '../lib/api-client.js';
 import { chatPreviewDrift } from '../lib/chat-preview.js';
@@ -80,6 +80,7 @@ import {
   contractSnapshots,
 } from '../lib/contracts.js';
 import { contractBase, toolProblem } from '../lib/contract-changes.js';
+import { dataFactSourceProblems } from '../lib/data-contract.js';
 import { renderDiff, rootChangelogDiff } from './render.js';
 
 export interface Status {
@@ -635,7 +636,7 @@ function appStatus(ctx: Ctx, approved: string[], pending: string[]): Status {
 }
 
 /**
- * Phase 8 (D40, D41): the API contract of every snapshot from the baseline
+ * Phase 8 (D40 to D43): the contracts of every snapshot from the baseline
  * on, in config order, written and passing check-contracts. All snapshots
  * go in one pull request, so the graph reloads once after it.
  */
@@ -674,18 +675,20 @@ export function contractsStatus(
     try {
       gaps = contractShapeGaps(p, label);
     } catch (err) {
-      gaps = [{ repo: '?', reason: (err as Error).message }];
+      gaps = [
+        { repo: '?', reason: (err as Error).message, command: 'extract-types' },
+      ];
     }
     if (gaps.length)
       return {
-        stage: `${done}; Phase 8: the inventories of ${label} lack shapes for the API contract (${gaps.map((g) => `${g.repo}: ${g.reason}`).join('; ')})`,
+        stage: `${done}; Phase 8: the inventories of ${label} lack what the contracts need (${gaps.map((g) => `${g.repo}: ${g.reason}`).join('; ')})`,
         next,
         who: 'agent',
         pending,
       };
     if (!exists(p.openapi(label)))
       return {
-        stage: `${done}; Phase 8: the API contract of ${label} is not written yet`,
+        stage: `${done}; Phase 8: the contracts of ${label} are not written yet`,
         next,
         who: 'agent',
         pending,
@@ -698,14 +701,14 @@ export function contractsStatus(
     }
     if (problems.length)
       return {
-        stage: `${done}; Phase 8: the API contract of ${label} does not pass check-contracts (${problems[0]})`,
+        stage: `${done}; Phase 8: the contracts of ${label} do not pass check-contracts (${problems[0]})`,
         next: `${next}, to write the contracts again from ${label} on`,
         who: 'agent',
         pending,
       };
   }
   return {
-    stage: 'Phase 8 complete: the API contract of every snapshot is written',
+    stage: 'Phase 8 complete: the contracts of every snapshot are written',
     next: 'Nothing more for now: the contracts are in snapshots/<label>/contracts/, and the contract changes in CHANGELOG.md',
     who: 'person',
     pending,
@@ -914,6 +917,28 @@ export const ciCommand: Command = {
 
     const config = loadConfig(ctx.paths);
     const touched = touchedSnapshots(ctx, base, config);
+    // A manifest is written by pin-sources and never removed: without it a
+    // snapshot's gates would not run (review of build step 6a, second
+    // pull request).
+    if (base) {
+      const removed = git(ctx.paths.root, [
+        'diff',
+        '--name-only',
+        '--no-renames',
+        '--diff-filter=D',
+        `${base}...HEAD`,
+      ])
+        .split('\n')
+        .filter((f) => /^snapshots\/[^/]+\/manifest\.json$/.test(f));
+      if (removed.length)
+        step(
+          'check-pr manifests',
+          removed.map(
+            (f) =>
+              `${f} was removed; a snapshot's manifest is never removed, since its gates read it`,
+          ),
+        );
+    }
     for (const label of touched) {
       const manifest = loadOptional<Manifest>(
         ctx.paths.manifest(label),
@@ -961,6 +986,21 @@ export const ciCommand: Command = {
           ),
         );
       }
+      // So may the database and runtime sections (extract-data).
+      const withData = loadInventories(ctx.paths, config, label).filter(
+        (inv) => inv.database || inv.runtime,
+      );
+      if (withData.length) {
+        ensureSources(ctx, config, manifest);
+        const read = gitReader(ctx);
+        step(`check-data ${label}`, () =>
+          withData.flatMap((inv) =>
+            dataFactSourceProblems(inv, (path) =>
+              read(inv.repo, inv.commit, path),
+            ),
+          ),
+        );
+      }
       const verdicts: string[] = [];
       for (const id of dataIds(ctx.paths, label, 'verify')) {
         const s = loadScenarios(ctx.paths, label, id);
@@ -989,7 +1029,32 @@ export const ciCommand: Command = {
         base,
         `snapshots/${label}/contracts/openapi.yaml`,
       ) !== null;
-    for (const label of config.snapshots.map((s) => s.label)) {
+    // Every snapshot with contracts on disk or on the base branch, even one
+    // the config no longer names, so dropping a label hides nothing.
+    const snapshotDirs = exists(join(ctx.paths.root, 'snapshots'))
+      ? readdirSync(join(ctx.paths.root, 'snapshots'))
+      : [];
+    const contractLabels = [
+      ...new Set([
+        ...config.snapshots.map((s) => s.label),
+        ...snapshotDirs.filter(
+          (l) => exists(ctx.paths.contractsDir(l)) || hadContract(l),
+        ),
+      ]),
+    ];
+    const changedFiles = base
+      ? git(ctx.paths.root, [
+          'diff',
+          '--name-only',
+          '--no-renames',
+          `${base}...HEAD`,
+        ]).split('\n')
+      : null;
+    const touches = (label: string) =>
+      !changedFiles ||
+      touched.includes(label) ||
+      changedFiles.some((f) => f.startsWith(`snapshots/${label}/`));
+    for (const label of contractLabels) {
       if (!exists(ctx.paths.contractsDir(label))) {
         if (hadContract(label))
           step(`check-contracts ${label}`, [
@@ -997,9 +1062,15 @@ export const ciCommand: Command = {
           ]);
         continue;
       }
-      const from = contractBase(config, label);
-      if (!touched.includes(label) && !(from && touched.includes(from)))
+      const known = config.snapshots.some((s) => s.label === label);
+      if (!known) {
+        step(`check-contracts ${label}`, [
+          `snapshots/${label}/contracts/ is for a snapshot capabilities.config.yaml does not name`,
+        ]);
         continue;
+      }
+      const from = contractBase(config, label);
+      if (!touches(label) && !(from && touches(from))) continue;
       for (const l of [label, ...(from ? [from] : [])])
         if (exists(ctx.paths.manifest(l)))
           ensureSources(

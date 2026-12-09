@@ -57,6 +57,47 @@ Migrations: apply files in the tool's order (version number, then file
 name). Later `CREATE OR REPLACE` or `ALTER` replaces earlier definitions; a
 `DROP` removes the object. `file` is the last defining file.
 
+**`database`** (README, "database and runtime"), from the same `parse`
+output, with migrations applied in order:
+
+| AST node                                                 | Fills                                                                                                                                                                   |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreateStmt`: `tableElts` `ColumnDef`                    | `columns[]`: `colname`, `typeName` as written, `Constraint` by `contype`: `CONSTR_NOTNULL`, `CONSTR_DEFAULT`, `CONSTR_IDENTITY`, `CONSTR_GENERATED` (`computed`)        |
+| `CreateStmt`: table and column `Constraint`              | `CONSTR_PRIMARY`, `CONSTR_UNIQUE`, `CONSTR_FOREIGN` (`pktable`, `pk_attrs`, `fk_del_action`, `fk_upd_action`), `CONSTR_CHECK`                                           |
+| `AlterTableStmt` with `AT_AddColumn`, `AT_AddConstraint` | columns and constraints added later, each citing the `ALTER`; `AT_DropColumn` and `AT_DropConstraint` remove                                                            |
+| `IndexStmt`                                              | `indexes[]`: `idxname`, `relation`, `indexParams`, `indexIncludingParams`, `unique`, `whereClause`                                                                      |
+| `ViewStmt`                                               | `views[]`: `aliases`, else the target list's names (`ResTarget.name`, else the column); `*` is unresolved                                                               |
+| `CreateFunctionStmt`                                     | `routines[]`: `FunctionParameter` (`FUNC_PARAM_IN`, `OUT`, `INOUT`; `VARIADIC` is `in`; `TABLE` columns go to `returns`), `defexpr` as `default`, `returnType`          |
+| `CreateTrigStmt`                                         | `triggers[]`: `timing` bits (`BEFORE`, `INSTEAD`, else `after`), `events` bits (insert, update, delete; a `TRUNCATE`-only trigger goes to `detected.truncate_triggers`) |
+
+- Lines: `RawStmt.stmt_location` and `stmt_len` are byte offsets into the
+  UTF-8 file; convert both ends to lines. A column or constraint added by
+  `ALTER TABLE` cites that statement.
+- Expressions and types: the AST gives a node's start (`location`), not
+  its end. Run `scan` on the statement and take the tokens from that
+  location up to the `,` or `)` that closes it at the same depth, or the
+  next constraint keyword; write that source text trimmed
+  (`DEFAULT now()` gives `now()`, `numeric(12, 2)`). Do not write
+  `deparse` output: it is not the source.
+- Names as in `db_objects`: unquoted identifiers folded to lower case,
+  `public` when no schema and no `search_path`. A trigger's `name` is
+  `<schema>.<table>.<trigger>`, as in `db_objects`, and `table` is
+  `<schema>.<table>`. Routine names are unique, so for overloaded
+  functions record the first overload in path and line order and list the
+  others' signatures in `detected.overloaded_routines`. This is a known
+  limit: the other overloads' parameters are not in `database`.
+- `identity: true` for `GENERATED ... AS IDENTITY` and for `serial`,
+  `bigserial` and `smallserial`, whose type stays as written.
+  `fk_del_action` and `fk_upd_action` are letters: `c` `CASCADE`, `n`
+  `SET NULL`, `d` `SET DEFAULT`, `r` `RESTRICT`; `a` is also the default,
+  so it gives `NO ACTION` only when the constraint's tokens spell it, else
+  `null` (not declared).
+- `engine: "postgres"`. `version`: the server major the repo declares for
+  its migrations (for example the `postgres:17` image in the compose file
+  the migration tool runs against), cited; else `null`. The `libpg-query`
+  major you parse with is not a declaration. `evidence` cites the first
+  migration when no version is declared.
+
 ## 4. Call chain resolution
 
 SQL bodies:
@@ -117,6 +158,10 @@ Not applicable.
 | V1 creates a function, V3 replaces it                                                                                                                            | one object, `file` = V3                                                                                                |
 | WITH CTE                                                                                                                                                         | CTE name absent from `reads`                                                                                           |
 | File with `\set` line                                                                                                                                            | parsed after stripping; recorded                                                                                       |
+| `CREATE TABLE billing.credit_notes (id bigint GENERATED ALWAYS AS IDENTITY, total numeric(12, 2) NOT NULL DEFAULT 0, ...)`                                       | `identity: true`; `type: "numeric(12, 2)"`, `nullable: false`, `default: "0"`                                          |
+| V2 `ALTER TABLE billing.invoices ADD COLUMN due_date date`                                                                                                       | column cites V2's lines                                                                                                |
+| `CREATE UNIQUE INDEX ... ON billing.invoices (number) WHERE status <> 'void'`                                                                                    | `unique: true`, `where: "status <> 'void'"`                                                                            |
+| Two overloads of `billing.log_audit`                                                                                                                             | one `routines` entry (the first), the other signature in `detected.overloaded_routines`                                |
 
 ## 9. Done when
 
@@ -125,3 +170,4 @@ Not applicable.
 - [ ] Migration order is applied.
 - [ ] Dynamic SQL is flagged and never shown as complete.
 - [ ] Parse failures are listed, not fatal.
+- [ ] Every view, routine and trigger in `database` is in `db_objects`.

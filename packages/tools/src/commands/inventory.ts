@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { checkoutPath, loadConfig, previousSnapshot } from '../lib/config.js';
 import { git } from '../lib/git.js';
 import { GRPC_ROUTE, isGrpc } from '../lib/grpc.js';
+import { dataFactProblems, mergeDataFacts } from '../lib/data-contract.js';
 import { validate } from '../lib/schemas.js';
 import {
   mergeShapes,
@@ -533,7 +534,7 @@ function runExtractor(
   const invalid = validate('inventory', inv);
   for (const p of invalid) problems.push(`${repo.id}: inventory ${p}`);
   if (!invalid.length)
-    for (const p of shapeProblems(inv))
+    for (const p of [...shapeProblems(inv), ...dataFactProblems(inv)])
       problems.push(`${repo.id}: inventory ${p}`);
   if (inv.commit !== pinned.commit)
     problems.push(
@@ -575,69 +576,135 @@ export const runExtractorsCommand: Command = {
 // extract-types
 // ---------------------------------------------------------------------------
 
+/**
+ * Runs a repo's extractor again for a committed inventory and merges what
+ * `merge` takes from the fresh run; nothing else may change. Shared by
+ * extract-types and extract-data.
+ */
+function extractAgain(
+  ctx: Ctx,
+  command: string,
+  merge: (
+    committed: Inventory,
+    fresh: Inventory,
+  ) => { inventory: Inventory } | { problems: string[] },
+  check: (inv: Inventory) => string[],
+  report: (repo: string, inv: Inventory) => void,
+): number {
+  const snapshot = required(ctx, 'snapshot');
+  const repoId = required(ctx, 'repo');
+  const config = loadConfig(ctx.paths);
+  const repo = config.repos.find((r) => r.id === repoId);
+  if (!repo)
+    throw new UserError(`${repoId} is not a repo in capabilities.config.yaml`);
+  if (repo.extractor && !repo.extractor.includes('{out}'))
+    throw new UserError(
+      `${repo.id}'s extractor command has no {out}: it would write over the committed inventory; give it --out {out}`,
+    );
+  const target = ctx.paths.inventory(snapshot, repo.id);
+  if (!exists(target))
+    throw new UserError(
+      `snapshots/${snapshot}/inventory/${repo.id}.json does not exist; follow prompts/phase0-extract.md for ${snapshot} first`,
+    );
+  if (!exists(ctx.paths.manifest(snapshot)))
+    throw new UserError(`run pin-sources --snapshot ${snapshot} first`);
+  const manifest = readJson<Manifest>(ctx.paths.manifest(snapshot));
+  const scratch = mkdtempSync(join(tmpdir(), `kit-${command}-`));
+  try {
+    const fresh = join(scratch, `${repo.id}.json`);
+    const problems = runExtractor(ctx, repo, snapshot, manifest, fresh);
+    if (!problems.length) {
+      const merged = merge(
+        readJson<Inventory>(target),
+        readJson<Inventory>(fresh),
+      );
+      if ('problems' in merged) problems.push(...merged.problems);
+      else {
+        problems.push(
+          ...validate('inventory', merged.inventory).map((p) => `merged: ${p}`),
+          ...check(merged.inventory).map((p) => `merged: ${p}`),
+        );
+        if (!problems.length) {
+          writeJson(target, merged.inventory);
+          report(repo.id, merged.inventory);
+        }
+      }
+    }
+    for (const p of problems) ctx.err(`${command}: ${p}`);
+    return problems.length ? 1 : 0;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 export const extractTypesCommand: Command = {
   name: 'extract-types',
   summary:
     "Add the type shapes (types, params) to a committed inventory by running the repo's extractor again; nothing else may change",
   usage: '--snapshot <label> --repo <id>',
   options: { snapshot: { type: 'string' }, repo: { type: 'string' } },
-  run(ctx) {
-    const snapshot = required(ctx, 'snapshot');
-    const repoId = required(ctx, 'repo');
-    const config = loadConfig(ctx.paths);
-    const repo = config.repos.find((r) => r.id === repoId);
-    if (!repo)
-      throw new UserError(
-        `${repoId} is not a repo in capabilities.config.yaml`,
-      );
-    if (repo.extractor && !repo.extractor.includes('{out}'))
-      throw new UserError(
-        `${repo.id}'s extractor command has no {out}: it would write over the committed inventory; give it --out {out}`,
-      );
-    const target = ctx.paths.inventory(snapshot, repo.id);
-    if (!exists(target))
-      throw new UserError(
-        `snapshots/${snapshot}/inventory/${repo.id}.json does not exist; follow prompts/phase0-extract.md for ${snapshot} first`,
-      );
-    if (!exists(ctx.paths.manifest(snapshot)))
-      throw new UserError(`run pin-sources --snapshot ${snapshot} first`);
-    const manifest = readJson<Manifest>(ctx.paths.manifest(snapshot));
-    const scratch = mkdtempSync(join(tmpdir(), 'kit-extract-types-'));
-    try {
-      const fresh = join(scratch, `${repo.id}.json`);
-      const problems = runExtractor(ctx, repo, snapshot, manifest, fresh);
-      if (!problems.length) {
-        const merged = mergeShapes(
-          readJson<Inventory>(target),
-          readJson<Inventory>(fresh),
+  run: (ctx) =>
+    extractAgain(
+      ctx,
+      'extract-types',
+      mergeShapes,
+      shapeProblems,
+      (repo, inv) => {
+        const types = inv.types ?? [];
+        // Unresolved anywhere in a type: the type itself, a field, an item.
+        const unresolved = types
+          .map((t) => ({ name: t.name, why: unresolvedReasons(t.schema) }))
+          .filter((t) => t.why.length);
+        const withParams = (inv.endpoints ?? []).filter((e) => e.params).length;
+        ctx.out(
+          `${repo}: ${types.length} types (${unresolved.length} unresolved), params on ${withParams} endpoints; nothing else changed`,
         );
-        if ('problems' in merged) problems.push(...merged.problems);
-        else {
-          problems.push(
-            ...shapeProblems(merged.inventory).map((p) => `merged: ${p}`),
-          );
-          if (!problems.length) {
-            writeJson(target, merged.inventory);
-            const types = merged.inventory.types ?? [];
-            // Unresolved anywhere in a type: the type itself, a field, an item.
-            const unresolved = types
-              .map((t) => ({ name: t.name, why: unresolvedReasons(t.schema) }))
-              .filter((t) => t.why.length);
-            const withParams = (merged.inventory.endpoints ?? []).filter(
-              (e) => e.params,
-            ).length;
-            ctx.out(
-              `${repo.id}: ${types.length} types (${unresolved.length} unresolved), params on ${withParams} endpoints; nothing else changed`,
-            );
-            for (const t of unresolved)
-              ctx.out(`  unresolved in ${t.name}: ${t.why.join('; ')}`);
-          }
-        }
-      }
-      for (const p of problems) ctx.err(`extract-types: ${p}`);
-      return problems.length ? 1 : 0;
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  },
+        for (const t of unresolved)
+          ctx.out(`  unresolved in ${t.name}: ${t.why.join('; ')}`);
+      },
+    ),
+};
+
+// ---------------------------------------------------------------------------
+// extract-data
+// ---------------------------------------------------------------------------
+
+/** The unresolved facts of a runtime section, as `<where>: <reason>`. */
+function runtimeUnresolved(inv: Inventory): string[] {
+  const out: string[] = [];
+  const rt = inv.runtime;
+  if (!rt) return out;
+  const fact = (at: string, f: object) => {
+    if ('unresolved' in f) out.push(`${at}: ${String(f.unresolved)}`);
+  };
+  if (rt.database)
+    for (const k of ['engine', 'driver', 'sign_in', 'pooling'] as const)
+      fact(`database.${k}`, rt.database[k]);
+  fact('auth.scheme', rt.auth.scheme);
+  fact('auth.roles_claim', rt.auth.roles_claim);
+  fact('tenancy', rt.tenancy);
+  return out;
+}
+
+export const extractDataCommand: Command = {
+  name: 'extract-data',
+  summary:
+    "Add the database and runtime sections to a committed inventory by running the repo's extractor again; nothing else may change",
+  usage: '--snapshot <label> --repo <id>',
+  options: { snapshot: { type: 'string' }, repo: { type: 'string' } },
+  run: (ctx) =>
+    extractAgain(
+      ctx,
+      'extract-data',
+      mergeDataFacts,
+      dataFactProblems,
+      (repo, inv) => {
+        const db = inv.database!;
+        const unresolved = runtimeUnresolved(inv);
+        ctx.out(
+          `${repo}: ${db.engine ?? 'no'} database (${db.tables.length} tables, ${db.indexes.length} indexes, ${db.views.length} views, ${db.routines.length} routines, ${db.triggers.length} triggers), runtime ${inv.runtime ? `with ${unresolved.length} unresolved facts` : 'not needed (no endpoints)'}; nothing else changed`,
+        );
+        for (const u of unresolved) ctx.out(`  unresolved ${u}`);
+      },
+    ),
 };

@@ -1,0 +1,11 @@
+{
+  "endpoint_id": "EP-0002",
+  "snapshot": "1.2",
+  "uncovered_changes": [],
+  "rejected_neutral": [],
+  "intent_failures": [],
+  "bad_removals": [],
+  "missed_mismatches": [],
+  "verdict": "pass",
+  "model": "recorded-fixture"
+}

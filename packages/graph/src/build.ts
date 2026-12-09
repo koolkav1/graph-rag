@@ -29,7 +29,7 @@ import {
   type Scenario,
   scenarioIdOf,
 } from '@graph-rag-kit/tools/lib';
-import { contractFacts, protoFiles } from './contract.js';
+import { contractFacts, dataFacts, protoFiles } from './contract.js';
 import { BatchBuilder, type GraphBatch, type NodeRef } from './model.js';
 
 /** Version of the graph model; a change reloads every unit. */
@@ -311,6 +311,28 @@ export function buildSnapshot(
   // Phase 8: what each endpoint takes and returns, from the contract.
   const contract = contractFacts(paths, label);
   const protos = protoFiles(paths, label);
+  // Phase 8: the database objects of the data contract, each with its
+  // columns or signature on its edge into the snapshot (D42). An object
+  // one repo uses and exactly one repo defines is that repo's node.
+  const data = dataFacts(paths, label);
+  const definedBy = new Map<string, string[]>();
+  for (const d of data.values())
+    definedBy.set(d.name, [...(definedBy.get(d.name) ?? []), d.repo]);
+  const dbKey = (repo: string, name: string) => {
+    const by = definedBy.get(name);
+    return by?.length === 1 ? `${by[0]}:${name}` : `${repo}:${name}`;
+  };
+  for (const d of data.values())
+    b.edge(
+      'IN',
+      b.node('DbObject', `${d.repo}:${d.name}`, {
+        repo: d.repo,
+        name: d.name,
+        type: d.type,
+      }),
+      snap,
+      d.props,
+    );
   const endpointCall = new Map<string, string>();
   const endpointTypes = new Map<string, string[]>();
   const routesByPath = new Map<string, NodeRef[]>();
@@ -345,7 +367,7 @@ export function buildSnapshot(
         ['EXECUTES', d.executes],
       ] as const)
         for (const t of targets)
-          b.edge(type, obj, { label: 'DbObject', key: `${inv.repo}:${t}` });
+          b.edge(type, obj, { label: 'DbObject', key: dbKey(inv.repo, t) });
     }
     for (const e of inv.endpoints ?? []) {
       if (!e.id) {
@@ -405,8 +427,8 @@ export function buildSnapshot(
         b.edge(
           'USES',
           ep,
-          b.node('DbObject', `${inv.repo}:${name}`, {
-            repo: inv.repo,
+          b.node('DbObject', dbKey(inv.repo, name), {
+            repo: dbKey(inv.repo, name).split(':')[0]!,
             name,
           }),
         );

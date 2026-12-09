@@ -1,0 +1,459 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/graph-rag-kit/schemas/runtime-contract.schema.json",
+  "title": "snapshots/<label>/contracts/runtime.json",
+  "description": "The runtime contract of a snapshot (D43), written by kit-tools contracts from the inventories' runtime sections: per backend, its database connection (engine, driver, sign-in method, the settings it reads, pooling), how callers sign in, and how tenants are kept apart. Settings are names, never values. A fact is a value with its citations, or unresolved with the reason.",
+  "type": "object",
+  "properties": {
+    "snapshot": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "description": {
+      "type": "string"
+    },
+    "commits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40}$"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      }
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "database": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "engine": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "string"
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/citation"
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["value", "evidence"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "unresolved": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["unresolved"]
+                      }
+                    ]
+                  },
+                  "driver": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "version": {
+                                "type": ["string", "null"]
+                              }
+                            },
+                            "additionalProperties": false,
+                            "required": ["name", "version"]
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/citation"
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["value", "evidence"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "unresolved": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["unresolved"]
+                      }
+                    ]
+                  },
+                  "sign_in": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "enum": [
+                              "sql_login",
+                              "integrated",
+                              "entra_token",
+                              "iam_token",
+                              "url"
+                            ]
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/citation"
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["value", "evidence"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "unresolved": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["unresolved"]
+                      }
+                    ]
+                  },
+                  "settings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "purpose": {
+                          "enum": [
+                            "connection_string",
+                            "host",
+                            "port",
+                            "database",
+                            "user",
+                            "password",
+                            "pool",
+                            "issuer",
+                            "audience",
+                            "jwks_url",
+                            "signing_key",
+                            "cookie_name",
+                            "tenant",
+                            "other"
+                          ]
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/citation"
+                          },
+                          "minItems": 1
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": ["name", "purpose", "evidence"]
+                    }
+                  },
+                  "pooling": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                }
+                              ]
+                            }
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/citation"
+                            },
+                            "minItems": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["value", "evidence"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "unresolved": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": ["unresolved"]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "engine",
+                  "driver",
+                  "sign_in",
+                  "settings",
+                  "pooling"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "auth": {
+            "type": "object",
+            "properties": {
+              "scheme": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "enum": [
+                          "jwt_bearer",
+                          "cookie_session",
+                          "api_key",
+                          "basic",
+                          "mtls"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["value", "evidence"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "unresolved": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["unresolved"]
+                  }
+                ]
+              },
+              "settings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "purpose": {
+                      "enum": [
+                        "connection_string",
+                        "host",
+                        "port",
+                        "database",
+                        "user",
+                        "password",
+                        "pool",
+                        "issuer",
+                        "audience",
+                        "jwks_url",
+                        "signing_key",
+                        "cookie_name",
+                        "tenant",
+                        "other"
+                      ]
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/citation"
+                      },
+                      "minItems": 1
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": ["name", "purpose", "evidence"]
+                }
+              },
+              "roles_claim": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/citation"
+                        },
+                        "minItems": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["value", "evidence"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "unresolved": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["unresolved"]
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": ["scheme", "settings", "roles_claim"]
+          },
+          "tenancy": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "model": {
+                        "enum": ["column", "schema", "database", "roles"]
+                      },
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["model", "columns"]
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/citation"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": ["value", "evidence"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "unresolved": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": ["unresolved"]
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["repo", "database", "auth", "tenancy"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["snapshot", "description", "commits", "services"],
+  "$defs": {
+    "citation": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lines": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["repo", "file", "lines", "hash"]
+    }
+  }
+}

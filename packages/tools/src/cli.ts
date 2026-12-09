@@ -36,6 +36,7 @@ import {
 } from './commands/history.js';
 import {
   assignEndpointIdsCommand,
+  extractDataCommand,
   extractTypesCommand,
   initSnapshotCommand,
   joinCommand,
@@ -121,6 +122,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
       joinCommand,
       initSnapshotCommand,
       extractTypesCommand,
+      extractDataCommand,
     ],
   },
   {
@@ -183,7 +185,7 @@ export const COMMANDS: { group: string; commands: Command[] }[] = [
     ],
   },
   {
-    group: 'Phase 8 (the API contract per snapshot)',
+    group: 'Phase 8 (the contracts per snapshot)',
     commands: [contractsCommand],
   },
   {

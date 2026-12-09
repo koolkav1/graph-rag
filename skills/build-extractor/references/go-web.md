@@ -108,6 +108,40 @@ func(r chi.Router) {...})`, `r.Mount(prefix, sub)`, `r.Group(...)`,
   gives `config:a.b`; feature-flag SDK checks with literal keys give
   `feature:<key>`.
 
+Database and runtime (README, "database and runtime"):
+
+- `database`: migration files for golang-migrate (`*.up.sql`), goose or
+  Atlas, and sqlc's `schema.sql`, parse with the SQL profile in the tool's
+  order. GORM models are a fallback: the `column`, `type`, `not null`,
+  `default`, `primaryKey` and `index` keys of `gorm:"..."` tags; a column
+  whose type the tag does not state has `type: { "unresolved": "<reason>" }`.
+- `driver`: the module the code imports for `sql.Open` or a pool
+  (`github.com/jackc/pgx/v5`, `github.com/microsoft/go-mssqldb`,
+  `github.com/lib/pq`), version from its `require` line in `go.mod`.
+- `settings`: `os.Getenv("INVOICING_DB_CONNECTION")`,
+  `viper.GetString("db.dsn")`, and `envconfig:"..."` or `env:"..."` struct
+  tags, cited at the read or the tag.
+- `sign_in`: `sql.Open("azuresql", ...)` with go-mssqldb's `azuread`
+  package is `entra_token`; a pgx `BeforeConnect` that sets the password
+  from an RDS auth token is `iam_token`; `user` and `password` fields set
+  from settings are `sql_login`; a DSN from one setting is `url`.
+  Keywords visible in code, or in a committed config file with no secret
+  on the line, decide `sign_in`; when the whole connection, credentials
+  included, comes from one setting the source never opens up, it is
+  `url`.
+- `pooling`: literal `SetMaxOpenConns`, `SetMaxIdleConns`,
+  `SetConnMaxLifetime` (a duration as its folded value, `"5m0s"`), and
+  `pgxpool.Config` fields; none written: unresolved.
+- `auth.scheme`: middleware that parses the `Authorization` header with
+  `github.com/golang-jwt/jwt/v5` or `github.com/lestrrat-go/jwx` is
+  `jwt_bearer`; `github.com/gorilla/sessions` is `cookie_session`;
+  `tls.RequireAndVerifyClientCert` is `mtls`. Settings: the names read
+  for the key, issuer, audience and the JWKS URL. `roles_claim`: the
+  claims field or map key the middleware reads roles from.
+- `tenancy`: a GORM scope or callback that adds a tenant `WHERE` to every
+  query, or a repository layer whose every query filters on it, is
+  `column`; a `search_path` set per request is `schema`.
+
 ## 6. Frontend
 
 Not applicable.
@@ -124,19 +158,20 @@ Not applicable.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                                           | Expected fragment                                                |
-| --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `mux.HandleFunc("GET /api/invoices/{id}", h.GetInvoice)`                                                                          | `GET api/invoices/{id}`, symbol `invoices.Handler.GetInvoice`    |
-| chi `r.Route("/api/invoices", func(r chi.Router) { r.With(auth.Require("Finance.Write")).Post("/{id}/credit-notes", h.Credit) })` | `POST api/invoices/{id}/credit-notes`, `auth: ["Finance.Write"]` |
-| gin group `/api` with `GET /invoices/:id`                                                                                         | `GET api/invoices/{id}`                                          |
-| echo `Match([]string{"PUT","PATCH"}, "/invoices/:id", h)`                                                                         | two endpoints, `~2` suffix                                       |
-| Router passed into `RegisterRoutes(r)` in another package                                                                         | prefix carried                                                   |
-| Handler calls `svc.Issue` where `svc` is an interface with one impl                                                               | `calls` contains the impl method                                 |
-| Interface with two impls                                                                                                          | `unresolved_calls` entry                                         |
-| `db.QueryContext(ctx, getInvoiceSQL, id)` with a const query                                                                      | `db_objects` from the SQL                                        |
-| `cron.AddFunc("@daily", jobs.SendReminders)`                                                                                      | `JOB job/jobs.SendReminders`                                     |
-| `c.JSON(200, Invoice{...})` with `` Status string `json:"status,omitempty"` ``                                                    | `types` Invoice with `status` not required                       |
-| `invoicingv1connect.RegisterInvoiceServiceHandler(server, &invoiceServer{})`, `.proto` `package invoicing.v1`                     | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`      |
+| Fixture                                                                                                                           | Expected fragment                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `mux.HandleFunc("GET /api/invoices/{id}", h.GetInvoice)`                                                                          | `GET api/invoices/{id}`, symbol `invoices.Handler.GetInvoice`            |
+| chi `r.Route("/api/invoices", func(r chi.Router) { r.With(auth.Require("Finance.Write")).Post("/{id}/credit-notes", h.Credit) })` | `POST api/invoices/{id}/credit-notes`, `auth: ["Finance.Write"]`         |
+| gin group `/api` with `GET /invoices/:id`                                                                                         | `GET api/invoices/{id}`                                                  |
+| echo `Match([]string{"PUT","PATCH"}, "/invoices/:id", h)`                                                                         | two endpoints, `~2` suffix                                               |
+| Router passed into `RegisterRoutes(r)` in another package                                                                         | prefix carried                                                           |
+| Handler calls `svc.Issue` where `svc` is an interface with one impl                                                               | `calls` contains the impl method                                         |
+| Interface with two impls                                                                                                          | `unresolved_calls` entry                                                 |
+| `db.QueryContext(ctx, getInvoiceSQL, id)` with a const query                                                                      | `db_objects` from the SQL                                                |
+| `cron.AddFunc("@daily", jobs.SendReminders)`                                                                                      | `JOB job/jobs.SendReminders`                                             |
+| `c.JSON(200, Invoice{...})` with `` Status string `json:"status,omitempty"` ``                                                    | `types` Invoice with `status` not required                               |
+| `invoicingv1connect.RegisterInvoiceServiceHandler(server, &invoiceServer{})`, `.proto` `package invoicing.v1`                     | `GRPC invoicing.v1.InvoiceService/GetInvoice`, `params: []`              |
+| `sql.Open("pgx", os.Getenv("INVOICING_DB_CONNECTION"))`, `db.SetMaxOpenConns(20)`; middleware using `jwt.Parse`                   | `sign_in: url`, `pooling: { SetMaxOpenConns: 20 }`, `scheme: jwt_bearer` |
 
 ## 9. Done when
 

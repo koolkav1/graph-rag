@@ -1,0 +1,279 @@
+{
+  "repo": "invoicing-backend",
+  "snapshot": "1.2",
+  "commit": "__COMMIT__",
+  "extractor": {
+    "name": "recorded-fixture",
+    "version": "1"
+  },
+  "detected": {
+    "language": "typescript",
+    "dialect": "tsql"
+  },
+  "endpoints": [
+    {
+      "verb": "GET",
+      "route": "api/invoices/{id}",
+      "entry_class": "ui",
+      "action_symbol": "InvoicesController.getInvoice",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        9,
+        16
+      ],
+      "auth": [],
+      "request_type": null,
+      "response_type": "Invoice",
+      "calls": [
+        "InvoiceService.find",
+        "InvoiceRepository.findById"
+      ],
+      "db_objects": [
+        "dbo.InvoiceSummary"
+      ],
+      "flags": [],
+      "unresolved_calls": []
+    },
+    {
+      "verb": "POST",
+      "route": "api/invoices/{id}/credit-notes",
+      "entry_class": "ui",
+      "action_symbol": "InvoicesController.issueCreditNote",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        18,
+        22
+      ],
+      "auth": [
+        "Finance.Write"
+      ],
+      "request_type": "CreditNoteRequest",
+      "response_type": null,
+      "calls": [
+        "InvoiceService.issueCreditNote",
+        "InvoiceRepository.findById",
+        "InvoiceRepository.addCreditNote"
+      ],
+      "db_objects": [
+        "dbo.InvoiceSummary",
+        "dbo.IssueCreditNote"
+      ],
+      "flags": [],
+      "unresolved_calls": []
+    },
+    {
+      "verb": "POST",
+      "route": "api/invoices/{id}/lock",
+      "entry_class": "ui",
+      "action_symbol": "InvoicesController.lockInvoice",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        24,
+        28
+      ],
+      "auth": [
+        "Finance.Admin"
+      ],
+      "request_type": null,
+      "response_type": null,
+      "calls": [
+        "InvoiceService.lock",
+        "InvoiceRepository.setStatus"
+      ],
+      "db_objects": [
+        "dbo.SetInvoiceStatus"
+      ],
+      "flags": [],
+      "unresolved_calls": []
+    },
+    {
+      "verb": "GET",
+      "route": "health",
+      "entry_class": "health",
+      "action_symbol": "HealthController.check",
+      "file": "src/health/health.controller.ts",
+      "lines": [
+        5,
+        8
+      ],
+      "auth": [],
+      "request_type": null,
+      "response_type": null,
+      "calls": [],
+      "db_objects": [],
+      "flags": [],
+      "unresolved_calls": []
+    }
+  ],
+  "symbols": [
+    {
+      "symbol": "InvoicesController.getInvoice",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        9,
+        16
+      ],
+      "hash": "sha256:6a184b76f7c82e41d4c8fe4e7516717ed04b85b195e6233972bbbcebc5f921c2"
+    },
+    {
+      "symbol": "InvoicesController.issueCreditNote",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        18,
+        22
+      ],
+      "hash": "sha256:4c683c4643bbde1ec5399c8715c8164ee421871582fa6b3a917ee08d35ef7667"
+    },
+    {
+      "symbol": "InvoicesController.lockInvoice",
+      "file": "src/invoices/invoices.controller.ts",
+      "lines": [
+        24,
+        28
+      ],
+      "hash": "sha256:6dda9d3825522399dfe12c71e0efe1635ed5b5cb49cacfddc279b11cfc682429"
+    },
+    {
+      "symbol": "InvoiceService.find",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        7,
+        9
+      ],
+      "hash": "sha256:cf5602c7c5d0f01dc455f90a1cd9fbdc21845e6fc18f75170810b3ff062d460d"
+    },
+    {
+      "symbol": "InvoiceService.issueCreditNote",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        11,
+        20
+      ],
+      "hash": "sha256:5696ecdcf8f2dbb3285920ef5c41bcfabccbeb72144007c8783836c121b2b959"
+    },
+    {
+      "symbol": "InvoiceService.lock",
+      "file": "src/invoices/invoice.service.ts",
+      "lines": [
+        22,
+        24
+      ],
+      "hash": "sha256:15ec0a53bfbdd2db67ed3679c7901aeb88d7606c3996c7f6ab251c0a8b93a7b2"
+    },
+    {
+      "symbol": "HealthController.check",
+      "file": "src/health/health.controller.ts",
+      "lines": [
+        5,
+        8
+      ],
+      "hash": "sha256:3b4360c453eed041ca88a46cfa5db6f1be6dccd359d9aea903365212b234c870"
+    },
+    {
+      "symbol": "InvoiceRepository.findById",
+      "file": "src/invoices/invoice.repository.ts",
+      "lines": [
+        7,
+        13
+      ],
+      "hash": "sha256:ea5ddd494f675167ef843bfaefacf8e50338e960b82479a93a8f06b8650214b4"
+    },
+    {
+      "symbol": "InvoiceRepository.addCreditNote",
+      "file": "src/invoices/invoice.repository.ts",
+      "lines": [
+        15,
+        28
+      ],
+      "hash": "sha256:f9ea7846f795a5b292af989b98a27913163203727e2a23acfcfeeb16bef222b4"
+    },
+    {
+      "symbol": "InvoiceRepository.setStatus",
+      "file": "src/invoices/invoice.repository.ts",
+      "lines": [
+        30,
+        36
+      ],
+      "hash": "sha256:74e633546e0531c1b906bbe53760d5686491a3a3f377625625e25070c3ecc1d6"
+    }
+  ],
+  "reason_if_empty": null,
+  "db_objects": [
+    {
+      "name": "dbo.CreditNotes",
+      "type": "table",
+      "file": "database/Tables/CreditNotes.sql",
+      "reads": [],
+      "writes": [],
+      "executes": [],
+      "called_by": []
+    },
+    {
+      "name": "dbo.InvoiceLines",
+      "type": "table",
+      "file": "database/Tables/InvoiceLines.sql",
+      "reads": [],
+      "writes": [],
+      "executes": [],
+      "called_by": []
+    },
+    {
+      "name": "dbo.Invoices",
+      "type": "table",
+      "file": "database/Tables/Invoices.sql",
+      "reads": [],
+      "writes": [],
+      "executes": [],
+      "called_by": []
+    },
+    {
+      "name": "dbo.InvoiceSummary",
+      "type": "view",
+      "file": "database/Views/InvoiceSummary.sql",
+      "reads": [
+        "dbo.CreditNotes",
+        "dbo.Invoices"
+      ],
+      "writes": [],
+      "executes": [],
+      "called_by": []
+    },
+    {
+      "name": "dbo.IssueCreditNote",
+      "type": "procedure",
+      "file": "database/Procedures/IssueCreditNote.sql",
+      "reads": [
+        "dbo.CreditNotes",
+        "dbo.Invoices"
+      ],
+      "writes": [
+        "dbo.CreditNotes"
+      ],
+      "executes": [],
+      "called_by": []
+    },
+    {
+      "name": "dbo.SetInvoiceStatus",
+      "type": "procedure",
+      "file": "database/Procedures/SetInvoiceStatus.sql",
+      "reads": [],
+      "writes": [
+        "dbo.Invoices"
+      ],
+      "executes": [],
+      "called_by": []
+    },
+    {
+      "name": "dbo.trg_CreditNotes_Cap",
+      "type": "trigger",
+      "file": "database/Triggers/CreditNotesCap.sql",
+      "reads": [
+        "dbo.CreditNotes",
+        "dbo.Invoices"
+      ],
+      "writes": [],
+      "executes": [],
+      "called_by": []
+    }
+  ]
+}

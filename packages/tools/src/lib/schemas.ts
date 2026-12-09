@@ -12,6 +12,7 @@ import commits from '../schemas/commits.schema.json' with { type: 'json' };
 import config from '../schemas/config.schema.json' with { type: 'json' };
 import contractChanges from '../schemas/contract-changes.schema.json' with { type: 'json' };
 import conventions from '../schemas/conventions.schema.json' with { type: 'json' };
+import dataContract from '../schemas/data-contract.schema.json' with { type: 'json' };
 import delta from '../schemas/delta.schema.json' with { type: 'json' };
 import deltaVerify from '../schemas/delta-verify.schema.json' with { type: 'json' };
 import designBrief from '../schemas/design-brief.schema.json' with { type: 'json' };
@@ -30,6 +31,7 @@ import ledger from '../schemas/ledger.schema.json' with { type: 'json' };
 import manifest from '../schemas/manifest.schema.json' with { type: 'json' };
 import matches from '../schemas/matches.schema.json' with { type: 'json' };
 import roadmap from '../schemas/roadmap.schema.json' with { type: 'json' };
+import runtimeContract from '../schemas/runtime-contract.schema.json' with { type: 'json' };
 import roadmapProposals from '../schemas/roadmap-proposals.schema.json' with { type: 'json' };
 import protoIndex from '../schemas/proto-index.schema.json' with { type: 'json' };
 import pullRequests from '../schemas/pull-requests.schema.json' with { type: 'json' };
@@ -59,6 +61,7 @@ export const SCHEMAS = {
   commits,
   config,
   'contract-changes': contractChanges,
+  'data-contract': dataContract,
   conventions,
   delta,
   'delta-verify': deltaVerify,
@@ -81,6 +84,7 @@ export const SCHEMAS = {
   'pull-requests': pullRequests,
   roadmap,
   'roadmap-proposals': roadmapProposals,
+  'runtime-contract': runtimeContract,
   'run-config': runConfig,
   scenarios,
   'screen-decision': screenDecision,

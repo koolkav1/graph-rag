@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/graph-rag-kit/schemas/contract-changes.schema.json",
   "title": "snapshots/<label>/contracts/changes.json",
-  "description": "What changed in the API contract since the previous snapshot, written by kit-tools contracts: oasdiff's changelog of openapi.yaml (level breaking, warning or info) and buf breaking's findings for the copied .proto files. ci runs both tools again and compares.",
+  "description": "What changed in the contracts since the previous snapshot, written by kit-tools contracts: oasdiff's changelog of openapi.yaml (level breaking, warning or info), buf breaking's findings for the copied .proto files, and the kit's own diff of data.json and runtime.json. ci runs them again and compares. data and runtime are absent from a file an older kit wrote; check-contracts asks for contracts to be run again.",
   "type": "object",
   "properties": {
     "snapshot": {
@@ -97,6 +97,86 @@
       },
       "additionalProperties": false,
       "required": ["tool", "rules", "breaking"]
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "level": {
+                "enum": ["breaking", "warning", "info"]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "repo": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "object": {
+                "type": ["string", "null"]
+              }
+            },
+            "additionalProperties": false,
+            "required": ["id", "level", "text", "repo", "object"]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["tool", "changes"],
+      "description": "The kit's own diff of data.json: database objects added, removed or changed."
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "level": {
+                "enum": ["breaking", "warning", "info"]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "repo": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "object": {
+                "type": ["string", "null"]
+              }
+            },
+            "additionalProperties": false,
+            "required": ["id", "level", "text", "repo", "object"]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": ["tool", "changes"],
+      "description": "The kit's own diff of runtime.json: connection, sign-in and tenancy facts added, removed or changed."
     }
   },
   "additionalProperties": false,

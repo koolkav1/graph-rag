@@ -29,6 +29,7 @@ import {
 import { loadChanges } from '../lib/phase2.js';
 import { checkRoadmapPr, type DeciderRules } from '../lib/roadmap.js';
 import { checkScreenDecisionPr } from '../lib/screens.js';
+import { dataFactProblems, secretProblems } from '../lib/data-contract.js';
 import { onlyShapesDiffer, shapeProblems } from '../lib/shapes.js';
 import {
   contractEvidenceProblems,
@@ -84,6 +85,8 @@ export function schemaFor(
     [/^snapshots\/[^/]+\/changelog\.json$/, 'changelog'],
     [/^snapshots\/[^/]+\/contracts\/proto\/index\.json$/, 'proto-index'],
     [/^snapshots\/[^/]+\/contracts\/changes\.json$/, 'contract-changes'],
+    [/^snapshots\/[^/]+\/contracts\/data\.json$/, 'data-contract'],
+    [/^snapshots\/[^/]+\/contracts\/runtime\.json$/, 'runtime-contract'],
     [/^graph\/loaded(\.client)?\.json$/, 'graph-loaded'],
     [/^client-projection\.yaml$/, 'client-projection', true],
     [/^triage\/labels\.json$/, 'triage-labels'],
@@ -139,8 +142,17 @@ export function validateRepo(root: string): string[] {
         : readJson(`${root}/${file}`);
       const found = validate(rule.schema, data);
       for (const p of found) problems.push(`${file} ${p}`);
+      if (
+        (rule.schema === 'data-contract' ||
+          rule.schema === 'runtime-contract') &&
+        !found.length
+      )
+        for (const p of secretProblems(data, file)) problems.push(p);
       if (rule.schema === 'inventory' && !found.length)
-        for (const p of shapeProblems(data as Inventory))
+        for (const p of [
+          ...shapeProblems(data as Inventory),
+          ...dataFactProblems(data as Inventory),
+        ])
           problems.push(`${file} ${p}`);
     } catch (err) {
       problems.push((err as Error).message);
@@ -657,7 +669,8 @@ export function checkPr(
       );
     }
     // 3. The inventory is frozen once work has started on the snapshot,
-    // except that extract-types may add the type shapes (types, params).
+    // except that extract-types may add the type shapes (types, params) and
+    // extract-data the database and runtime sections.
     const facts = files.filter(
       (f) =>
         f.startsWith('inventory/') &&
@@ -731,7 +744,7 @@ export function checkPr(
   return problems;
 }
 
-/** A changed inventory file whose facts are unchanged: only its type shapes differ from the base. */
+/** A changed inventory file whose facts are unchanged: only what extract-types and extract-data add differs from the base. */
 function shapesOnly(root: string, base: string, path: string): boolean {
   if (path.endsWith('/join.json')) return false;
   const before = showFile(root, base, path);

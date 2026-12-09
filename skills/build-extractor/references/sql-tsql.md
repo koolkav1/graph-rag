@@ -50,6 +50,44 @@ is `dbo`. `file` is the defining file. One object defined in several files
 (an `ALTER` script after a `CREATE`): keep the last one in path order and list
 the others in `detected.redefined`.
 
+**`database`** (README, "database and runtime"), from the same visitor:
+
+| ScriptDom node                                               | Fills                                                                                                                                                                          |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CreateTableStatement`: `Definition.ColumnDefinitions`       | `columns[]`: `ColumnIdentifier`, `DataType` as written, `NullableConstraintDefinition`, `DefaultConstraint`, `IdentityOptions`, `ComputedColumnExpression`                     |
+| `Definition.TableConstraints` and column-level `Constraints` | `UniqueConstraintDefinition` (`IsPrimaryKey` gives `primary_key`, else `unique`), `ForeignKeyConstraintDefinition`, `CheckConstraintDefinition`, `DefaultConstraintDefinition` |
+| `AlterTableAddTableElementStatement`                         | columns and constraints added to an existing table, each citing the `ALTER`                                                                                                    |
+| `CreateIndexStatement`, `Definition.Indexes`                 | `indexes[]`: `Columns`, `IncludeColumns`, `Unique`, `FilterPredicate` as `where`                                                                                               |
+| `ViewStatementBody`                                          | `views[]`: the declared `Columns`, else the select list's column names or aliases; `*` is unresolved                                                                           |
+| `ProcedureStatementBody`, `FunctionStatementBody`            | `routines[]`: `Parameters` (`VariableName`, `DataType`, `Value` as `default`, `OUTPUT` gives `inout`), `ReturnType` for functions (`TABLE` for table-valued ones)              |
+| `TriggerStatementBody` with a `TriggerObject` on a table     | `triggers[]`: `TriggerType` (`For` and `After` give `after`, `InsteadOf` gives `instead_of`), `TriggerActions`                                                                 |
+
+Visit the `*StatementBody` base classes so that `CREATE`, `ALTER` and
+`CREATE OR ALTER` are all covered; the last definition in path order wins,
+as for `db_objects`. Database and server (DDL) triggers have no table:
+leave them out of `triggers` and list them in `detected.ddl_triggers`.
+
+- Lines: from the fragment's `StartLine` to the line of its last token,
+  `ScriptTokenStream[LastTokenIndex]`, plus the line breaks inside that
+  token. For a table, the whole `CREATE TABLE`; for a column or constraint
+  added by `ALTER TABLE`, that statement.
+- An index on an indexed view (a `CREATE UNIQUE CLUSTERED INDEX` on
+  `dbo.OpenInvoices`) is recorded with the view as its `table`.
+- Expressions (`default`, `computed`, `checks[].expression`, `where`,
+  parameter `default`): the source text from the expression's
+  `FirstTokenIndex` to its `LastTokenIndex`, trimmed
+  (`DEFAULT (sysutcdatetime())` gives `(sysutcdatetime())`). `DataType`
+  the same way, brackets removed (`decimal(18, 2)`, `nvarchar(max)`).
+- Column names, key columns and `references.table` follow the naming rule
+  above; constraint names as declared, `null` when unnamed. `on_delete`
+  and `on_update`: `CASCADE`, `SET NULL`, `SET DEFAULT`, `NO ACTION` when
+  written, else `null` (not declared; SQL Server has no `RESTRICT`).
+- `engine: "sqlserver"`. `version` from the `.sqlproj`'s `DSP` element
+  (`Sql160DatabaseSchemaProvider` gives `160`), else an
+  `ALTER DATABASE ... SET COMPATIBILITY_LEVEL = 160` script (`160`), else
+  `null`; `evidence` cites that line. A repo of `.sql` files with neither
+  still has `engine: "sqlserver"`, cited to its first `CREATE`.
+
 ## 4. Call chain resolution
 
 Inside a procedure, function, view or trigger body:
@@ -107,19 +145,24 @@ Not applicable.
 
 ## 8. Test fixtures
 
-| Fixture                                                                                                         | Expected fragment                                                                                         |
-| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `CREATE PROCEDURE dbo.IssueCreditNote` reading `dbo.Invoices`, inserting `dbo.CreditNotes`, `EXEC dbo.LogAudit` | `{ type: "procedure", reads: ["dbo.Invoices"], writes: ["dbo.CreditNotes"], executes: ["dbo.LogAudit"] }` |
-| `dbo.LogAudit` defined in another file                                                                          | its `called_by: ["dbo.IssueCreditNote"]`                                                                  |
-| `UPDATE i SET ... FROM [billing].[Invoices] AS i`                                                               | `writes: ["billing.Invoices"]`                                                                            |
-| CTE `WITH open_invoices AS (...)` then `SELECT` from it                                                         | CTE name absent; underlying table in `reads`                                                              |
-| `#tmp` and `@t` usage                                                                                           | absent from `reads`/`writes`                                                                              |
-| `EXEC sp_executesql N'SELECT * FROM dbo.Customers'`                                                             | `reads` contains `dbo.Customers`, `dynamic_sql: false`                                                    |
-| `EXEC ('SELECT * FROM ' + @table)`                                                                              | `dynamic_sql: true`                                                                                       |
-| `CREATE TRIGGER trg_Invoices_Audit ON dbo.Invoices AFTER UPDATE`                                                | `type: "trigger"`, `reads` includes `dbo.Invoices`                                                        |
-| `CREATE VIEW dbo.OpenInvoices`                                                                                  | `type: "view"`                                                                                            |
-| File with a syntax error                                                                                        | listed in `detected.parse_failures`; other files still processed                                          |
-| Script with `$(Env)` sqlcmd variable                                                                            | parsed after substitution                                                                                 |
+| Fixture                                                                                                            | Expected fragment                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `CREATE PROCEDURE dbo.IssueCreditNote` reading `dbo.Invoices`, inserting `dbo.CreditNotes`, `EXEC dbo.LogAudit`    | `{ type: "procedure", reads: ["dbo.Invoices"], writes: ["dbo.CreditNotes"], executes: ["dbo.LogAudit"] }` |
+| `dbo.LogAudit` defined in another file                                                                             | its `called_by: ["dbo.IssueCreditNote"]`                                                                  |
+| `UPDATE i SET ... FROM [billing].[Invoices] AS i`                                                                  | `writes: ["billing.Invoices"]`                                                                            |
+| CTE `WITH open_invoices AS (...)` then `SELECT` from it                                                            | CTE name absent; underlying table in `reads`                                                              |
+| `#tmp` and `@t` usage                                                                                              | absent from `reads`/`writes`                                                                              |
+| `EXEC sp_executesql N'SELECT * FROM dbo.Customers'`                                                                | `reads` contains `dbo.Customers`, `dynamic_sql: false`                                                    |
+| `EXEC ('SELECT * FROM ' + @table)`                                                                                 | `dynamic_sql: true`                                                                                       |
+| `CREATE TRIGGER trg_Invoices_Audit ON dbo.Invoices AFTER UPDATE`                                                   | `type: "trigger"`, `reads` includes `dbo.Invoices`                                                        |
+| `CREATE VIEW dbo.OpenInvoices`                                                                                     | `type: "view"`                                                                                            |
+| File with a syntax error                                                                                           | listed in `detected.parse_failures`; other files still processed                                          |
+| Script with `$(Env)` sqlcmd variable                                                                               | parsed after substitution                                                                                 |
+| `CREATE TABLE dbo.CreditNotes` with `Id int IDENTITY`, `Total AS (Net + Tax)`, `FOREIGN KEY ... ON DELETE CASCADE` | `identity: true`, `computed: "(Net + Tax)"`, `on_delete: "CASCADE"`                                       |
+| `ALTER TABLE dbo.Invoices ADD DueDate date NULL` in another file                                                   | column cites the `ALTER`'s file and lines                                                                 |
+| `CREATE INDEX IX_Invoices_Open ON dbo.Invoices (CustomerId) INCLUDE (Total) WHERE Status = 'Open'`                 | `include: ["Total"]`, `where: "Status = 'Open'"`                                                          |
+| `dbo.IssueCreditNote @InvoiceId int, @CreditNoteId int OUTPUT`                                                     | parameters `in` and `inout`; also in `db_objects`                                                         |
+| `.sqlproj` with `Sql160DatabaseSchemaProvider`                                                                     | `engine: "sqlserver"`, `version: "160"`                                                                   |
 
 ## 9. Done when
 
@@ -128,3 +171,4 @@ Not applicable.
 - [ ] `called_by` is filled from `executes`.
 - [ ] Dynamic SQL is flagged and never shown as complete.
 - [ ] Parse failures are listed, not fatal.
+- [ ] Every view, routine and trigger in `database` is in `db_objects`.

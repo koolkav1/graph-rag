@@ -24,6 +24,7 @@ import {
   capabilityOf,
 } from '../lib/snapshot.js';
 import type { ContractChanges } from '../lib/contract-changes.js';
+import { KIT_TOOL } from '../lib/data-changes.js';
 import type { Ledger, Scenario } from '../lib/types.js';
 import { scenarioIdOf } from './ledger.js';
 
@@ -514,29 +515,47 @@ export function changelogMarkdown(c: Changelog): string {
   return lines.join('\n');
 }
 
-/** The contract changes of a snapshot (D41): oasdiff's by level, breaking first, then buf's. */
+/** The contract changes of a snapshot (D41): oasdiff's by level, breaking first, then buf's, then the kit's diff of the data and runtime contracts. */
 function contractSection(c: ContractChanges): string[] {
-  const breaking = c.openapi.changes.filter((x) => x.level === 'breaking');
+  const breaking = (list: { level: string }[]) =>
+    list.filter((x) => x.level === 'breaking').length;
+  const data = c.data?.changes ?? [];
+  const runtime = c.runtime?.changes ?? [];
   const lines = [
     '## Contract changes',
     '',
-    `From the API contract of ${c.from} to ${c.snapshot} (${c.openapi.tool}, ${c.proto.tool} breaking with rules ${c.proto.rules}): ` +
-      `${count(c.openapi.changes.length, 'OpenAPI change')}, ${breaking.length} breaking; ${count(c.proto.breaking.length, 'breaking .proto change')}.`,
+    `From the contracts of ${c.from} to ${c.snapshot} (${c.openapi.tool}, ${c.proto.tool} breaking with rules ${c.proto.rules}, ${c.data?.tool ?? KIT_TOOL} for data and runtime): ` +
+      `${count(c.openapi.changes.length, 'OpenAPI change')}, ${breaking(c.openapi.changes)} breaking; ${count(c.proto.breaking.length, 'breaking .proto change')}; ` +
+      `${count(data.length, 'data change')}, ${breaking(data)} breaking; ${count(runtime.length, 'runtime change')}, ${breaking(runtime)} breaking.`,
     '',
   ];
   const order = { breaking: 0, warning: 1, info: 2 } as const;
+  const word = (level: keyof typeof order) =>
+    level === 'breaking'
+      ? '**Breaking**'
+      : level === 'warning'
+        ? 'Warning'
+        : 'Info';
   const sorted = [...c.openapi.changes].sort(
     (a, b) => order[a.level] - order[b.level],
   );
   for (const x of sorted)
     lines.push(
-      `- ${x.level === 'breaking' ? '**Breaking**' : x.level === 'warning' ? 'Warning' : 'Info'}${x.operation && x.path ? ` \`${x.operation} ${x.path}\`` : ''}${x.operation_id ? ` (${x.operation_id})` : ''}: ${x.text}`,
+      `- ${word(x.level)}${x.operation && x.path ? ` \`${x.operation} ${x.path}\`` : ''}${x.operation_id ? ` (${x.operation_id})` : ''}: ${x.text}`,
     );
   for (const b of c.proto.breaking)
     lines.push(
       `- **Breaking** \`${b.path}${b.line ? `:${b.line}` : ''}\` (${b.type}): ${b.message}`,
     );
-  if (sorted.length || c.proto.breaking.length) lines.push('');
+  // The kit's diff is already sorted, breaking first.
+  for (const [what, list] of [
+    ['data', data],
+    ['runtime', runtime],
+  ] as const)
+    for (const x of list)
+      lines.push(`- ${word(x.level)} ${what} \`${x.repo}\`: ${x.text}`);
+  if (sorted.length || c.proto.breaking.length || data.length || runtime.length)
+    lines.push('');
   return lines;
 }
 

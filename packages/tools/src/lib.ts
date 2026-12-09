@@ -34,6 +34,7 @@ export {
   loadTaxonomy,
 } from './lib/snapshot.js';
 export { fixVersionsOf, loadIssues } from './lib/phase2.js';
+export { columnText } from './lib/data-changes.js';
 export {
   GLOBAL_UNIT,
   graphLoadedPath,
